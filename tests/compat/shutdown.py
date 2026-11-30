@@ -50,7 +50,7 @@ def compare(nginx, barbican, running):
         with socket.socket() as reserve:
             reserve.bind(("127.0.0.1", 0))
             port = reserve.getsockname()[1]
-        (prefix / "site.conf").write_text(f"events {{}} http {{ server {{ listen 127.0.0.1:{port}; root html; }} }}")
+        (prefix / "site.conf").write_text(f"events {{}} http {{ server {{ listen 127.0.0.1:{port} sndbuf=32k; root html; }} }}")
         for binary, name in [(nginx, "nginx"), (barbican, "barbican")]:
             args = [binary, "-p", str(prefix) + "/", "-c", "site.conf"]
             start = args + (["-g", "daemon off;"] if name == "nginx" else [])

@@ -343,7 +343,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "listen",
-        "One explicit numeric loopback IP and port 1024–65535. Supports default_server once per listener.",
+        "One explicit numeric loopback IP and port 1024–65535. Supports default_server and a positive sndbuf size once per listener.",
     ),
     (
         "server_name",

@@ -35,27 +35,29 @@ fn run() -> Result<(), String> {
         }
         Action::Help => {
             println!(
-                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reopen] [-v|-V|-h]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
+                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
             );
             Ok(())
         }
         Action::Test { dump } => test_config(&options, dump),
         Action::Run => {
-            let loaded = load_config(&options)?;
-            let config = barbican_config::compile_static(&loaded.directives, &options.prefix)
-                .map_err(|e| e.to_string())?;
+            let config = load_static(&options)?;
             tracing_subscriber::fmt()
                 .with_writer(io::stderr)
                 .with_target(false)
                 .try_init()
                 .map_err(|e| e.to_string())?;
-            barbican_http::serve(config).map_err(|e| e.to_string())
+            barbican_http::serve_with_reload(config, move || {
+                load_static(&options).map_err(io::Error::other)
+            })
+            .map_err(|e| e.to_string())
         }
         Action::Signal(ref signal) => {
             use barbican_control::Command;
             let command = match signal.as_str() {
                 "stop" => Command::Stop,
                 "quit" => Command::Quit,
+                "reload" => Command::Reload,
                 "reopen" => Command::Reopen,
                 _ => {
                     return Err(format!(
@@ -63,9 +65,7 @@ fn run() -> Result<(), String> {
                     ));
                 }
             };
-            let loaded = load_config(&options)?;
-            let config = barbican_config::compile_static(&loaded.directives, &options.prefix)
-                .map_err(|e| e.to_string())?;
+            let config = load_static(&options)?;
             barbican_control::send(&config.pid_path, command)
                 .map_err(|e| format!("{signal} via {}: {e}", config.pid_path.display()))
         }
@@ -73,6 +73,11 @@ fn run() -> Result<(), String> {
             "administration command {command} is not implemented (see the roadmap); no changes were made"
         )),
     }
+}
+
+fn load_static(options: &Options) -> Result<barbican_config::StaticConfig, String> {
+    let loaded = load_config(options)?;
+    barbican_config::compile_static(&loaded.directives, &options.prefix).map_err(|e| e.to_string())
 }
 
 fn test_config(options: &Options, dump: bool) -> Result<(), String> {

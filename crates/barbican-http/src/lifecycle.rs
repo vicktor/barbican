@@ -1,0 +1,185 @@
+//! Prepare complete generations before switching a foreground listener.
+use super::{
+    MAX_FILE_READS, MAX_RESPONSES, ServeError, Site, accept_connections, access::AccessLogs,
+    connection_limit, pending::PendingGets, privileged, routing::Routes,
+};
+use barbican_config::StaticConfig;
+use barbican_control::PidFile;
+use std::{io, net::SocketAddr, path::PathBuf, sync::Arc};
+use tokio::{
+    net::TcpListener,
+    runtime::Builder,
+    signal::unix::{SignalKind, signal},
+    sync::{Semaphore, watch},
+    task::JoinSet,
+};
+
+struct Generation {
+    address: SocketAddr,
+    pid_path: PathBuf,
+    site: Arc<Site>,
+}
+
+impl Generation {
+    fn prepare(
+        config: StaticConfig,
+        reads: Arc<Semaphore>,
+        responses: Arc<Semaphore>,
+    ) -> Result<Self, ServeError> {
+        if !config.listen.ip().is_loopback() || config.listen.port() < 1024 || privileged() {
+            return Err(ServeError::UnsafeListener);
+        }
+        for warning in config.warnings() {
+            tracing::warn!(source = %warning.span, "{}", warning.message);
+        }
+        Ok(Self {
+            address: config.listen,
+            pid_path: config.pid_path.clone(),
+            site: Arc::new(Site {
+                logs: Arc::new(AccessLogs::open(&config)?),
+                pending: PendingGets::default(),
+                routes: Routes::open(config)?,
+                file_reads: reads,
+                responses,
+            }),
+        })
+    }
+
+    fn publish_pid(&self) -> Result<PidFile, ServeError> {
+        PidFile::publish(self.pid_path.clone()).map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("PID file {}: {error}", self.pid_path.display()),
+            )
+            .into()
+        })
+    }
+}
+
+/// Serve a fixed configuration. A HUP reopens resources from that configuration.
+///
+/// # Errors
+/// Returns an error if startup or socket admission fails.
+pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
+    let fixed = config.clone();
+    serve_with_reload(config, move || Ok(fixed.clone()))
+}
+
+/// Serve in the foreground and re-read the configuration through `load` on HUP.
+///
+/// # Errors
+/// Returns an error when startup or admission fails. Reload failures retain the live generation.
+pub fn serve_with_reload(
+    config: StaticConfig,
+    load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
+) -> Result<(), ServeError> {
+    let initial = Generation::prepare(
+        config,
+        Arc::new(Semaphore::new(MAX_FILE_READS)),
+        Arc::new(Semaphore::new(MAX_RESPONSES)),
+    )?;
+    let mut runtime = Builder::new_multi_thread();
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
+        runtime.worker_threads(1);
+    }
+    runtime
+        .enable_io()
+        .enable_time()
+        .max_blocking_threads(MAX_FILE_READS)
+        .build()?
+        .block_on(run(initial, Arc::new(load)))
+}
+
+struct Live {
+    generation: Generation,
+    listener: TcpListener,
+    pid: PidFile,
+    drain: watch::Sender<()>,
+}
+
+impl Live {
+    async fn switch(&mut self, next: Generation) -> Result<(), ServeError> {
+        let listener = if next.address == self.generation.address {
+            None
+        } else {
+            Some(TcpListener::bind(next.address).await?)
+        };
+        if next.pid_path != self.generation.pid_path {
+            self.pid = next.publish_pid()?;
+        }
+        if let Some(listener) = listener {
+            self.listener = listener;
+        }
+        self.generation = next;
+        self.drain = watch::channel(()).0;
+        Ok(())
+    }
+}
+
+async fn run(
+    initial: Generation,
+    load: Arc<impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static>,
+) -> Result<(), ServeError> {
+    let mut reopen = signal(SignalKind::user_defined1())?;
+    let mut reload = signal(SignalKind::hangup())?;
+    let mut quit = signal(SignalKind::quit())?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let limit = connection_limit(initial.site.routes.root_count + initial.site.logs.file_count());
+    let connections = Arc::new(Semaphore::new(limit));
+    let mut live = Live {
+        listener: TcpListener::bind(initial.address).await?,
+        pid: initial.publish_pid()?,
+        generation: initial,
+        drain: watch::channel(()).0,
+    };
+    let mut preparing = JoinSet::new();
+    let mut reopening = JoinSet::new();
+    let mut logs = vec![Arc::downgrade(&live.generation.site.logs)];
+    tracing::info!(address = %live.generation.address, "static HTTP listener ready");
+    loop {
+        tokio::select! {
+            _ = terminate.recv() => return Ok(()),
+            _ = interrupt.recv() => return Ok(()),
+            _ = quit.recv() => break,
+            _ = reload.recv(), if preparing.is_empty() => {
+                let load = Arc::clone(&load);
+                let reads = Arc::clone(&live.generation.site.file_reads);
+                let responses = Arc::clone(&live.generation.site.responses);
+                preparing.spawn_blocking(move || Generation::prepare(load()?, reads, responses));
+            }
+            Some(result) = preparing.join_next() => {
+                let ready = result.map_err(io::Error::other).map_err(ServeError::from).and_then(|next| next);
+                let result = match ready {
+                    Ok(next) => live.switch(next).await,
+                    Err(error) => Err(error),
+                };
+                match result {
+                    Ok(()) => {
+                        logs.retain(|old| old.strong_count() > 0);
+                        logs.push(Arc::downgrade(&live.generation.site.logs));
+                        tracing::info!(address = %live.generation.address, "configuration reloaded");
+                    }
+                    Err(error) => tracing::error!(%error, "reload failed; retaining active configuration"),
+                }
+            }
+            _ = reopen.recv(), if reopening.is_empty() => {
+                let active: Vec<_> = logs.iter().filter_map(std::sync::Weak::upgrade).collect();
+                reopening.spawn_blocking(move || { for log in active { log.reopen(); } });
+            }
+            Some(result) = reopening.join_next() => {
+                if let Err(error) = result { tracing::error!(%error, "access log reopen task failed"); }
+            }
+            result = accept_connections(&live.listener, Arc::clone(&live.generation.site), &connections, live.drain.subscribe()) => return result,
+        }
+    }
+    drop(live.listener);
+    drop(live.drain);
+    tokio::select! {
+        _ = connections.acquire_many(u32::try_from(limit).map_err(io::Error::other)?) => {}
+        _ = terminate.recv() => {}
+        _ = interrupt.recv() => {}
+    }
+    Ok(())
+}

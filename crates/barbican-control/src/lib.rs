@@ -110,6 +110,8 @@ pub enum Command {
     Stop,
     /// Finish active requests and close the listener (SIGQUIT).
     Quit,
+    /// Load a new configuration (SIGHUP).
+    Reload,
     /// Reopen access logs (SIGUSR1).
     Reopen,
 }
@@ -134,6 +136,7 @@ pub fn send(path: &Path, command: Command) -> io::Result<()> {
     let signal = match command {
         Command::Stop => Signal::TERM,
         Command::Quit => Signal::QUIT,
+        Command::Reload => Signal::HUP,
         Command::Reopen => Signal::USR1,
     };
     #[cfg(target_os = "linux")]

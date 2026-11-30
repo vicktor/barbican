@@ -68,7 +68,9 @@ while the server is running. Subsequent requests go to the reopened path.
 
 Use `-s quit` to finish active downloads before exiting, or `-s stop` for
 immediate shutdown. Both commands close the listener and idle keep-alive sockets.
-Graceful reload and systemd integration remain in phase 2. The [roadmap](docs/roadmap.md) tracks the release gates.
+Use `-s reload` to apply edited configuration and includes while existing
+downloads finish. If loading fails, the current generation stays in service.
+Systemd integration and privilege handling remain in phase 2. The [roadmap](docs/roadmap.md) tracks the release gates.
 
 ## Build and verify
 
@@ -103,8 +105,8 @@ as nginx resolves them. -T preserves raw file contents, including non-UTF-8 byte
 
 Strict -t validates the supported static configuration and rejects unimplemented
 semantics. Explicit barbican_compat lenient checks syntax and loading with
-warnings. Startup always requires a supported configuration. TLS, proxying,
-reload and the administration CLI are scheduled for later work.
+warnings. Startup always requires a supported configuration. TLS, proxying
+and the administration CLI are scheduled for later work.
 See [parser scope and limits](docs/configuration.md), [phase 1 status](docs/phase-1-status.md)
 and [executed verification](docs/validation.md). No 100% compatibility claim is made.
 

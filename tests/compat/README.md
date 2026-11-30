@@ -48,3 +48,6 @@ log directory on a single keep-alive connection.
 
 `shutdown.py` compares fast and graceful shutdown during a backpressured
 1 MiB download, including listener closure, idle keep-alive and PID cleanup.
+
+`reload.py` tests old and new content across a successful HUP and checks
+observable rollback after parse, resource-open and listener-bind failures.

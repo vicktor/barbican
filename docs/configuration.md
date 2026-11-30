@@ -52,7 +52,12 @@ are available. The CLI uses exit 0 for a completed check and exit 1 for errors.
 `-s reopen` sends SIGUSR1 to the running server. Use `-s stop` (TERM) to stop immediately or `-s quit`
 (QUIT) to close the listener and finish responses already in progress. Idle
 connections close during draining. A subsequent stop can interrupt a drain.
-The reload command is pending. Administration commands are scheduled for later phases.
+Use `-s reload` (HUP) to reread the startup configuration, includes and globals.
+New connections use the new routes once their roots, logs and listener are ready.
+Downloads on the previous generation finish under their original limits.
+The command acknowledges signal delivery. Consult the server log for a reload
+error, including a failed listener bind. A failed reload keeps serving the
+previous generation. Administration commands are scheduled for later phases.
 
 Strict is the default. Serving directives outside the implemented static
 scope fail with their source and an alternative.
@@ -211,3 +216,7 @@ after delivering SIGUSR1. The server opens each configured file for append,
 creating it if necessary. If a destination cannot reopen, its requests keep
 going to the previous file descriptor. Restore the directory or permissions and
 run the command again. Existing HTTP connections stay open throughout.
+
+The `listen` parameter `sndbuf=32k` sets the send buffer for connections
+accepted on that listener. Specify it once across virtual hosts sharing the
+address. Positive sizes use bytes or a case-insensitive k/m suffix.

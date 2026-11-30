@@ -39,6 +39,9 @@
 
 ### Phase 2 (in progress)
 
+- Apply static configuration reloads on HUP and retain the active generation
+  on failure. Support positive `listen sndbuf` sizes for backpressured sockets.
+
 - Implement fast stop and graceful quit for the foreground static server.
 
 - Support main-context `pid` and `-s reopen` (SIGUSR1). Reopen access logs for

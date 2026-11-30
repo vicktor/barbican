@@ -265,9 +265,20 @@ archives kept their previous bytes. [Executable comparison](../tests/compat/reop
 ## Fast and graceful shutdown
 
 The macOS arm64 differential sends a real command after receiving the headers
-and first byte of a 1 MiB download. A small TCP receive window holds the transfer
-open. For both Barbican and nginx 1.28.0, `stop` exited before the reader resumed,
+and first byte of a 1 MiB download. Both daemons use `listen ... sndbuf=32k` and the client sets a small TCP
+receive window. A receive window alone allowed Linux to queue the entire
+response before TERM in an earlier run. For both Barbican and nginx 1.28.0, `stop` exited before the reader resumed,
 leaving a prefix of the file. The prefix length depends on socket buffering.
 With `quit`, the listener and an idle keep-alive socket closed while the
 download was still active. Both processes delivered all 1,048,576 bytes in order
 and removed their PID file. [Download and signal harness](../tests/compat/shutdown.py)
+
+## Configuration reload
+
+The macOS arm64 release and nginx 1.28.0 accepted an edited include on HUP.
+New connections returned the new root's marker while the held download from
+the previous root finished byte for byte. Invalid syntax, an unavailable log
+directory and an occupied replacement port each produced a diagnostic while
+the previous root remained reachable. After releasing the port, both daemons
+moved to it, closed the old listener and kept the same PID.
+[Reload comparison](../tests/compat/reload.py)

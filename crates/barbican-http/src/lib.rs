@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod access;
+mod lifecycle;
 mod pending;
 mod ranges;
 mod representation;
@@ -33,7 +34,6 @@ use routing::Routes;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
-    runtime::Builder,
     sync::{Semaphore, watch},
     time::timeout,
 };
@@ -66,7 +66,7 @@ struct Site {
     pending: pending::PendingGets,
     routes: Routes,
     file_reads: Arc<Semaphore>,
-    responses: Semaphore,
+    responses: Arc<Semaphore>,
 }
 
 /// Check and open static access log destinations as nginx does in strict test mode.
@@ -80,85 +80,10 @@ pub fn check_access_logs(config: &StaticConfig) -> io::Result<()> {
 #[derive(Clone, Copy)]
 struct LogScope(usize);
 
-/// Start a foreground static HTTP/1 server, retaining the configured document root.
-///
-/// # Errors
-/// Returns an error if the listener is ineligible, opening the root or listener
-/// fails, or the operating system cannot continue accepting connections.
-pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
-    if !config.listen.ip().is_loopback() || config.listen.port() < 1024 || privileged() {
-        return Err(ServeError::UnsafeListener);
-    }
-    for warning in config.warnings() {
-        tracing::warn!(source = %warning.span, "{}", warning.message);
-    }
-    let listen = config.listen;
-    let pid_path = config.pid_path.clone();
-    let site = Arc::new(Site {
-        logs: Arc::new(access::AccessLogs::open(&config)?),
-        pending: pending::PendingGets::default(),
-        routes: Routes::open(config)?,
-        responses: Semaphore::new(MAX_RESPONSES),
-        file_reads: Arc::new(Semaphore::new(MAX_FILE_READS)),
-    });
-    let mut runtime = Builder::new_multi_thread();
-    // macOS loopback scales better with a single socket scheduler; filesystem
-    // work still runs in parallel on the blocking pool. Honor Tokio's override.
-    #[cfg(target_os = "macos")]
-    if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
-        runtime.worker_threads(1);
-    }
-    let runtime = runtime
-        .enable_io()
-        .enable_time()
-        .max_blocking_threads(MAX_FILE_READS)
-        .build()?;
-    runtime.block_on(async move {
-        use tokio::signal::unix::{SignalKind, signal};
-        let mut reopen = signal(SignalKind::user_defined1())?;
-        let mut quit = signal(SignalKind::quit())?;
-        let mut terminate = signal(SignalKind::terminate())?;
-        let mut interrupt = signal(SignalKind::interrupt())?;
-        let listener = TcpListener::bind(listen).await?;
-        let _pid = barbican_control::PidFile::publish(pid_path.clone()).map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                format!("PID file {}: {error}", pid_path.display()),
-            )
-        })?;
-        let logs = Arc::clone(&site.logs);
-        tokio::spawn(async move {
-            while reopen.recv().await.is_some() {
-                let logs = Arc::clone(&logs);
-                if let Err(error) = tokio::task::spawn_blocking(move || logs.reopen()).await {
-                    tracing::error!(%error, "access log reopen worker failed");
-                }
-            }
-        });
-        tracing::info!(address = %listen, "static HTTP listener ready");
-        let limit = connection_limit(site.routes.root_count + site.logs.file_count());
-        let connections = Arc::new(Semaphore::new(limit));
-        let (drain, draining) = watch::channel(());
-        tokio::select! {
-            result = accept_connections(listener, site, &connections, draining) => return result,
-            _ = terminate.recv() => return Ok(()),
-            _ = interrupt.recv() => return Ok(()),
-            _ = quit.recv() => {}
-        }
-        // The accept future has dropped the listener. Wake idle connections,
-        // then wait for active responses and their access-log writes.
-        drop(drain);
-        tokio::select! {
-            _ = connections.acquire_many(u32::try_from(limit).map_err(io::Error::other)?) => {}
-            _ = terminate.recv() => {}
-            _ = interrupt.recv() => {}
-        }
-        Ok(())
-    })
-}
+pub use lifecycle::{serve, serve_with_reload};
 
 async fn accept_connections(
-    listener: TcpListener,
+    listener: &TcpListener,
     site: Arc<Site>,
     connections: &Arc<Semaphore>,
     draining: watch::Receiver<()>,
@@ -196,6 +121,12 @@ async fn accept_connections(
             }
             Err(e) => return Err(e.into()),
         };
+        if let Some(size) = site.routes.send_buffer()
+            && let Err(error) = rustix::net::sockopt::set_socket_send_buffer_size(&stream, size)
+        {
+            tracing::error!(%error, "setting accepted socket send buffer");
+            continue;
+        }
         let site = Arc::clone(&site);
         let draining = draining.clone();
         tokio::spawn(async move {
@@ -256,17 +187,17 @@ async fn serve_connection(
                 Ok(Ok(n)) => pending.extend_from_slice(&first[..n]),
             }
         }
-        let read = timeout(HEAD_TIMEOUT, read_head(&mut stream, &mut pending));
-        let result = if number == 1 {
-            tokio::select! {
-                biased;
-                _ = draining.changed() => return,
-                result = read => result,
+        let read = async {
+            if number == 1 {
+                tokio::select! {
+                    biased;
+                    _ = draining.changed() => return Ok(None),
+                    ready = stream.readable() => ready.map_err(|_| StatusCode::BAD_REQUEST)?,
+                }
             }
-        } else {
-            read.await
+            read_head(&mut stream, &mut pending).await
         };
-        let end = match result {
+        let end = match timeout(HEAD_TIMEOUT, read).await {
             Ok(Ok(Some(end))) => end,
             Ok(Ok(None)) => return,
             error => {
@@ -647,7 +578,7 @@ mod concurrent_tests {
             logs: Arc::new(access::AccessLogs::open(&config).unwrap()),
             routes: Routes::open(config).unwrap(),
             file_reads: Arc::new(Semaphore::new(1)),
-            responses: Semaphore::new(MAX_RESPONSES),
+            responses: Arc::new(Semaphore::new(MAX_RESPONSES)),
             pending: pending::PendingGets::default(),
         });
         let get = |range| {
@@ -661,7 +592,7 @@ mod concurrent_tests {
                 String::new(),
             ))
         };
-        Builder::new_current_thread()
+        tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap()
             .block_on(async {

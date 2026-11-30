@@ -42,6 +42,10 @@ impl Routes {
         })
     }
 
+    pub(super) fn send_buffer(&self) -> Option<usize> {
+        self.config.send_buffer
+    }
+
     pub(super) fn multiple_servers(&self) -> bool {
         self.config.multiple_servers()
     }

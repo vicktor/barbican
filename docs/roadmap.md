@@ -24,8 +24,9 @@ Static serving, persistent connections, name and location selection, configured
 MIME tables, ranges, conditional requests, combined access logging, PID files
 and log rotation via `-s reopen` have executable comparisons against nginx.
 Fast and graceful shutdown have download and idle-connection comparisons.
-The remaining process work includes graceful reload, systemd integration and
-privilege handling.
+Graceful reload preserves in-flight downloads, replaces a listener and retains
+the active configuration on parse, log-open and bind errors in nginx comparisons.
+Systemd integration and privilege handling remain.
 The phase remains open through differential validation and Debian performance
 checks. See [executed verification](validation.md).
 

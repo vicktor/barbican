@@ -17,6 +17,8 @@ pub struct StaticConfig {
     pub pid_path: PathBuf,
     /// Explicit unprivileged loopback socket.
     pub listen: SocketAddr,
+    /// Explicit socket send buffer in bytes, shared by every virtual host.
+    pub send_buffer: Option<usize>,
     names: Names,
     servers: Vec<StaticServer>,
     default: usize,
@@ -146,6 +148,7 @@ pub(crate) fn compile_optional(
     let mut servers = Vec::new();
     let mut files = Vec::new();
     let mut listen = None;
+    let mut send_buffer = None;
     let mut default = None;
     for node in children.iter().filter(|n| n.name.value == b"server") {
         let children = block(node)?;
@@ -154,7 +157,10 @@ pub(crate) fn compile_optional(
         for child in children {
             match child.name.value.as_slice() {
                 b"listen" => {
-                    let (addr, explicit) = listen_address(child)?;
+                    let (addr, explicit, buffer) = listen_address(child)?;
+                    if let Some(size) = buffer {
+                        set_once(&mut send_buffer, size, child)?;
+                    }
                     set_once(&mut address, addr, child)?;
                     if listen.replace(addr).is_some_and(|prior| prior != addr) {
                         return Err(error(
@@ -213,6 +219,7 @@ pub(crate) fn compile_optional(
     }
     Ok(Some(StaticConfig {
         pid_path,
+        send_buffer,
         listen: listen.ok_or_else(|| error(http, "add a server block inside http"))?,
         default: default.unwrap_or(0),
         servers,
@@ -270,17 +277,43 @@ fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
     Ok(Some(http))
 }
 
-fn listen_address(node: &Directive) -> Result<(SocketAddr, bool), ConfigError> {
-    let (listen, default) = match node.arguments.as_slice() {
-        [addr] if node.children.is_none() => (addr, false),
-        [addr, flag] if node.children.is_none() && flag.value == b"default_server" => (addr, true),
-        _ => {
+fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, Option<usize>), ConfigError> {
+    let (listen, flags) = node
+        .arguments
+        .split_first()
+        .filter(|_| node.children.is_none())
+        .ok_or_else(|| {
+            error(
+                node,
+                "specify a loopback address and optional listen parameters",
+            )
+        })?;
+    let mut default = false;
+    let mut buffer = None;
+    for flag in flags {
+        if flag.value == b"default_server" && !default {
+            default = true;
+        } else if let Some(size) = flag.value.strip_prefix(b"sndbuf=") {
+            let (digits, scale) = match size.last() {
+                Some(b'k' | b'K') => (&size[..size.len() - 1], 1024),
+                Some(b'm' | b'M') => (&size[..size.len() - 1], 1024 * 1024),
+                _ => (size, 1),
+            };
+            let bytes = std::str::from_utf8(digits)
+                .ok()
+                .filter(|s| s.bytes().all(|c| c.is_ascii_digit()))
+                .and_then(|s| s.parse::<usize>().ok())
+                .and_then(|n| n.checked_mul(scale))
+                .filter(|n| (1..=i32::MAX as usize).contains(n))
+                .ok_or_else(|| error(node, "use a positive sndbuf size in bytes, k or m"))?;
+            set_once(&mut buffer, bytes, node)?;
+        } else {
             return Err(error(
                 node,
-                "use one loopback address, optionally followed by default_server",
+                "use one loopback address, optionally followed by default_server and sndbuf=size",
             ));
         }
-    };
+    }
     let addr = std::str::from_utf8(&listen.value)
         .ok()
         .filter(|s| !s.contains('%'))
@@ -292,7 +325,7 @@ fn listen_address(node: &Directive) -> Result<(SocketAddr, bool), ConfigError> {
                 "use a numeric loopback IP and an explicit port from 1024 to 65535",
             )
         })?;
-    Ok((addr, default))
+    Ok((addr, default, buffer))
 }
 
 fn compile_locations(

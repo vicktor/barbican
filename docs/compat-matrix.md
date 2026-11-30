@@ -61,7 +61,7 @@ Startup always validates the complete serving configuration.
 | `limit_conn_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `listen` | Supported within the stated scope | One explicit numeric loopback IP and port 1024–65535. Supports default_server once per listener. |
+| `listen` | Supported within the stated scope | One explicit numeric loopback IP and port 1024–65535. Supports default_server and a positive sndbuf size once per listener. |
 | `load_module` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `location` | Supported within the stated scope | Exact, longest prefix, ^~ and ordered ~ or ~* regex matches, including nested locations. Named jumps and variable roots are unsupported. |
 | `log_format` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
