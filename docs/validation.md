@@ -523,3 +523,37 @@ passed on all three platforms, including the Linux system-manager check.
 [amd64 trials](../benches/results/2026-12-01-debian13-ad4eabf-amd64.json) ·
 [arm64 trials](../benches/results/2026-12-01-debian13-ad4eabf-arm64.json) ·
 [Main CI](https://github.com/vicktor/barbican/actions/runs/46536508082)
+
+### Same-host comparison with the previous Barbican release
+
+Each four-vCPU runner measured nginx 1.28.0, the pre-optimization Barbican
+control at `759dd06` and the candidate at `0f0b05b` in all six server orders.
+The candidate used a scheduler yield for shared GETs on Linux x86-64 and
+per-key read serialization under load on Linux arm64. This run preceded the
+backlog and ordered-index commits.
+
+| 1 KiB requests/s | Active | Control | Candidate | nginx | Gain over control | Candidate / nginx |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| amd64 | 32 | 146,857 | 157,387 | 206,106 | +7.2% | 76.4% |
+| amd64 | 128 | 151,949 | 171,547 | 214,372 | +12.9% | 80.0% |
+| amd64 | 256 | 151,393 | 168,220 | 218,730 | +11.1% | 76.9% |
+| arm64 | 32 | 89,301 | 91,410 | 160,926 | +2.4% | 56.8% |
+| arm64 | 128 | 99,625 | 107,932 | 173,036 | +8.3% | 62.4% |
+| arm64 | 256 | 100,096 | 105,923 | 172,447 | +5.8% | 61.4% |
+
+In the same order of connection counts, complete galleries per second reached
+97.6%, 99.0% and 96.4% of nginx on amd64 and 102.2%, 102.5% and 98.2% on
+arm64. The client validated all 216 trials. Both runners failed the release
+threshold for 1 KiB throughput.
+
+On the two-vCPU arm64 development VM, four interleaved rounds also exercised
+512 rotating file paths. With 32 connections their median fell from 138,633
+to 134,771 requests/s under per-key scheduling; at 256 it rose from 129,434
+to 130,265. For the shared 1 KiB file those medians rose from 234,230 to
+264,921 and from 239,851 to 286,794. The improvement depends on concurrent
+requests sharing an actual representation.
+
+[Paired benchmark](https://github.com/vicktor/barbican/actions/runs/46538044690) ·
+[amd64 trials](../benches/results/2026-12-01-debian13-paired-amd64.json) ·
+[arm64 trials](../benches/results/2026-12-01-debian13-paired-arm64.json) ·
+[Compatibility CI](https://github.com/vicktor/barbican/actions/runs/46538045707)

@@ -33,8 +33,9 @@ overrides and bounded recursion. `error_log` has differential coverage for file 
 probes, status fallbacks, URI redirects and named locations have `try_files` comparisons.
 The [Debian comparison](validation.md#debian-static-performance) is published.
 The 1 KiB HTTP/1.1 workload met the 90% target on one native amd64 runner;
-the same binaries reached 76–79% on another. The release reached 56–60% on
-arm64. The documented native benchmark satisfies the measurement portion of
+the same binaries reached 76–79% on another. The paired benchmark subsequently measured improvements
+in 1 KiB throughput on both architectures, reaching 76–80% of nginx on
+amd64 and 57–62% on arm64. The documented native benchmark satisfies the measurement portion of
 phase 2. The cross-architecture target remains a release requirement.
 Explicit TCP backlogs have startup and live-reload differential coverage.
 Ordered literal index lists, inheritance and index redirects have nginx

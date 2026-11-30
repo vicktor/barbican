@@ -40,10 +40,11 @@ The response carries status 206 and a Content-Range header.
 
 The [Debian static benchmark](benches/README.md#debian-static-http-comparison)
 measures complete galleries and the 1 KiB HTTP/1.1 release workload against
-nginx at 32, 128 and 256 active connections. In the published release build, the 1 KiB workload
-reached 92–102% of nginx on one amd64 runner and 76–79% with the same binaries
-on another. It reached 56–60% on arm64. The target is 90% on both architectures.
-[Measured results](docs/validation.md#published-release-binary-on-a-second-runner)
+nginx at 32, 128 and 256 active connections. With the previous Barbican release on
+the same runners, 1 KiB throughput improved by 7–13% on amd64 and 2–8% on
+arm64. That reached 76–80% and 57–62% of nginx, respectively. The release
+target is 90% on both architectures.
+[Measured results](docs/validation.md#same-host-comparison-with-the-previous-barbican-release)
 
 | Implemented | Verified behavior |
 | --- | --- |

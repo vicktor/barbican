@@ -10,6 +10,7 @@
 | [006](006-static-file-access.md) | Resolve static files relative to an open document root through safe Unix APIs |
 | [007](007-pending-static-gets.md) | Share queued full static GETs before opening the file |
 | [008](008-static-routing.md) | Compile virtual hosts and locations for one socket and match within the bounded file pool |
+| [009](009-shared-read-scheduling.md) | Schedule overlapping full static GETs within the existing freshness and concurrency bounds |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.
