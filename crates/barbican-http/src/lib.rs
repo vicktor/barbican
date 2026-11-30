@@ -1,4 +1,350 @@
-//! HTTP serving, virtual hosts, locations, rewrites and request variables.
-//!
-//! Reserved boundary; implementation is scheduled in the product roadmap.
+//! Bounded HTTP/1 serving for a single loopback static site.
 #![forbid(unsafe_code)]
+
+use std::{convert::Infallible, io, sync::Arc, time::Duration};
+
+use barbican_config::StaticConfig;
+use barbican_static::DocumentRoot;
+use http_body_util::Full;
+use hyper::{
+    Method, Request, Response, StatusCode, Version,
+    body::{Bytes, Incoming},
+    header::{ALLOW, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderValue, SERVER},
+    http::uri::Authority,
+    server::conn::http1,
+    service::service_fn,
+};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+    runtime::Builder,
+    sync::Semaphore,
+    time::timeout,
+};
+
+const MAX_HEAD_BYTES: usize = 8192;
+const MAX_HEADERS: usize = 64;
+const MAX_CONNECTIONS: usize = 32;
+const MAX_FILE_READS: usize = 8;
+const HEAD_TIMEOUT: Duration = Duration::from_secs(5);
+const RESPONSE_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Failure preparing or accepting connections for the static site.
+#[derive(Debug, thiserror::Error)]
+pub enum ServeError {
+    /// The first runtime supports only unprivileged loopback addresses and processes.
+    #[error("the local static server requires an unprivileged process and a loopback port >= 1024")]
+    UnsafeListener,
+    /// The default MIME type could not be encoded as an HTTP header.
+    #[error("invalid default_type header value")]
+    InvalidContentType,
+    /// Opening the document root, starting the runtime or accepting a socket failed.
+    #[error("{0}")]
+    Io(#[from] io::Error),
+}
+
+struct Site {
+    root: DocumentRoot,
+    index: String,
+    default_type: HeaderValue,
+    file_reads: Arc<Semaphore>,
+}
+
+/// Start a foreground static HTTP/1 server, retaining the configured document root.
+///
+/// # Errors
+/// Returns an error if the listener is ineligible, opening the root or listener
+/// fails, or the operating system cannot continue accepting connections.
+pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
+    if !config.listen.ip().is_loopback() || config.listen.port() < 1024 || privileged() {
+        return Err(ServeError::UnsafeListener);
+    }
+    let site = Arc::new(Site {
+        root: DocumentRoot::open(&config.root)?,
+        index: config.index,
+        default_type: config
+            .default_type
+            .parse()
+            .map_err(|_| ServeError::InvalidContentType)?,
+        file_reads: Arc::new(Semaphore::new(MAX_FILE_READS)),
+    });
+    let runtime = Builder::new_multi_thread()
+        .enable_io()
+        .enable_time()
+        .max_blocking_threads(MAX_FILE_READS)
+        .build()?;
+    runtime.block_on(async move {
+        let listener = TcpListener::bind(config.listen).await?;
+        tracing::info!(address = %config.listen, "static HTTP listener ready");
+        let connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+        loop {
+            let permit = Arc::clone(&connections)
+                .acquire_owned()
+                .await
+                .map_err(io::Error::other)?;
+            let (stream, _) = listener.accept().await?;
+            let site = Arc::clone(&site);
+            tokio::spawn(async move {
+                let _connection = permit;
+                let _ = timeout(HEAD_TIMEOUT + RESPONSE_TIMEOUT, serve_one(stream, site)).await;
+            });
+        }
+    })
+}
+
+#[cfg(unix)]
+fn privileged() -> bool {
+    rustix::process::getuid().is_root() || rustix::process::geteuid().is_root()
+}
+
+#[cfg(not(unix))]
+fn privileged() -> bool {
+    true
+}
+
+async fn serve_one(mut stream: TcpStream, site: Arc<Site>) {
+    let head = match timeout(HEAD_TIMEOUT, read_head(&mut stream)).await {
+        Ok(Ok(Some(head))) => head,
+        Ok(Ok(None)) => return,
+        Ok(Err(status)) => {
+            let _ = timeout(RESPONSE_TIMEOUT, reject(&mut stream, status)).await;
+            return;
+        }
+        Err(_) => {
+            let _ = timeout(
+                RESPONSE_TIMEOUT,
+                reject(&mut stream, StatusCode::REQUEST_TIMEOUT),
+            )
+            .await;
+            return;
+        }
+    };
+
+    // Replay the original bytes. Hyper owns HTTP parsing and serialization; it
+    // otherwise coalesces duplicate lengths before the service can inspect them.
+    let (reader, writer) = stream.into_split();
+    let io = tokio::io::join(head.as_slice().chain(reader), writer);
+    let service = service_fn(move |request| handle(request, Arc::clone(&site)));
+    let mut http = http1::Builder::new();
+    http.keep_alive(false)
+        .timer(TokioTimer::new())
+        .header_read_timeout(HEAD_TIMEOUT)
+        .max_headers(MAX_HEADERS)
+        .max_buf_size(MAX_HEAD_BYTES);
+    let _ = timeout(
+        RESPONSE_TIMEOUT,
+        http.serve_connection(TokioIo::new(io), service),
+    )
+    .await;
+}
+
+async fn read_head(stream: &mut TcpStream) -> Result<Option<Vec<u8>>, StatusCode> {
+    let mut bytes = Vec::with_capacity(1024);
+    let mut chunk = [0_u8; 1024];
+    while bytes.len() < MAX_HEAD_BYTES {
+        let room = chunk.len().min(MAX_HEAD_BYTES - bytes.len());
+        let count = stream
+            .read(&mut chunk[..room])
+            .await
+            .map_err(|_| StatusCode::BAD_REQUEST)?;
+        if count == 0 {
+            return if bytes.is_empty() {
+                Ok(None)
+            } else {
+                Err(StatusCode::BAD_REQUEST)
+            };
+        }
+        let start = bytes.len().saturating_sub(3);
+        bytes.extend_from_slice(&chunk[..count]);
+        if let Some(marker) = bytes[start..].windows(4).position(|s| s == b"\r\n\r\n") {
+            validate_framing(&bytes[..start + marker + 4])?;
+            return Ok(Some(bytes));
+        }
+    }
+    Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)
+}
+
+fn validate_framing(head: &[u8]) -> Result<(), StatusCode> {
+    let mut lines = head.split_inclusive(|&b| b == b'\n');
+    let request_line = lines.next().ok_or(StatusCode::BAD_REQUEST)?;
+    if request_line == b"\r\n" || !request_line.ends_with(b"\r\n") {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let mut has_length = false;
+    for (i, line) in lines.enumerate() {
+        let field = line.strip_suffix(b"\r\n").ok_or(StatusCode::BAD_REQUEST)?;
+        if field.is_empty() {
+            break;
+        }
+        if i >= MAX_HEADERS {
+            return Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
+        }
+        if matches!(field.first(), Some(b' ' | b'\t')) {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        let colon = field
+            .iter()
+            .position(|&b| b == b':')
+            .ok_or(StatusCode::BAD_REQUEST)?;
+        let name = &field[..colon];
+        if name.eq_ignore_ascii_case(b"transfer-encoding") {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        if name.eq_ignore_ascii_case(b"content-length") {
+            // Hyper retains only one copy of identical lengths.
+            let length = field[colon + 1..].trim_ascii();
+            if has_length || length.is_empty() || !length.iter().all(u8::is_ascii_digit) {
+                return Err(StatusCode::BAD_REQUEST);
+            }
+            has_length = true;
+        }
+    }
+    Ok(())
+}
+
+async fn reject(stream: &mut TcpStream, status: StatusCode) -> io::Result<()> {
+    let wire = format!(
+        "HTTP/1.1 {status}\r\nServer: Barbican\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+    );
+    stream.write_all(wire.as_bytes()).await?;
+    stream.shutdown().await
+}
+
+async fn handle(
+    request: Request<Incoming>,
+    site: Arc<Site>,
+) -> Result<Response<Full<Bytes>>, Infallible> {
+    let response = match validate_request(&request) {
+        Ok(()) => serve_file(request, site).await,
+        Err(status) => {
+            let mut response = empty(status);
+            if status == StatusCode::METHOD_NOT_ALLOWED {
+                response
+                    .headers_mut()
+                    .insert(ALLOW, HeaderValue::from_static("GET, HEAD"));
+            }
+            response
+        }
+    };
+    Ok(response)
+}
+
+fn validate_request(request: &Request<Incoming>) -> Result<(), StatusCode> {
+    let mut hosts = request.headers().get_all(HOST).iter();
+    if let Some(host) = hosts.next() {
+        let authority = host.to_str().ok().and_then(|h| h.parse::<Authority>().ok());
+        if hosts.next().is_some()
+            || authority.is_none_or(|a| a.as_str().contains('@') || a.host().is_empty())
+        {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+    } else if request.version() == Version::HTTP_11 {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    if !matches!(*request.method(), Method::GET | Method::HEAD) {
+        return Err(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    if request
+        .headers()
+        .get(CONTENT_LENGTH)
+        .is_some_and(|length| length.as_bytes().iter().any(|&b| b != b'0'))
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    if request.uri().scheme().is_some()
+        || request.uri().authority().is_some()
+        || !request.uri().path().starts_with('/')
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(())
+}
+
+async fn serve_file(request: Request<Incoming>, site: Arc<Site>) -> Response<Full<Bytes>> {
+    let headers_only = request.method() == Method::HEAD;
+    let path = request.uri().path().to_owned();
+    let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
+        return empty(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    let files = Arc::clone(&site);
+    let result = tokio::task::spawn_blocking(move || {
+        // A timed-out connection can drop the join handle while the OS read finishes.
+        let _read = permit;
+        files.root.read(&path, &files.index)
+    })
+    .await;
+    let file = match result {
+        Ok(Ok(file)) => file,
+        Ok(Err(error)) => {
+            return empty(
+                StatusCode::from_u16(error.status_code())
+                    .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+            );
+        }
+        Err(_) => return empty(StatusCode::INTERNAL_SERVER_ERROR),
+    };
+    let length = HeaderValue::from(file.bytes.len());
+    let body = if headers_only {
+        Bytes::new()
+    } else {
+        Bytes::from(file.bytes)
+    };
+    let mut response = Response::new(Full::new(body));
+    let content_type = match file.extension.as_deref() {
+        Some("html") => HeaderValue::from_static("text/html"),
+        Some("gif") => HeaderValue::from_static("image/gif"),
+        Some("jpg") => HeaderValue::from_static("image/jpeg"),
+        _ => site.default_type.clone(),
+    };
+    let headers = response.headers_mut();
+    headers.insert(CONTENT_TYPE, content_type);
+    headers.insert(CONTENT_LENGTH, length);
+    headers.insert(SERVER, HeaderValue::from_static("Barbican"));
+    response
+}
+
+fn empty(status: StatusCode) -> Response<Full<Bytes>> {
+    let mut response = Response::new(Full::new(Bytes::new()));
+    *response.status_mut() = status;
+    response
+        .headers_mut()
+        .insert(SERVER, HeaderValue::from_static("Barbican"));
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StatusCode, validate_framing};
+
+    #[test]
+    fn allows_64_fields_and_rejects_the_65th() {
+        for (count, expected) in [
+            (64, Ok(())),
+            (65, Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)),
+        ] {
+            let fields = "Accept: text/html\r\n".repeat(count - 1);
+            let head = format!("GET / HTTP/1.1\r\nHost: localhost\r\n{fields}\r\n");
+            assert_eq!(validate_framing(head.as_bytes()), expected);
+        }
+    }
+
+    #[test]
+    fn accepts_zero_or_absent_length_and_rejects_repeated_lengths() {
+        for (fields, expected) in [
+            ("", Ok(())),
+            ("Content-Length: 0\r\n", Ok(())),
+            (
+                "Content-Length: 0\r\ncontent-length: 0\r\n",
+                Err(StatusCode::BAD_REQUEST),
+            ),
+            (
+                "Content-Length: 0\r\nContent-Length: 1\r\n",
+                Err(StatusCode::BAD_REQUEST),
+            ),
+        ] {
+            let head = format!("GET / HTTP/1.1\r\nHost: localhost\r\n{fields}\r\n");
+            assert_eq!(validate_framing(head.as_bytes()), expected);
+        }
+    }
+}

@@ -1,4 +1,4 @@
-//! nginx-style configuration CLI. Serving and administration are not implemented.
+//! nginx-style configuration CLI and foreground static HTTP server.
 #![forbid(unsafe_code)]
 
 mod options;
@@ -29,21 +29,27 @@ fn run() -> Result<(), String> {
         Action::Version { verbose } => {
             eprintln!("barbican version: barbican/{}", env!("CARGO_PKG_VERSION"));
             if verbose {
-                eprintln!(
-                    "configuration parser; runtime=unavailable; TLS=not built; OpenSSL=not linked"
-                );
+                eprintln!("runtime=tokio/hyper; HTTP/1 static loopback listener; TLS=not built");
             }
             Ok(())
         }
         Action::Help => {
             println!(
-                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-v|-V|-h]\n\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nUnsupported semantics fail unless barbican_compat lenient is explicit.\nServer runtime, signals and administration commands are not implemented."
+                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-v|-V|-h]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
             );
             Ok(())
         }
         Action::Test { dump } => test_config(&options, dump),
         Action::Run => {
-            Err("server runtime is not implemented; use -t to check configuration".into())
+            let loaded = load_config(&options)?;
+            let config = barbican_config::compile_static(&loaded.directives, &options.prefix)
+                .map_err(|e| e.to_string())?;
+            tracing_subscriber::fmt()
+                .with_writer(io::stderr)
+                .with_target(false)
+                .try_init()
+                .map_err(|e| e.to_string())?;
+            barbican_http::serve(config).map_err(|e| e.to_string())
         }
         Action::Signal(ref signal) => Err(format!(
             "signal operation {signal} is not implemented; no signal was sent"
@@ -78,17 +84,22 @@ fn test_config(options: &Options, dump: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
-    let config = barbican_config::load_with_globals(
+fn load_config(options: &Options) -> Result<barbican_config::LoadedConfig, String> {
+    barbican_config::load_with_globals(
         &options.config,
         &options.prefix,
         options.globals.as_deref().unwrap_or_default(),
         Limits::default(),
     )
-    .map_err(|e| e.to_string())?;
-    let diagnostics = compatibility::validate(&config.directives).map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())
+}
+
+fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
+    let config = load_config(options)?;
+    let validation = compatibility::validate_for_test(&config.directives, &options.prefix)
+        .map_err(|e| e.to_string())?;
     let mut failed = false;
-    for diagnostic in diagnostics {
+    for diagnostic in validation.diagnostics {
         let level = match diagnostic.severity {
             Severity::Notice => "notice",
             Severity::Warning => "warn",
@@ -105,9 +116,9 @@ fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
     if failed {
         return Err("unsupported directive semantics; use nginx until the required features are implemented".into());
     }
-    eprintln!(
-        "barbican: [notice] syntax/loading check only; serving and full semantic validation are unavailable"
-    );
+    if validation.static_config.is_none() {
+        eprintln!("barbican: [notice] syntax/loading check only");
+    }
     if dump {
         let mut stdout = io::stdout().lock();
         for source in &config.sources {

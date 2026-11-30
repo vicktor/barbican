@@ -31,3 +31,19 @@ The phase 1 include changes removed glob 0.3.4 from both lockfiles. nginx glob
 patterns operate on filename bytes. The former dependency required Unicode for
 some wildcard matches and hidden-file checks. The loader now scans entries
 through safe standard-library APIs and compares bytes within each component.
+
+## First phase 2 static listener (reviewed 2026-11-30)
+
+| Dependency | Use | Upstream review |
+| --- | --- | --- |
+| tokio 1.54.1 | Bounded async listener, deadlines and blocking file reads | MIT, release 2026-10-21 with the RUSTSEC-2026-0384 fix |
+| hyper 1.13.0 | HTTP/1 server and response serialization | MIT, release 2026-11-23 |
+| hyper-util 0.1.21 | Tokio I/O and timer adapter for Hyper | MIT, release 2026-09-24 |
+| http-body-util 0.1.5 | Bounded in-memory response body | MIT, release 2026-08-12 |
+| rustix 1.1.6 | Safe descriptor-relative filesystem operations and Unix user ID checks | MIT option, release 2026-10-27, patched for RUSTSEC-2026-0486 |
+| tracing 0.1.44 | Runtime diagnostics | MIT, release 2025-12-18 |
+| tracing-subscriber 0.3.23 | Foreground server diagnostics on stderr | MIT, release 2026-03-13, patched for RUSTSEC-2025-0055 |
+
+The review used crates.io version metadata and the RustSec advisory database.
+The workspace pins the resolved graph in Cargo.lock. The existing thiserror
+dependency supplies the library error types.

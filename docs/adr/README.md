@@ -7,5 +7,7 @@
 | [003](003-regex.md) | PCRE2 for semantic fidelity; no automatic regex substitution yet |
 | [004](004-process-model.md) | One multithreaded process, systemd supervision, generation-based reload |
 | [005](005-administration-boundaries.md) | Separate admin/control/shared ACME libraries; preserve source bytes; defer persistent formats |
+| [006](006-static-file-access.md) | Resolve static files relative to an open document root through safe Unix APIs |
 
-These select future architecture; phases 0–1 do not implement the serving runtime.
+Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
+Hyper and descriptor-relative file access.

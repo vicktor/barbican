@@ -15,12 +15,15 @@ fn reports_version_on_stderr() {
 }
 
 #[test]
-fn does_not_pretend_to_serve() {
+fn missing_configuration_prevents_startup() {
+    let temp = TempDir::new();
     let output = Command::new(env!("CARGO_BIN_EXE_barbican"))
+        .arg("-c")
+        .arg(temp.path().join("missing.conf"))
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("not implemented"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("missing.conf"));
 }
 
 #[path = "../../../tests/support/mod.rs"]
