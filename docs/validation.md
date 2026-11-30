@@ -299,3 +299,18 @@ on the arm64 development host. With the bounded send buffer, stop delivered
 full MiB on each. Reopen, reload rollback, manager protocol notifications and
 unit-file verification also passed. The combined log fixture waits for its
 readiness HEAD to be logged before sending requests over a separate connection.
+
+The GitHub Linux system-manager job passed direct startup, socket activation,
+two generations of HTTP responses, reload failure reporting and dynamic-user
+checks with journal output explicit for the activated unit.
+
+## Linux privilege drop
+
+In a Debian 13 test container, root-started Barbican and nginx 1.28.0 served a
+public file on loopback port 800 and returned 403 for a root-only file. Both
+the short `user www-data;` and explicit group form yielded the same real,
+effective, saved and filesystem IDs in Barbican and the nginx worker.
+Barbican also had no permitted, effective, inheritable or ambient capabilities
+and had set no-new-privileges. Root, missing identities and missing explicit
+account configuration failed before PID publication.
+[Identity comparison](../tests/service/credentials.py)

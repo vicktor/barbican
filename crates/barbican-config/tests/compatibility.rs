@@ -137,7 +137,8 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "root",
             "server",
             "server_name",
-            "types"
+            "types",
+            "user",
         ]
     );
     for pair in registry.windows(2) {

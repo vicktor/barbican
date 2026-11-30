@@ -20,3 +20,6 @@ barbican-control = { path = "../barbican-control", version = "0.1.0-dev" }
 barbican-config = { path = "../barbican-config", version = "0.1.0-dev" }
 barbican-http = { path = "../barbican-http", version = "0.1.0-dev" }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { version = "0.32.0", default-features = false, features = ["user", "process"] }

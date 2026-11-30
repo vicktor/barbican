@@ -220,3 +220,17 @@ run the command again. Existing HTTP connections stay open throughout.
 The `listen` parameter `sndbuf=32k` sets the send buffer for connections
 accepted on that listener. Specify it once across virtual hosts sharing the
 address. Positive sizes use bytes or a case-insensitive k/m suffix.
+
+### Linux service credentials
+
+With `user www-data;` or `user www-data www-data;`, a root-started CLI binds
+the configured loopback socket before dropping credentials. Omit the group to
+use the group with the same name as the user. Root startup requires an explicit
+non-root identity. The daemon initializes supplementary groups, sets real,
+effective and saved IDs, and verifies that it retained no process capabilities.
+It opens the roots, logs and PID file under the service account. Provide writable
+log and runtime directories and readable config/includes for reload. Account
+changes require a restart. An already unprivileged process warns when ignoring
+`user`, as nginx does. The packaged dynamic-user service requires no `user`
+directive. Privileged port availability for direct unprivileged binds follows
+the host's kernel policy.

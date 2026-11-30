@@ -1,0 +1,125 @@
+//! Prepare a root-owned listener, then permanently drop credentials before starting Tokio.
+use barbican_config::StaticConfig;
+use std::{io, net::TcpListener};
+
+pub(crate) struct Startup {
+    pub listener: Option<TcpListener>,
+    pub dropped: bool,
+}
+
+pub(crate) fn prepare(config: &StaticConfig, serving: bool) -> io::Result<Startup> {
+    #[cfg(target_os = "linux")]
+    {
+        use nix::unistd::{getresgid, getresuid};
+        let user = getresuid()?;
+        let group = getresgid()?;
+        if user.real != user.effective
+            || user.real != user.saved
+            || group.real != group.effective
+            || group.real != group.saved
+        {
+            return Err(io::Error::other(
+                "set-user-ID and set-group-ID execution are unsupported",
+            ));
+        }
+        if user.effective.is_root() {
+            if let Some((user, group)) = &config.user {
+                let identity = linux::resolve(user, group)?;
+                let activated = std::env::var_os("BARBICAN_LISTEN_STDIN").as_deref()
+                    == Some(std::ffi::OsStr::new("1"));
+                let listener = if serving && !activated {
+                    Some(TcpListener::bind(config.listen)?)
+                } else {
+                    None
+                };
+                linux::drop_to(&identity)?;
+                return Ok(Startup {
+                    listener,
+                    dropped: true,
+                });
+            }
+            if serving {
+                return Err(io::Error::other(
+                    "start unprivileged or configure an explicit non-root user",
+                ));
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = serving;
+    if config.user.is_some() {
+        use std::io::Write;
+        writeln!(
+            io::stderr().lock(),
+            "barbican: [warn] the user directive is ignored without Linux root startup"
+        )?;
+    }
+    Ok(Startup {
+        listener: None,
+        dropped: false,
+    })
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use nix::{
+        sys::prctl,
+        unistd::{self, Gid, Group, Uid, User},
+    };
+    use std::{ffi::CString, io};
+
+    pub(super) struct Identity {
+        name: CString,
+        uid: Uid,
+        gid: Gid,
+    }
+
+    pub(super) fn resolve(name: &str, group: &str) -> io::Result<Identity> {
+        let user = User::from_name(name)?
+            .ok_or_else(|| io::Error::other("unknown configured service user"))?;
+        let group = Group::from_name(group)?
+            .ok_or_else(|| io::Error::other("unknown configured service group"))?;
+        if user.uid.is_root() || group.gid.as_raw() == 0 {
+            return Err(io::Error::other("choose a non-root service user and group"));
+        }
+        Ok(Identity {
+            name: CString::new(name)?,
+            uid: user.uid,
+            gid: group.gid,
+        })
+    }
+
+    pub(super) fn drop_to(identity: &Identity) -> io::Result<()> {
+        let Identity { name, uid, gid } = identity;
+        prctl::set_no_new_privs()?;
+        prctl::set_keepcaps(false)?;
+        unistd::initgroups(name, *gid)?;
+        if unistd::getgroups()?.iter().any(|id| id.as_raw() == 0) {
+            return Err(io::Error::other("service user belongs to the root group"));
+        }
+        unistd::setresgid(*gid, *gid, *gid)?;
+        unistd::setresuid(*uid, *uid, *uid)?;
+        prctl::set_dumpable(false)?;
+        let users = unistd::getresuid()?;
+        let groups = unistd::getresgid()?;
+        if [users.real, users.effective, users.saved] != [*uid; 3]
+            || [groups.real, groups.effective, groups.saved] != [*gid; 3]
+        {
+            return Err(io::Error::other("incomplete service credential transition"));
+        }
+        // Also refuse environments configured to retain capabilities across a UID change.
+        let status = std::fs::read_to_string("/proc/thread-self/status")?;
+        for field in ["CapPrm:", "CapEff:", "CapInh:", "CapAmb:"] {
+            let value = status
+                .lines()
+                .find_map(|s| s.strip_prefix(field))
+                .map(str::trim);
+            if value.and_then(|s| u64::from_str_radix(s, 16).ok()) != Some(0) {
+                return Err(io::Error::other(
+                    "service retained capabilities after dropping privileges",
+                ));
+            }
+        }
+        Ok(())
+    }
+}

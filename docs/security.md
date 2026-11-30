@@ -3,7 +3,11 @@
 This is a design and acceptance checklist, not a claim that future defenses exist.
 Current surface: local CLI arguments, configuration input, a loopback HTTP/1
 listener and files beneath the configured document root. The development server
-requires an unprivileged account and a port of at least 1024. It limits headers
+serves requests under an unprivileged account. On Linux an explicitly
+root-started CLI may bind a loopback listener before permanently dropping
+credentials. The configuration, account directory and binary must be trusted
+by the administrator. The service account needs read access to config/includes
+for reload and write access to its PID and log directories. It limits headers
 to 8 KiB and 64 fields, allows up to 512 connections and 32 simultaneous
 responses, and caps each file at 1 MiB. The filesystem pool permits two
 concurrent reads on macOS and eight on Linux. Header reading has a five-second deadline

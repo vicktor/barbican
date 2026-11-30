@@ -27,9 +27,9 @@ Fast and graceful shutdown have download and idle-connection comparisons.
 Graceful reload preserves in-flight downloads, replaces a listener and retains
 the active configuration on parse, log-open and bind errors in nginx comparisons.
 The systemd units support readiness, supervised reloads and optional socket
-activation with an unprivileged service account. Privilege dropping on explicit
-root startup and the remaining static directives (including alias, try_files,
-return, error_page and error_log) are still in scope.
+activation with an unprivileged service account. The Linux root-start path drops to the configured account before serving.
+Remaining static directives include alias, try_files, return, error_page and
+error_log.
 The phase remains open through differential validation and Debian performance
 checks. See [executed verification](validation.md).
 

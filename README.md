@@ -72,7 +72,9 @@ Use `-s reload` to apply edited configuration and includes while existing
 downloads finish. If loading fails, the current generation stays in service.
 Linux service supervision uses systemd readiness and reload notifications.
 The hardened unit runs as an unprivileged dynamic user and supports optional
-socket activation. See the [service setup](packaging/README.md). The [roadmap](docs/roadmap.md) tracks the release gates.
+socket activation. Linux root startup also supports `user www-data;`: it binds
+the listener and permanently drops credentials before opening content or logs.
+See the [service setup](packaging/README.md). The [roadmap](docs/roadmap.md) tracks the release gates.
 
 ## Build and verify
 

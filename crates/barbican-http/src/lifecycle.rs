@@ -27,7 +27,7 @@ impl Generation {
         reads: Arc<Semaphore>,
         responses: Arc<Semaphore>,
     ) -> Result<Self, ServeError> {
-        if !config.listen.ip().is_loopback() || config.listen.port() < 1024 || privileged() {
+        if !config.listen.ip().is_loopback() || privileged() {
             return Err(ServeError::UnsafeListener);
         }
         for warning in config.warnings() {
@@ -74,6 +74,24 @@ pub fn serve_with_reload(
     config: StaticConfig,
     load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
 ) -> Result<(), ServeError> {
+    serve_with_listener(config, None, load)
+}
+
+/// Serve an optional listener bound before dropping process credentials.
+///
+/// # Errors
+/// Returns an error on listener mismatch, setup failure or failed admission.
+pub fn serve_with_listener(
+    config: StaticConfig,
+    listener: Option<std::net::TcpListener>,
+    load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
+) -> Result<(), ServeError> {
+    if listener
+        .as_ref()
+        .is_some_and(|s| s.local_addr().ok() != Some(config.listen))
+    {
+        return Err(io::Error::other("prebound listener differs from configuration").into());
+    }
     let initial = Generation::prepare(
         config,
         Arc::new(Semaphore::new(MAX_FILE_READS)),
@@ -89,7 +107,7 @@ pub fn serve_with_reload(
         .enable_time()
         .max_blocking_threads(MAX_FILE_READS)
         .build()?
-        .block_on(run(initial, Arc::new(load)))
+        .block_on(run(initial, listener, Arc::new(load)))
 }
 
 struct Live {
@@ -127,6 +145,7 @@ impl Live {
 
 async fn run(
     initial: Generation,
+    prebound: Option<std::net::TcpListener>,
     load: Arc<impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static>,
 ) -> Result<(), ServeError> {
     let mut reopen = signal(SignalKind::user_defined1())?;
@@ -138,7 +157,12 @@ async fn run(
     let connections = Arc::new(Semaphore::new(limit));
     let manager = Manager::detect()?;
     let mut live = Live {
-        listener: manager.listener(initial.address).await?,
+        listener: if let Some(socket) = prebound {
+            socket.set_nonblocking(true)?;
+            TcpListener::from_std(socket)?
+        } else {
+            manager.listener(initial.address).await?
+        },
         manager,
         pid: initial.publish_pid()?,
         generation: initial,

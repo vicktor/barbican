@@ -39,6 +39,9 @@
 
 ### Phase 2 (in progress)
 
+- Bind a loopback socket and permanently drop to an explicit Linux service
+  account before opening content, logs or PID files.
+
 - Supply a hardened dynamic-user systemd service with readiness and reload
   notifications, graceful stop and optional single-listener socket activation.
 

@@ -61,7 +61,7 @@ Startup always validates the complete serving configuration.
 | `limit_conn_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `listen` | Supported within the stated scope | One explicit numeric loopback IP and port 1024–65535. Supports default_server and a positive sndbuf size once per listener. |
+| `listen` | Supported within the stated scope | One explicit numeric loopback IP and port 1–65535. Supports default_server and a positive sndbuf size once per listener. |
 | `load_module` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `location` | Supported within the stated scope | Exact, longest prefix, ^~ and ordered ~ or ~* regex matches, including nested locations. Named jumps and variable roots are unsupported. |
 | `log_format` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -128,7 +128,7 @@ Startup always validates the complete serving configuration.
 | `try_files` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `types` | Supported within the stated scope | Literal type/subtype and extension mappings in http, server and location. A local table replaces its inherited table. Empty and repeated blocks and included MIME tables are supported. |
 | `upstream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `user` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `user` | Supported within the stated scope | Main-context account and optional group. Linux root startup drops credentials before serving; unprivileged startup warns and ignores the directive. |
 | `uwsgi_param` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `uwsgi_pass` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `worker_connections` | Accepted and ignored | Events context, once. Accepts one positive integer. Emits a notice. |

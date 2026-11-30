@@ -88,3 +88,8 @@ stop the accept loop on shutdown. This adds `signal-hook-registry` 1.4.8
 (MIT OR Apache-2.0) and Tokio's `tokio-macros` 2.7.2 (MIT) to the locked
 workspace graph. The control crate uses the existing rustix dependency for
 Unix file flags, process checks and signal delivery.
+
+Linux CLI startup uses nix 0.32.0 (MIT), with only the user and process features,
+for NSS account lookup, supplementary groups, setresuid/setresgid and prctl.
+The lockfile adds its build dependency cfg_aliases 0.2.2. Workspace license and
+advisory checks cover both. [Upstream](https://github.com/nix-rust/nix)

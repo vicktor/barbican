@@ -66,7 +66,7 @@ fn incomplete_or_unsupported_settings_cannot_start_even_in_lenient_mode() {
         "root docs;",
         "root docs; listen 18081;",
         "root docs; listen 127.0.0.1:0;",
-        "root docs; listen 127.0.0.1:80;",
+        "root docs; listen 127.0.0.1:0;",
         "root docs; listen 0.0.0.0:18081;",
         "root docs; listen [::]:18081;",
         "root docs; listen [::1%3]:18081;",

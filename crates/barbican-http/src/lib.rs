@@ -53,7 +53,7 @@ const RESPONSE_TIMEOUT: Duration = Duration::from_secs(15);
 #[derive(Debug, thiserror::Error)]
 pub enum ServeError {
     /// The first runtime supports only unprivileged loopback addresses and processes.
-    #[error("the local static server requires an unprivileged process and a loopback port >= 1024")]
+    #[error("the local static server requires an unprivileged process and a nonzero loopback port")]
     UnsafeListener,
     /// Opening the document root, starting the runtime or accepting a socket failed.
     #[error("{0}")]
@@ -81,7 +81,7 @@ pub fn check_access_logs(config: &StaticConfig) -> io::Result<()> {
 #[derive(Clone, Copy)]
 struct LogScope(usize);
 
-pub use lifecycle::{serve, serve_with_reload};
+pub use lifecycle::{serve, serve_with_listener, serve_with_reload};
 
 async fn accept_connections(
     listener: &TcpListener,

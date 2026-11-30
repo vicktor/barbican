@@ -13,9 +13,11 @@ use crate::{ConfigError, Directive, ast::initial_span, compatibility};
 /// A compiled listener shared by name-based virtual servers.
 #[derive(Debug, Clone)]
 pub struct StaticConfig {
+    /// Requested Unix user and group. The default group has the same name as the user.
+    pub user: Option<(String, String)>,
     /// PID file resolved against the configuration prefix.
     pub pid_path: PathBuf,
-    /// Explicit unprivileged loopback socket.
+    /// Explicit loopback socket.
     pub listen: SocketAddr,
     /// Explicit socket send buffer in bytes, shared by every virtual host.
     pub send_buffer: Option<usize>,
@@ -135,6 +137,7 @@ pub(crate) fn compile_optional(
     prefix: &Path,
 ) -> Result<Option<StaticConfig>, ConfigError> {
     let pid_path = pid_path(nodes, prefix)?;
+    let user = daemon_user(nodes)?;
     let Some(http) = http_block(nodes)? else {
         return Ok(None);
     };
@@ -190,7 +193,7 @@ pub(crate) fn compile_optional(
         if address.is_none() {
             return Err(error(
                 node,
-                "add listen with an explicit unprivileged loopback address",
+                "add listen with an explicit loopback address and nonzero port",
             ));
         }
         if !explicit_names {
@@ -218,6 +221,7 @@ pub(crate) fn compile_optional(
         return Err(error(http, "choose different files for pid and access_log"));
     }
     Ok(Some(StaticConfig {
+        user,
         pid_path,
         send_buffer,
         listen: listen.ok_or_else(|| error(http, "add a server block inside http"))?,
@@ -228,6 +232,31 @@ pub(crate) fn compile_optional(
         warnings: state.warnings,
         log_paths: state.log_paths,
     }))
+}
+
+fn daemon_user(nodes: &[Directive]) -> Result<Option<(String, String)>, ConfigError> {
+    let mut result = None;
+    for node in nodes.iter().filter(|n| n.name.value == b"user") {
+        let [user, rest @ ..] = node.arguments.as_slice() else {
+            return Err(error(node, "specify user NAME with an optional group"));
+        };
+        if rest.len() > 1 || node.children.is_some() {
+            return Err(error(node, "specify user NAME with an optional group"));
+        }
+        let name = |arg: &crate::Argument| {
+            std::str::from_utf8(&arg.value)
+                .ok()
+                .filter(|s| !s.is_empty() && !s.contains('\0'))
+                .map(str::to_owned)
+                .ok_or_else(|| error(node, "use literal UTF-8 service account names"))
+        };
+        set_once(
+            &mut result,
+            (name(user)?, name(rest.first().unwrap_or(user))?),
+            node,
+        )?;
+    }
+    Ok(result)
 }
 
 fn pid_path(nodes: &[Directive], prefix: &Path) -> Result<PathBuf, ConfigError> {
@@ -257,7 +286,7 @@ fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
     let mut events = None;
     for node in nodes {
         match node.name.value.as_slice() {
-            b"barbican_compat" | b"worker_processes" | b"pid" => {}
+            b"barbican_compat" | b"worker_processes" | b"pid" | b"user" => {}
             b"http" => set_once(&mut http, node, node)?,
             b"events" => {
                 set_once(&mut events, node, node)?;
@@ -318,11 +347,11 @@ fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, Option<usize>),
         .ok()
         .filter(|s| !s.contains('%'))
         .and_then(|s| s.parse::<SocketAddr>().ok())
-        .filter(|addr| addr.ip().is_loopback() && addr.port() >= 1024)
+        .filter(|addr| addr.ip().is_loopback() && addr.port() != 0)
         .ok_or_else(|| {
             error(
                 node,
-                "use a numeric loopback IP and an explicit port from 1024 to 65535",
+                "use a numeric loopback IP and an explicit port from 1 to 65535",
             )
         })?;
     Ok((addr, default, buffer))

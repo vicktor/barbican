@@ -1,6 +1,7 @@
 //! nginx-style configuration CLI and foreground static HTTP server.
 #![forbid(unsafe_code)]
 
+mod credentials;
 mod options;
 
 use barbican_config::{
@@ -42,13 +43,21 @@ fn run() -> Result<(), String> {
         Action::Test { dump } => test_config(&options, dump),
         Action::Run => {
             let config = load_static(&options)?;
+            let startup = credentials::prepare(&config, true).map_err(|e| e.to_string())?;
+            let initial_user = config.user.clone();
             tracing_subscriber::fmt()
                 .with_writer(io::stderr)
                 .with_target(false)
                 .try_init()
                 .map_err(|e| e.to_string())?;
-            barbican_http::serve_with_reload(config, move || {
-                load_static(&options).map_err(io::Error::other)
+            barbican_http::serve_with_listener(config, startup.listener, move || {
+                let next = load_static(&options).map_err(io::Error::other)?;
+                if startup.dropped && next.user != initial_user {
+                    return Err(io::Error::other(
+                        "changing the service account requires a restart",
+                    ));
+                }
+                Ok(next)
             })
             .map_err(|e| e.to_string())
         }
@@ -66,6 +75,7 @@ fn run() -> Result<(), String> {
                 }
             };
             let config = load_static(&options)?;
+            credentials::prepare(&config, false).map_err(|e| e.to_string())?;
             barbican_control::send(&config.pid_path, command)
                 .map_err(|e| format!("{signal} via {}: {e}", config.pid_path.display()))
         }
@@ -137,6 +147,7 @@ fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
         return Err("unsupported directive semantics; use nginx until the required features are implemented".into());
     }
     if let Some(compiled) = &validation.static_config {
+        credentials::prepare(compiled, false).map_err(|e| e.to_string())?;
         barbican_control::check_pid(&compiled.pid_path)
             .map_err(|e| format!("PID file {}: {e}", compiled.pid_path.display()))?;
         barbican_http::check_access_logs(compiled).map_err(|e| e.to_string())?;
