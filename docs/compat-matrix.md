@@ -18,7 +18,7 @@ The daemon is unavailable even after a successful lenient check.
 | `autoindex` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
 | `barbican_acme` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
 | `barbican_acme_email` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
-| `barbican_compat` | Supported (Barbican extension) | Barbican-only strict/lenient policy; not an nginx directive and not an nginx compatibility claim. |
+| `barbican_compat` | Supported (Barbican extension) | Barbican extension. Main context, once. Accepts one of strict or lenient. |
 | `barbican_connect_allow` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
 | `barbican_sandbox` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
 | `barbican_security_headers` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
@@ -48,7 +48,7 @@ The daemon is unavailable even after a successful lenient check.
 | `http` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
 | `http3` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
 | `if` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
-| `include` | Unsupported | Literal and glob loading implemented and tested; full libc-glob parity remains pending. Expanded before semantic validation. |
+| `include` | Supported within the stated scope | One path ending in a semicolon. Literal and byte-pattern includes expand in source order in files and -g. See the tested patterns and resource limits in [configuration.md](configuration.md). |
 | `index` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
 | `ip_hash` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
 | `js_*` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
@@ -131,7 +131,7 @@ The daemon is unavailable even after a successful lenient check.
 | `user` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
 | `uwsgi_param` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
 | `uwsgi_pass` | Unsupported | Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only. |
-| `worker_connections` | Accepted and ignored | Notice: no worker model or connection limit is configured by this directive. |
-| `worker_processes` | Accepted and ignored | Notice: no worker model or connection limit is configured by this directive. |
+| `worker_connections` | Accepted and ignored | Events context, once. Accepts one positive integer. Emits a notice. |
+| `worker_processes` | Accepted and ignored | Main context, once. Accepts auto or one nonnegative integer. Emits a notice. |
 
-Unknown directives are also rejected (warnings in explicit lenient mode). Families ending in `*` are not claims that options are implemented. `include` is expanded by the loader before validation; no full include-parity claim is made.
+Unknown directives are rejected by default and produce warnings in explicit lenient mode. An asterisk denotes a directive family. The include compatibility evidence is in [the nginx differential results](validation/nginx-differential.json).

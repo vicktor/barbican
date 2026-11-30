@@ -54,22 +54,31 @@ pub fn registry() -> Vec<Entry> {
         name, status: Status::Unsupported,
         note: "Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only.",
     }).collect();
-    for name in ["worker_processes", "worker_connections"] {
-        entries.push(Entry {
-            name,
-            status: Status::Ignored,
-            note: "Notice: no worker model or connection limit is configured by this directive.",
-        });
-    }
-    // Include syntax/loading is implemented, but its remaining glob edge cases
-    // prevent claiming full nginx semantic compatibility yet.
-    entries.push(Entry { name: "include", status: Status::Unsupported, note: "Literal and glob loading implemented and tested; full libc-glob parity remains pending. Expanded before semantic validation." });
-    entries.push(Entry { name: "barbican_compat", status: Status::Supported, note: "Barbican-only strict/lenient policy; not an nginx directive and not an nginx compatibility claim." });
+    entries.push(Entry {
+        name: "worker_processes",
+        status: Status::Ignored,
+        note: "Main context, once. Accepts auto or one nonnegative integer. Emits a notice.",
+    });
+    entries.push(Entry {
+        name: "worker_connections",
+        status: Status::Ignored,
+        note: "Events context, once. Accepts one positive integer. Emits a notice.",
+    });
+    entries.push(Entry {
+        name: "include",
+        status: Status::Supported,
+        note: "One path ending in a semicolon. Literal and byte-pattern includes expand in source order in files and -g. See the tested patterns and resource limits in [configuration.md](configuration.md).",
+    });
+    entries.push(Entry {
+        name: "barbican_compat",
+        status: Status::Supported,
+        note: "Barbican extension. Main context, once. Accepts one of strict or lenient.",
+    });
     entries.sort_by_key(|entry| entry.name);
     entries
 }
 
-/// Validate the implemented policy/ignored settings and reject other semantics.
+/// Validate the expanded directives returned by [`crate::load`] or [`crate::load_with_globals`].
 ///
 /// # Errors
 /// Invalid or repeated compatibility settings fail even in lenient mode.
@@ -109,6 +118,12 @@ fn visit(
     let mut worker_setting_seen = false;
     for node in nodes {
         let name = node.name.value.as_slice();
+        if name == b"include" {
+            return Err(ConfigError::new(
+                "unexpanded include: load the configuration before validating it",
+                node.name.span.clone(),
+            ));
+        }
         if name == b"barbican_compat" {
             if parent.is_some() {
                 return Err(ConfigError::new(
@@ -212,13 +227,16 @@ pub fn markdown() -> String {
     );
     for entry in registry() {
         let status = match entry.status {
-            Status::Supported => "Supported (Barbican extension)",
+            Status::Supported if entry.name == "barbican_compat" => {
+                "Supported (Barbican extension)"
+            }
+            Status::Supported => "Supported within the stated scope",
             Status::Ignored => "Accepted and ignored",
             Status::Unsupported => "Unsupported",
         };
         let _ = writeln!(out, "| `{}` | {} | {} |", entry.name, status, entry.note);
     }
-    out.push_str("\nUnknown directives are also rejected (warnings in explicit lenient mode). Families ending in `*` are not claims that options are implemented. `include` is expanded by the loader before validation; no full include-parity claim is made.\n");
+    out.push_str("\nUnknown directives are rejected by default and produce warnings in explicit lenient mode. An asterisk denotes a directive family. The include compatibility evidence is in [the nginx differential results](validation/nginx-differential.json).\n");
     out
 }
 

@@ -115,13 +115,13 @@ fn arbitrary_data_rows_are_not_reported_as_directives_or_secrets() {
 }
 
 #[test]
-fn matrix_is_generated_and_makes_no_nginx_support_claims() {
+fn matrix_matches_the_implemented_config_only_scope() {
     let registry = compatibility::registry();
     assert!(
         registry
             .iter()
             .filter(|entry| entry.status == Status::Supported)
-            .all(|entry| entry.name.starts_with("barbican_"))
+            .all(|entry| matches!(entry.name, "barbican_compat" | "include"))
     );
     for pair in registry.windows(2) {
         assert!(pair[0].name < pair[1].name);
@@ -130,4 +130,12 @@ fn matrix_is_generated_and_makes_no_nginx_support_claims() {
         compatibility::markdown(),
         include_str!("../../../docs/compat-matrix.md")
     );
+}
+
+#[test]
+fn validating_an_unexpanded_include_explains_how_to_load_it() {
+    let document = parse(Path::new("main.conf"), b"include file.conf;").unwrap();
+    let error = compatibility::validate(&document.directives).unwrap_err();
+    assert!(error.message.contains("load the configuration"));
+    assert_eq!(error.span.start.line, 1);
 }
