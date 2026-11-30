@@ -1,7 +1,15 @@
 //! Bounded HTTP/1 serving for a single loopback static site.
 #![forbid(unsafe_code)]
 
-use std::{convert::Infallible, io, sync::Arc, time::Duration};
+use std::{
+    convert::Infallible,
+    io,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use barbican_config::StaticConfig;
 use barbican_static::DocumentRoot;
@@ -9,7 +17,7 @@ use http_body_util::Full;
 use hyper::{
     Method, Request, Response, StatusCode, Version,
     body::{Bytes, Incoming},
-    header::{ALLOW, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderValue, SERVER},
+    header::{ALLOW, CONNECTION, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderValue, SERVER},
     http::uri::Authority,
     server::conn::http1,
     service::service_fn,
@@ -87,7 +95,7 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
             let site = Arc::clone(&site);
             tokio::spawn(async move {
                 let _connection = permit;
-                let _ = timeout(HEAD_TIMEOUT + RESPONSE_TIMEOUT, serve_one(stream, site)).await;
+                serve_connection(stream, site).await;
             });
         }
     })
@@ -103,66 +111,89 @@ fn privileged() -> bool {
     true
 }
 
-async fn serve_one(mut stream: TcpStream, site: Arc<Site>) {
-    let head = match timeout(HEAD_TIMEOUT, read_head(&mut stream)).await {
-        Ok(Ok(Some(head))) => head,
-        Ok(Ok(None)) => return,
-        Ok(Err(status)) => {
-            let _ = timeout(RESPONSE_TIMEOUT, reject(&mut stream, status)).await;
-            return;
-        }
-        Err(_) => {
-            let _ = timeout(
-                RESPONSE_TIMEOUT,
-                reject(&mut stream, StatusCode::REQUEST_TIMEOUT),
-            )
-            .await;
-            return;
-        }
-    };
+const MAX_REQUESTS: usize = 1000;
+const IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 
-    // Replay the original bytes. Hyper owns HTTP parsing and serialization; it
-    // otherwise coalesces duplicate lengths before the service can inspect them.
-    let (reader, writer) = stream.into_split();
-    let io = tokio::io::join(head.as_slice().chain(reader), writer);
-    let service = service_fn(move |request| handle(request, Arc::clone(&site)));
+async fn serve_connection(mut stream: TcpStream, site: Arc<Site>) {
+    let mut pending = Vec::with_capacity(1024);
     let mut http = http1::Builder::new();
-    http.keep_alive(false)
+    http.half_close(true)
         .timer(TokioTimer::new())
         .header_read_timeout(HEAD_TIMEOUT)
         .max_headers(MAX_HEADERS)
         .max_buf_size(MAX_HEAD_BYTES);
-    let _ = timeout(
-        RESPONSE_TIMEOUT,
-        http.serve_connection(TokioIo::new(io), service),
-    )
-    .await;
+    for number in 1..=MAX_REQUESTS {
+        if number > 1 && pending.is_empty() {
+            let mut first = [0_u8; 1024];
+            match timeout(IDLE_TIMEOUT, stream.read(&mut first)).await {
+                Ok(Ok(0) | Err(_)) | Err(_) => return,
+                Ok(Ok(n)) => pending.extend_from_slice(&first[..n]),
+            }
+        }
+        let end = match timeout(HEAD_TIMEOUT, read_head(&mut stream, &mut pending)).await {
+            Ok(Ok(Some(end))) => end,
+            Ok(Ok(None)) => return,
+            Ok(Err(status)) => {
+                let _ = timeout(RESPONSE_TIMEOUT, reject(&mut stream, status)).await;
+                return;
+            }
+            Err(_) => {
+                let _ = timeout(
+                    RESPONSE_TIMEOUT,
+                    reject(&mut stream, StatusCode::REQUEST_TIMEOUT),
+                )
+                .await;
+                return;
+            }
+        };
+        // Hyper receives exactly one validated header. Pipelined bytes stay in
+        // pending until the preceding response is flushed and reuse is allowed.
+        let reuse = AtomicBool::new(false);
+        let service =
+            service_fn(|request| handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS));
+        let io = tokio::io::join(&pending[..end], &mut stream);
+        let connection = http
+            .serve_connection(TokioIo::new(io), service)
+            .without_shutdown();
+        if !matches!(timeout(RESPONSE_TIMEOUT, connection).await, Ok(Ok(_)))
+            || !reuse.load(Ordering::Relaxed)
+        {
+            return;
+        }
+        pending.drain(..end);
+    }
 }
 
-async fn read_head(stream: &mut TcpStream) -> Result<Option<Vec<u8>>, StatusCode> {
-    let mut bytes = Vec::with_capacity(1024);
+async fn read_head(
+    stream: &mut TcpStream,
+    bytes: &mut Vec<u8>,
+) -> Result<Option<usize>, StatusCode> {
     let mut chunk = [0_u8; 1024];
-    while bytes.len() < MAX_HEAD_BYTES {
+    let mut start = 0;
+    loop {
+        if let Some(offset) = bytes[start..].windows(4).position(|s| s == b"\r\n\r\n") {
+            let end = start + offset + 4;
+            validate_framing(&bytes[..end])?;
+            return Ok(Some(end));
+        }
         let room = chunk.len().min(MAX_HEAD_BYTES - bytes.len());
-        let count = stream
+        if room == 0 {
+            return Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
+        }
+        let n = stream
             .read(&mut chunk[..room])
             .await
             .map_err(|_| StatusCode::BAD_REQUEST)?;
-        if count == 0 {
+        if n == 0 {
             return if bytes.is_empty() {
                 Ok(None)
             } else {
                 Err(StatusCode::BAD_REQUEST)
             };
         }
-        let start = bytes.len().saturating_sub(3);
-        bytes.extend_from_slice(&chunk[..count]);
-        if let Some(marker) = bytes[start..].windows(4).position(|s| s == b"\r\n\r\n") {
-            validate_framing(&bytes[..start + marker + 4])?;
-            return Ok(Some(bytes));
-        }
+        start = bytes.len().saturating_sub(3);
+        bytes.extend_from_slice(&chunk[..n]);
     }
-    Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)
 }
 
 fn validate_framing(head: &[u8]) -> Result<(), StatusCode> {
@@ -214,9 +245,29 @@ async fn reject(stream: &mut TcpStream, status: StatusCode) -> io::Result<()> {
 async fn handle(
     request: Request<Incoming>,
     site: Arc<Site>,
+    reuse: &AtomicBool,
+    within_budget: bool,
 ) -> Result<Response<Full<Bytes>>, Infallible> {
-    let response = match validate_request(&request) {
-        Ok(()) => serve_file(request, site).await,
+    let mut response = match validate_request(&request) {
+        Ok(()) => {
+            let tokens = request
+                .headers()
+                .get_all(CONNECTION)
+                .iter()
+                .flat_map(|v| v.as_bytes().split(|b| *b == b',').map(<[u8]>::trim_ascii));
+            let mut persistent = request.version() == Version::HTTP_11;
+            for token in tokens {
+                if token.eq_ignore_ascii_case(b"close") {
+                    persistent = false;
+                    break;
+                }
+                if token.eq_ignore_ascii_case(b"keep-alive") {
+                    persistent = true;
+                }
+            }
+            reuse.store(persistent && within_budget, Ordering::Relaxed);
+            serve_file(request, site).await
+        }
         Err(status) => {
             let mut response = empty(status);
             if status == StatusCode::METHOD_NOT_ALLOWED {
@@ -227,6 +278,11 @@ async fn handle(
             response
         }
     };
+    if !reuse.load(Ordering::Relaxed) {
+        response
+            .headers_mut()
+            .insert(CONNECTION, HeaderValue::from_static("close"));
+    }
     Ok(response)
 }
 

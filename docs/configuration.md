@@ -92,8 +92,8 @@ media type for unknown extensions and defaults to `text/plain`. Both settings
 can be inherited from `http`. The built-in nginx extension table covers HTML,
 GIF and JPG. A GET reads the current regular file. A HEAD returns its headers.
 
-Start the foreground process as an unprivileged user. Each connection handles
-one request. A directory URL ending in a slash resolves the configured index.
+Start the foreground process as an unprivileged user. HTTP/1.1 connections allow up to 1,000 sequential requests with a 15-second
+idle timeout. Explicit close requests and invalid request headers end reuse. A directory URL ending in a slash resolves the configured index.
 Use the trailing slash when requesting a directory. Requests below the configured
 root refuse symlinks. Files larger than 1 MiB return 413. The daemon applies
 strict configuration checks even when the operator used lenient mode for `-t`.

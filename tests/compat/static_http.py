@@ -70,6 +70,40 @@ def running(args, port, expected_server):
                     proc.wait()
 
 
+def check_reuse(port):
+    conn = HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        conn.connect()
+        original = conn.sock
+        for method, path, status in [("GET", "/", 200), ("HEAD", "/index.html", 200),
+                                     ("GET", "/missing.html", 404), ("GET", "/", 200)]:
+            conn.request(method, path)
+            response = conn.getresponse()
+            body = response.read()
+            assert response.status == status and conn.sock is original
+            if status == 200:
+                assert body == (INDEX if method == "GET" else b"")
+        conn.request("GET", "/", headers={"Connection": "close"})
+        response = conn.getresponse()
+        assert response.read() == INDEX and response.will_close
+        assert conn.sock is None
+    finally:
+        conn.close()
+    # Two ordinary requests in one write exercise buffered next-request bytes.
+    with socket.create_connection(("127.0.0.1", port), timeout=3) as stream:
+        stream.sendall(b"HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n"
+                       b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        with stream.makefile("rb") as wire:
+            for _ in range(2):
+                assert wire.readline().startswith(b"HTTP/1.1 200 ")
+                while True:
+                    line = wire.readline()
+                    assert line
+                    if line == b"\r\n":
+                        break
+            assert wire.read() == INDEX
+
+
 def compare(nginx, barbican):
     with tempfile.TemporaryDirectory(prefix="barbican-static-") as temp:
         prefix = Path(temp)
@@ -135,6 +169,7 @@ def compare(nginx, barbican):
                         assert int(headers["Content-Length"]) == len(content), (server, path, headers)
                         assert body == (b"" if method == "HEAD" else content), (server, method, path)
                     if config_text == example:
+                        check_reuse(port)
                         assert fetch(port, "GET", "/missing.html")[0] == 404
                         (html / "index.html").write_bytes(b"changed on disk\n")
                         assert fetch(port, "GET", "/")[2] == b"changed on disk\n"
