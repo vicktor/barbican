@@ -23,6 +23,7 @@ pub(super) fn choose(
     path: &RequestPath,
     query: &str,
     server: &StaticServer,
+    mut failure: impl FnMut(&RequestPath, StaticError) -> StatusCode,
 ) -> Result<Choice, StatusCode> {
     let uri = path.normalized();
     let mut base = Vec::new();
@@ -69,7 +70,7 @@ pub(super) fn choose(
                     local.require_directory();
                     return Ok(Choice::Directory { public, local });
                 }
-                Err(StaticError::Io(_)) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
+                Err(e @ StaticError::Io(_)) => return Err(failure(&public, e)),
                 Err(_) => {}
             }
         } else {
@@ -84,10 +85,11 @@ pub(super) fn choose(
                 Err(StaticError::Forbidden)
                     if files.root.is_regular_file(&local).unwrap_or(false) =>
                 {
-                    return Err(StatusCode::FORBIDDEN);
+                    return Err(failure(&public, StaticError::Forbidden));
                 }
-                Err(StaticError::TooLarge) => return Err(StatusCode::PAYLOAD_TOO_LARGE),
-                Err(StaticError::Io(_)) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
+                Err(e @ (StaticError::TooLarge | StaticError::Io(_))) => {
+                    return Err(failure(&public, e));
+                }
                 Err(_) => {}
             }
         }

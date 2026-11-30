@@ -19,6 +19,7 @@ impl Routes {
         host: &str,
         mut parts: Parts,
         scope: &mut usize,
+        issues: &mut crate::diagnostics::Issues,
     ) -> StaticResponse {
         let (server, path) = match self.resolve(host, parts.uri.path(), scope) {
             Ok(value) => value,
@@ -41,7 +42,7 @@ impl Routes {
         let mut previous = None;
         let mut allow_mapping = true;
         loop {
-            let target = self.lookup(&mut route, &parts, forced);
+            let target = self.lookup(&mut route, &parts, forced, issues);
             *scope = route.scope;
             let mut response = render(target, &parts, forced, previous.is_some());
             if let Some(prior) = previous.take() {

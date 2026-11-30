@@ -1,10 +1,10 @@
 //! Prepare complete generations before switching a foreground listener.
 use super::systemd::Manager;
 use super::{
-    MAX_FILE_READS, MAX_RESPONSES, ServeError, Site, accept_connections, access::AccessLogs,
+    MAX_FILE_READS, MAX_RESPONSES, ServeError, Site, accept_connections, access::Logs,
     connection_limit, pending::PendingGets, privileged, routing::Routes,
 };
-use barbican_config::StaticConfig;
+use barbican_config::{LogLevel, StaticConfig};
 use barbican_control::PidFile;
 use std::{io, net::SocketAddr, path::PathBuf, sync::Arc};
 use tokio::{
@@ -30,6 +30,7 @@ impl Generation {
         if !config.listen.ip().is_loopback() || privileged() {
             return Err(ServeError::UnsafeListener);
         }
+        let logs = Arc::new(Logs::open(&config)?);
         for warning in config.warnings() {
             tracing::warn!(source = %warning.span, "{}", warning.message);
         }
@@ -37,7 +38,7 @@ impl Generation {
             address: config.listen,
             pid_path: config.pid_path.clone(),
             site: Arc::new(Site {
-                logs: Arc::new(AccessLogs::open(&config)?),
+                logs,
                 pending: PendingGets::default(),
                 routes: Routes::open(config)?,
                 file_reads: reads,
@@ -171,13 +172,16 @@ async fn run(
     let mut preparing = JoinSet::new();
     let mut reopening = JoinSet::new();
     let mut logs = vec![Arc::downgrade(&live.generation.site.logs)];
-    tracing::info!(address = %live.generation.address, "static HTTP listener ready");
+    live.generation.site.logs.daemon(
+        LogLevel::Notice,
+        &format!("static HTTP listener ready on {}", live.generation.address),
+    );
     live.manager.notify("READY=1\nSTATUS=Serving HTTP")?;
     loop {
         tokio::select! {
             _ = terminate.recv() => return Ok(()),
             _ = interrupt.recv() => return Ok(()),
-            _ = quit.recv() => break,
+            _ = quit.recv() => { live.generation.site.logs.daemon(LogLevel::Notice, "gracefully shutting down"); break; },
             _ = reload.recv(), if preparing.is_empty() => {
                 if let Err(error) = live.manager.reloading() { tracing::warn!(%error, "notifying reload start"); }
                 let load = Arc::clone(&load);
@@ -195,17 +199,18 @@ async fn run(
                     Ok(()) => {
                         logs.retain(|old| old.strong_count() > 0);
                         logs.push(Arc::downgrade(&live.generation.site.logs));
-                        tracing::info!(address = %live.generation.address, "configuration reloaded");
+                        live.generation.site.logs.daemon(LogLevel::Notice, "configuration reloaded");
                         "READY=1\nSTATUS=Serving reloaded configuration"
                     }
                     Err(error) => {
-                        tracing::error!(%error, "reload failed; retaining active configuration");
+                        live.generation.site.logs.daemon(LogLevel::Emerg, &format!("reload failed; retaining active configuration: {error}"));
                         "READY=1\nSTATUS=Reload failed; serving previous configuration"
                     }
                 };
                 if let Err(error) = live.manager.notify(status) { tracing::warn!(%error, "notifying reload completion"); }
             }
             _ = reopen.recv(), if reopening.is_empty() => {
+                live.generation.site.logs.daemon(LogLevel::Notice, "reopening logs");
                 let active: Vec<_> = logs.iter().filter_map(std::sync::Weak::upgrade).collect();
                 reopening.spawn_blocking(move || { for log in active { log.reopen(); } });
             }

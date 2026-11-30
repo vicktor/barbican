@@ -29,6 +29,16 @@ pub(super) enum Target {
     Return(super::StaticResponse),
 }
 
+impl Target {
+    fn directory(path: &RequestPath, query: &str) -> Self {
+        Self::Directory(path.normalized(), query.to_owned())
+    }
+    fn file(file: OpenedFile, config: &barbican_config::StaticFiles) -> Self {
+        let mime = config.content_type(file.extension.as_deref());
+        Self::File(file, mime)
+    }
+}
+
 pub(super) struct Files {
     pub(super) root: Arc<DocumentRoot>,
     pub(super) index: String,
@@ -130,6 +140,7 @@ impl Routes {
         route: &mut RouteState<'_>,
         parts: &hyper::http::request::Parts,
         forced: Option<StatusCode>,
+        issues: &mut super::diagnostics::Issues,
     ) -> Result<Target, StatusCode> {
         use super::try_files::{Choice, choose};
         use std::borrow::Cow;
@@ -151,19 +162,17 @@ impl Routes {
                 .as_ref()
                 .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
             let file = if let Some(rule) = &config.try_files {
-                match choose(rule, policy, path, &route.query, server)? {
+                match choose(rule, policy, path, &route.query, server, |p, e| {
+                    issues.lookup(config, id, p, e)
+                })? {
                     Choice::File(file, public) => {
                         *path = public;
-                        let mime = config.content_type(file.extension.as_deref());
-                        return Ok(Target::File(file, mime));
+                        return Ok(Target::file(file, config));
                     }
                     Choice::Directory { public, local } => {
                         *path = public;
                         if !path.directory() {
-                            return Ok(Target::Directory(
-                                path.normalized(),
-                                route.query.to_string(),
-                            ));
+                            return Ok(Target::directory(path, &route.query));
                         }
                         policy.root.open_path(&local, &policy.index)
                     }
@@ -187,10 +196,7 @@ impl Routes {
                 policy.open(path, server)
             };
             if matches!(file, Err(StaticError::Directory)) {
-                return Ok(Target::Directory(
-                    path.normalized(),
-                    route.query.to_string(),
-                ));
+                return Ok(Target::directory(path, &route.query));
             }
             if path.directory()
                 && (server.has_locations()
@@ -200,7 +206,7 @@ impl Routes {
                 let original = match file {
                     Ok(opened) => Some(opened),
                     Err(StaticError::TooLarge) => None,
-                    Err(error) => return Err(status(error)),
+                    Err(error) => return Err(issues.lookup(config, id, path, error)),
                 };
                 path.append_index(&policy.index).map_err(status)?;
                 let target_id = server
@@ -221,14 +227,14 @@ impl Routes {
                 {
                     original.ok_or(StatusCode::PAYLOAD_TOO_LARGE)?
                 } else {
-                    target.open(path, server).map_err(status)?
+                    target.open(path, server).map_err(|e| {
+                        issues.lookup(&self.config.files()[target_id], target_id, path, e)
+                    })?
                 };
-                let mime = self.config.files()[target_id].content_type(file.extension.as_deref());
-                return Ok(Target::File(file, mime));
+                return Ok(Target::file(file, &self.config.files()[target_id]));
             }
-            let file = file.map_err(status)?;
-            let mime = config.content_type(file.extension.as_deref());
-            return Ok(Target::File(file, mime));
+            let file = file.map_err(|e| issues.lookup(config, id, path, e))?;
+            return Ok(Target::file(file, config));
         }
         Err(StatusCode::INTERNAL_SERVER_ERROR)
     }
@@ -237,5 +243,9 @@ impl Routes {
 // Result::map_err passes ownership of the failed lookup.
 #[allow(clippy::needless_pass_by_value)]
 pub(super) fn status(error: StaticError) -> StatusCode {
+    status_code(&error)
+}
+
+pub(super) fn status_code(error: &StaticError) -> StatusCode {
     StatusCode::from_u16(error.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
 }

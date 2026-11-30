@@ -30,7 +30,7 @@ Startup always validates the complete serving configuration.
 | `default_type` | Supported within the stated scope | One type/subtype in http, server or location, inherited unless replaced. Defaults to text/plain for unmapped extensions. |
 | `deny` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `env` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `error_log` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `error_log` | Supported within the stated scope | Static request and daemon diagnostics. File or stderr in main, http, server and location, inherited thresholds from emerg through info. Supports repeated destinations and reopen. |
 | `error_page` | Supported within the stated scope | Special-response mappings in http, server and location. Local URI, named and HTTP(S) targets, multiple codes, = and =status overrides. |
 | `etag` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `events` | Supported within the stated scope | One top-level events block. The worker_connections setting is accepted with a notice. |

@@ -60,3 +60,5 @@ observable rollback after parse, resource-open and listener-bind failures.
 `return_http.py` compares rewrite-phase responses, internal routing, conditional requests and 444 closes.
 
 `error_page.py` compares status, headers, body and log destination for local, named, external and recursive error handlers.
+
+`error_log.py` compares implicit and explicit log destinations, thresholds, rotation, keep-alive disconnects and errors raised during internal redirects.

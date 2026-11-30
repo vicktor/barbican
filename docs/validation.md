@@ -372,3 +372,21 @@ Generated HTML comparisons account for the product signature. Separate log
 assertions verify that an internal redirect uses the final location's log
 destination and retains the original client request line.
 [Executable comparison](../tests/compat/error_page.py)
+
+## Error log routing and rotation
+
+Release builds on macOS arm64 and in Debian 13 amd64 on the development Mac
+passed the same error-log fixture against nginx 1.28.0. It checks which files
+receive error and info records, including the implicit `logs/error.log`, HTTP
+and server overrides, nested locations, repeated destinations and stderr.
+Both servers logged lookup failures in the originating location through an
+internal redirect, skipped configured 404 responses and unsuccessful
+`try_files` probes, and logged a keep-alive disconnect at info. Both rejected
+a declared destination with a missing parent during `-t`.
+
+After a rename, a request reached the old inode until `-s reopen` switched
+the destination. Subsequent requests reached the new file and left the
+archived bytes unchanged. The comparison checks severity, client request and
+destination. Diagnostic text, PIDs and timestamps are implementation-specific.
+Barbican omits the original query and authorization header from request diagnostics.
+[Executable comparison](../tests/compat/error_log.py)

@@ -29,7 +29,7 @@ the active configuration on parse, log-open and bind errors in nginx comparisons
 The systemd units support readiness, supervised reloads and optional socket
 activation with an unprivileged service account. The Linux root-start path drops to the configured account before serving.
 Literal and capture-based aliases have differential coverage. Terminal `return` responses cover bodies, redirects and 444. Custom error pages cover local and named targets, external redirects, status
-overrides and bounded recursion. The remaining planned logging directive is `error_log`. File and directory
+overrides and bounded recursion. `error_log` has differential coverage for file and stderr routing, severity thresholds, internal redirects and rotation. File and directory
 probes, status fallbacks, URI redirects and named locations have `try_files` comparisons.
 The phase remains open through differential validation and Debian performance
 checks. See [executed verification](validation.md).

@@ -324,3 +324,32 @@ connection close (444) still takes effect immediately. Request framing and
 path validation take place before error-document routing. To allow chained
 handlers, use `recursive_error_pages on;`. Internal jumps share the existing
 ten-redirect budget. The default is `off`.
+
+### Error logs
+
+`error_log logs/site-error.log warn;` writes warnings and more urgent events
+to a regular file. Use `error_log stderr notice;` to send lifecycle notices
+and errors to stderr. The packaged systemd configuration uses this form so
+the service journal captures those diagnostics.
+
+The default is `logs/error.log` under the prefix at level `error`. Main,
+HTTP, server and location scopes accept repeated destinations. The nearest
+scope with declarations supplies the whole list. Each destination applies
+its own threshold. Supported levels, from most to least urgent, are
+`emerg`, `alert`, `crit`, `error`, `warn`, `notice` and `info`. The current
+static server rejects debug categories, syslog and memory destinations.
+
+File lookup errors use the location where the lookup failed, including
+lookups made while serving a custom error page. A configured `return 404;`
+and unsuccessful candidate probes in `try_files` do not create missing-file
+diagnostics. At `info`, a peer closing a keep-alive connection uses the last
+request's location. Main-context logs include startup, reopen, reload outcome
+and graceful shutdown. CLI configuration and compatibility diagnostics keep
+their documented stderr behavior.
+
+Barbican writes its own diagnostic wording, timestamp, severity and PID.
+Request diagnostics escape untrusted path bytes and omit the original query
+and request headers. Strict serving configuration checks open every declared
+file. Relative paths resolve under `-p`. The parent directory must exist and
+be writable by the service account. Error and access destinations share
+regular-file checks and the `-s reopen` rotation mechanism.

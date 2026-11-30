@@ -137,6 +137,12 @@ fn unsupported_or_ambiguous_routes_fail_at_the_directive() {
     for declaration in [
         "location /outer { location @internal {} }",
         "location @internal { location /child {} }",
+        "error_log;",
+        "error_log syslog:server=localhost;",
+        "error_log memory:32k;",
+        "error_log logs/foo debug_http;",
+        "error_log stderr error notice;",
+        "error_log $name;",
         "error_page;",
         "error_page 200 /doc;",
         "error_page = /doc;",

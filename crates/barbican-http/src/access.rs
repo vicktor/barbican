@@ -1,6 +1,6 @@
 //! Append completed exchanges to the destinations selected by the final location.
 
-use barbican_config::StaticConfig;
+use barbican_config::{ErrorLog, LogLevel, StaticConfig};
 use rustix::fs::{Mode, OFlags, open};
 use std::{
     collections::HashMap,
@@ -16,14 +16,18 @@ use std::{
 };
 use tokio::io::AsyncWrite;
 
-pub(super) struct AccessLogs {
+pub(super) struct Logs {
+    main: Arc<Vec<ErrorLog>>,
+    errors: Vec<Arc<Vec<ErrorLog>>>,
+    pub(super) has_access: bool,
+    pub(super) needs_scope: bool,
     pid_path: PathBuf,
     files: HashMap<PathBuf, Mutex<File>>,
     scopes: Vec<Arc<Vec<PathBuf>>>,
     pub(super) default: usize,
 }
 
-impl AccessLogs {
+impl Logs {
     pub(super) fn open(config: &StaticConfig) -> io::Result<Self> {
         let mut files = HashMap::new();
         for path in config.log_paths() {
@@ -36,6 +40,17 @@ impl AccessLogs {
             .map(|f| Arc::clone(&f.access_logs))
             .collect();
         Ok(Self {
+            needs_scope: config.files().iter().any(|f| {
+                !f.access_logs.is_empty()
+                    || f.error_logs.iter().any(|log| log.level == LogLevel::Info)
+            }),
+            main: Arc::clone(&config.daemon_logs),
+            errors: config
+                .files()
+                .iter()
+                .map(|f| Arc::clone(&f.error_logs))
+                .collect(),
+            has_access: config.files().iter().any(|f| !f.access_logs.is_empty()),
             pid_path: config.pid_path.clone(),
             files,
             scopes,
@@ -52,9 +67,105 @@ impl AccessLogs {
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = new;
                 }
                 Err(error) => {
-                    tracing::error!(path = %path.display(), %error, "reopening access log; retaining previous file");
+                    self.daemon(
+                        LogLevel::Alert,
+                        &format!(
+                            "reopening log {}; retaining previous file: {error}",
+                            path.display()
+                        ),
+                    );
                 }
             }
+        }
+    }
+
+    pub(super) fn daemon(&self, level: LogLevel, detail: &str) {
+        self.diagnostic(&self.main, level, detail, None);
+    }
+
+    fn diagnostic(
+        &self,
+        targets: &[ErrorLog],
+        level: LogLevel,
+        detail: &str,
+        request: Option<(IpAddr, &[u8], &[u8])>,
+    ) {
+        if !targets.iter().any(|t| t.level >= level) {
+            return;
+        }
+        let line = match barbican_log::diagnostic(level.name(), detail, request) {
+            Ok(line) => line,
+            Err(error) => {
+                tracing::error!(%error, "formatting error log");
+                return;
+            }
+        };
+        for target in targets.iter().filter(|t| t.level >= level) {
+            let result = if let Some(path) = &target.path {
+                self.files[path]
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .write_all(&line)
+            } else {
+                io::stderr().lock().write_all(&line)
+            };
+            if let Err(error) = result {
+                tracing::error!(%error, "writing error log");
+            }
+        }
+    }
+
+    pub(super) async fn connection_info(
+        self: &Arc<Self>,
+        scope: usize,
+        peer: IpAddr,
+        message: &'static str,
+    ) {
+        if self.errors[scope]
+            .iter()
+            .any(|target| target.level == LogLevel::Info)
+        {
+            let logs = Arc::clone(self);
+            if let Err(error) = tokio::task::spawn_blocking(move || {
+                logs.diagnostic(
+                    &logs.errors[scope],
+                    LogLevel::Info,
+                    &format!("client {peer} {message}"),
+                    None,
+                );
+            })
+            .await
+            {
+                tracing::error!(%error, "connection diagnostic worker failed");
+            }
+        }
+    }
+
+    pub(super) async fn request_errors(
+        self: &Arc<Self>,
+        issues: super::diagnostics::Issues,
+        peer: IpAddr,
+        head: &[u8],
+    ) {
+        let request = head
+            .split(|&b| b == b'\r')
+            .next()
+            .unwrap_or_default()
+            .to_vec();
+        let logs = Arc::clone(self);
+        if let Err(error) = tokio::task::spawn_blocking(move || {
+            for event in issues.0 {
+                logs.diagnostic(
+                    &logs.errors[event.scope],
+                    event.level,
+                    &event.detail,
+                    Some((peer, &event.uri, &request)),
+                );
+            }
+        })
+        .await
+        {
+            tracing::error!(%error, "error log worker failed");
         }
     }
 
@@ -114,7 +225,7 @@ fn open_log(path: &Path, pid_path: &Path) -> io::Result<File> {
     .map_err(|e| {
         io::Error::new(
             io::Error::from(e).kind(),
-            format!("opening access log {}: {e}", path.display()),
+            format!("opening log {}: {e}", path.display()),
         )
     })?;
     let file = File::from(fd);
@@ -122,7 +233,7 @@ fn open_log(path: &Path, pid_path: &Path) -> io::Result<File> {
     match pid_path.metadata() {
         Ok(pid) if pid.dev() == meta.dev() && pid.ino() == meta.ino() => {
             return Err(io::Error::other(
-                "pid and access_log refer to the same file",
+                "pid and log destination refer to the same file",
             ));
         }
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
@@ -130,7 +241,7 @@ fn open_log(path: &Path, pid_path: &Path) -> io::Result<File> {
     }
     if !meta.is_file() {
         return Err(io::Error::other(format!(
-            "access log {} must be a regular file",
+            "log {} must be a regular file",
             path.display()
         )));
     }

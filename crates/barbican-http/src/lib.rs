@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod access;
+mod diagnostics;
 mod error_page;
 mod lifecycle;
 mod pending;
@@ -66,19 +67,19 @@ pub enum ServeError {
 type StaticResponse = Response<Full<Bytes>>;
 
 struct Site {
-    logs: Arc<access::AccessLogs>,
+    logs: Arc<access::Logs>,
     pending: pending::PendingGets,
     routes: Routes,
     file_reads: Arc<Semaphore>,
     responses: Arc<Semaphore>,
 }
 
-/// Check and open static access log destinations as nginx does in strict test mode.
+/// Check and open static access and error log destinations in strict test mode.
 ///
 /// # Errors
 /// Returns an error when a configured destination cannot be opened for appending.
 pub fn check_access_logs(config: &StaticConfig) -> io::Result<()> {
-    access::AccessLogs::open(config).map(drop)
+    access::Logs::open(config).map(drop)
 }
 
 #[derive(Clone, Copy)]
@@ -175,32 +176,26 @@ async fn serve_connection(
         .header_read_timeout(HEAD_TIMEOUT)
         .max_headers(MAX_HEADERS)
         .max_buf_size(MAX_HEAD_BYTES);
+    let scope = AtomicUsize::new(site.logs.default);
     for number in 1..=MAX_REQUESTS {
         if draining.has_changed().is_err() {
             return;
         }
-        if number > 1 && pending.is_empty() {
-            let mut first = [0_u8; 1024];
-            let read = tokio::select! {
-                biased;
-                _ = draining.changed() => return,
-                read = timeout(IDLE_TIMEOUT, stream.read(&mut first)) => read,
-            };
-            match read {
-                Ok(Ok(0) | Err(_)) | Err(_) => return,
-                Ok(Ok(n)) => pending.extend_from_slice(&first[..n]),
-            }
+        if number > 1
+            && pending.is_empty()
+            && !read_idle(
+                &mut stream,
+                &mut pending,
+                &mut draining,
+                &site.logs,
+                scope.load(Ordering::Relaxed),
+                peer,
+            )
+            .await
+        {
+            return;
         }
-        let read = async {
-            if number == 1 {
-                tokio::select! {
-                    biased;
-                    _ = draining.changed() => return Ok(None),
-                    ready = stream.readable() => ready.map_err(|_| StatusCode::BAD_REQUEST)?,
-                }
-            }
-            read_head(&mut stream, &mut pending).await
-        };
+        let read = read_request_head(&mut stream, &mut pending, &mut draining, number == 1);
         let end = match timeout(HEAD_TIMEOUT, read).await {
             Ok(Ok(Some(end))) => end,
             Ok(Ok(None)) => return,
@@ -209,23 +204,24 @@ async fn serve_connection(
                     Ok(Err(status)) => status,
                     _ => StatusCode::REQUEST_TIMEOUT,
                 };
-                let _ = timeout(RESPONSE_TIMEOUT, reject(&mut stream, status)).await;
-                site.logs
-                    .record(site.logs.default, peer, &pending, status.as_u16(), 0)
-                    .await;
+                reject_head(&mut stream, &site.logs, peer, &pending, status).await;
                 return;
             }
         };
         // Hyper receives one framed request. Keep the original line for combined.
         let head = &pending[..end];
         let reuse = AtomicBool::new(false);
-        let scope = AtomicUsize::new(site.logs.default);
+        scope.store(site.logs.default, Ordering::Relaxed);
         let mut sent = access::Sent::default();
         let silent_close = AtomicBool::new(false);
         let service = service_fn(|request| async {
-            let response = handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS).await;
+            let mut response =
+                handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS).await;
             if let Some(id) = response.extensions().get::<LogScope>() {
                 scope.store(id.0, Ordering::Relaxed);
+            }
+            if let Some(issues) = response.extensions_mut().remove::<diagnostics::Issues>() {
+                site.logs.request_errors(issues, peer, head).await;
             }
             if response.status().as_u16() == 444 {
                 silent_close.store(true, Ordering::Relaxed);
@@ -235,7 +231,7 @@ async fn serve_connection(
         });
         let meter = access::Meter {
             inner: &mut stream,
-            sent: (site.logs.file_count() != 0).then_some(&mut sent),
+            sent: site.logs.has_access.then_some(&mut sent),
         };
         let io = tokio::io::join(head, meter);
         let send_response = async {
@@ -263,6 +259,68 @@ async fn serve_connection(
             return;
         }
         pending.drain(..end);
+    }
+}
+
+async fn read_request_head(
+    stream: &mut TcpStream,
+    pending: &mut Vec<u8>,
+    draining: &mut watch::Receiver<()>,
+    first: bool,
+) -> Result<Option<usize>, StatusCode> {
+    if first {
+        tokio::select! {
+            biased;
+            _ = draining.changed() => return Ok(None),
+            ready = stream.readable() => ready.map_err(|_| StatusCode::BAD_REQUEST)?,
+        }
+    }
+    read_head(stream, pending).await
+}
+
+async fn reject_head(
+    stream: &mut TcpStream,
+    logs: &Arc<access::Logs>,
+    peer: IpAddr,
+    pending: &[u8],
+    status: StatusCode,
+) {
+    let detail = if status == StatusCode::REQUEST_TIMEOUT {
+        "timed out while reading request headers"
+    } else {
+        "sent invalid request headers"
+    };
+    logs.connection_info(logs.default, peer, detail).await;
+    let _ = timeout(RESPONSE_TIMEOUT, reject(stream, status)).await;
+    logs.record(logs.default, peer, pending, status.as_u16(), 0)
+        .await;
+}
+
+async fn read_idle(
+    stream: &mut TcpStream,
+    pending: &mut Vec<u8>,
+    draining: &mut watch::Receiver<()>,
+    logs: &Arc<access::Logs>,
+    scope: usize,
+    peer: IpAddr,
+) -> bool {
+    let mut first = [0_u8; 1024];
+    let read = tokio::select! {
+        biased;
+        _ = draining.changed() => return false,
+        read = timeout(IDLE_TIMEOUT, stream.read(&mut first)) => read,
+    };
+    match read {
+        Ok(Ok(0)) => {
+            logs.connection_info(scope, peer, "closed keepalive connection")
+                .await;
+            false
+        }
+        Ok(Ok(n)) => {
+            pending.extend_from_slice(&first[..n]);
+            true
+        }
+        _ => false,
     }
 }
 
@@ -376,7 +434,7 @@ async fn handle(
         }
         Err(status) => {
             let mut response = empty(status);
-            if site.logs.file_count() > 0
+            if site.logs.needs_scope
                 && let Ok(authority) = request_authority(&request)
             {
                 let host = normalized_host(&site.routes, authority.as_ref());
@@ -507,8 +565,12 @@ async fn read_response(
             );
         }
         let mut scope = site.logs.default;
-        let mut response = site.routes.response(&host, parts, &mut scope);
-        if site.logs.file_count() != 0 {
+        let mut issues = diagnostics::Issues::default();
+        let mut response = site.routes.response(&host, parts, &mut scope, &mut issues);
+        if !issues.0.is_empty() {
+            response.extensions_mut().insert(issues);
+        }
+        if site.logs.needs_scope {
             response.extensions_mut().insert(LogScope(scope));
         }
         response
@@ -581,12 +643,12 @@ mod concurrent_tests {
         root.write("photo.jpg", b"first");
         let ast = barbican_config::parse(
             std::path::Path::new("local.conf"),
-            b"events {} http { access_log off; server { listen 127.0.0.1:18081; root .; } }",
+            b"error_log stderr; events {} http { access_log off; server { listen 127.0.0.1:18081; root .; } }",
         )
         .unwrap();
         let config = barbican_config::compile_static(&ast.directives, root.path()).unwrap();
         let site = Arc::new(Site {
-            logs: Arc::new(access::AccessLogs::open(&config).unwrap()),
+            logs: Arc::new(access::Logs::open(&config).unwrap()),
             routes: Routes::open(config).unwrap(),
             file_reads: Arc::new(Semaphore::new(1)),
             responses: Arc::new(Semaphore::new(MAX_RESPONSES)),

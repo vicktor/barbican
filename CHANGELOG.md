@@ -39,6 +39,9 @@
 
 ### Phase 2 (in progress)
 
+- Route daemon and static request error logs by scope and severity. Reopen
+  regular-file error destinations on USR1 and send packaged service notices to the journal.
+
 - Route special responses through configured `error_page` documents, named handlers
   and external redirects. Support bounded `recursive_error_pages`.
 

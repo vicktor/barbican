@@ -38,7 +38,7 @@ def compare(nginx, barbican, running):
             (prefix / root).mkdir()
             (prefix / root / "index.html").write_bytes(root.encode())
         (prefix / "old/download").write_bytes(BODY)
-        (prefix / "site.conf").write_text("events {} http { include site.inc; }")
+        (prefix / "site.conf").write_text("error_log stderr notice; events {} http { include site.inc; }")
         config = prefix / "site.inc"
         # Reserve distinct ports before either daemon starts.
         with socket.socket() as first, socket.socket() as second:
@@ -52,7 +52,7 @@ def compare(nginx, barbican, running):
         for binary, name in [(nginx, "nginx"), (barbican, "barbican")]:
             write("old", port)
             args = [binary, "-p", str(prefix) + "/", "-c", "site.conf"]
-            start = args + (["-g", "daemon off; error_log stderr notice;"] if name == "nginx" else [])
+            start = args + (["-g", "daemon off;"] if name == "nginx" else [])
             output = prefix / "process.log"
             with running(start, port, name, output) as process:
                 pidfile = prefix / "logs/nginx.pid"

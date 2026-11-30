@@ -128,3 +128,55 @@ fn escape(out: &mut Vec<u8>, bytes: &[u8]) {
         }
     }
 }
+
+/// Format a daemon or request diagnostic with a local timestamp. Request lines
+/// retain the method, path and version. Query strings and headers are omitted.
+///
+/// # Errors
+/// Returns an error if local time is unavailable.
+pub fn diagnostic(
+    level: &str,
+    detail: &str,
+    request: Option<(IpAddr, &[u8], &[u8])>,
+) -> io::Result<Vec<u8>> {
+    let now = OffsetDateTime::now_utc();
+    let now = now.to_offset(UtcOffset::local_offset_at(now).map_err(io::Error::other)?);
+    let mut line = Vec::with_capacity(192);
+    write!(
+        line,
+        "{:04}/{:02}/{:02} {:02}:{:02}:{:02} [{level}] {}: ",
+        now.year(),
+        u8::from(now.month()),
+        now.day(),
+        now.hour(),
+        now.minute(),
+        now.second(),
+        std::process::id()
+    )?;
+    escape(&mut line, detail.as_bytes());
+    if let Some((peer, uri, head)) = request {
+        line.extend_from_slice(b" for \"");
+        escape(&mut line, uri);
+        write!(line, "\", client: {peer}")?;
+        if let Some(first) = head.split(|&b| b == b'\r').next() {
+            let mut fields = first.split(|&b| b == b' ');
+            if let (Some(method), Some(target), Some(version), None) =
+                (fields.next(), fields.next(), fields.next(), fields.next())
+                && target.starts_with(b"/")
+            {
+                line.extend_from_slice(b", request: \"");
+                escape(&mut line, method);
+                line.push(b' ');
+                escape(
+                    &mut line,
+                    target.split(|&b| b == b'?').next().unwrap_or_default(),
+                );
+                line.push(b' ');
+                escape(&mut line, version);
+                line.push(b'"');
+            }
+        }
+    }
+    line.push(b'\n');
+    Ok(line)
+}

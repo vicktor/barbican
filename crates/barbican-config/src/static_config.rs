@@ -14,6 +14,8 @@ use crate::{ConfigError, Directive, ast::initial_span, compatibility};
 /// A compiled listener shared by name-based virtual servers.
 #[derive(Debug, Clone)]
 pub struct StaticConfig {
+    /// Main-context destinations for daemon lifecycle diagnostics.
+    pub daemon_logs: Arc<Vec<crate::ErrorLog>>,
     /// Requested Unix user and group. The default group has the same name as the user.
     pub user: Option<(String, String)>,
     /// PID file resolved against the configuration prefix.
@@ -79,6 +81,8 @@ type ErrorPages = Arc<HashMap<http::StatusCode, Arc<crate::ErrorPage>>>;
 /// Effective static settings at a server or location.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StaticFiles {
+    /// Effective destinations for diagnostics raised while processing this location.
+    pub error_logs: Arc<Vec<crate::ErrorLog>>,
     /// Effective special-response mapping. Local declarations replace the inherited table.
     pub error_pages: ErrorPages,
     /// Permit another mapped error during internal error handling.
@@ -145,18 +149,79 @@ struct CompileState {
     log_paths: BTreeSet<PathBuf>,
 }
 
+impl CompileState {
+    fn finish_logs(
+        &mut self,
+        http: &Directive,
+        prefix: &Path,
+        pid_path: &Path,
+        files: &[StaticFiles],
+    ) -> Result<(), ConfigError> {
+        let implicit_log = prefix.join("logs/access.log");
+        if files
+            .iter()
+            .any(|f| f.access_logs.first() == Some(&implicit_log))
+        {
+            self.log_paths.insert(implicit_log);
+        }
+        if self.log_paths.contains(pid_path) {
+            return Err(error(
+                http,
+                "choose different files for pid and log destinations",
+            ));
+        }
+        Ok(())
+    }
+
+    fn daemon_logs(
+        &mut self,
+        nodes: &[Directive],
+        prefix: &Path,
+    ) -> Result<Arc<Vec<crate::ErrorLog>>, ConfigError> {
+        let mut logs = Vec::new();
+        for node in nodes.iter().filter(|n| n.name.value == b"error_log") {
+            logs.push(self.error_log(node, prefix)?);
+        }
+        if logs.is_empty() {
+            let path = prefix.join("logs/error.log");
+            self.log_paths.insert(path.clone());
+            logs.push(crate::ErrorLog {
+                path: Some(path),
+                level: crate::LogLevel::Error,
+            });
+        }
+        Ok(Arc::new(logs))
+    }
+
+    fn error_log(
+        &mut self,
+        node: &Directive,
+        prefix: &Path,
+    ) -> Result<crate::ErrorLog, ConfigError> {
+        let log = crate::ErrorLog::compile(node, prefix)?;
+        if let Some(path) = &log.path {
+            self.log_paths.insert(path.clone());
+        }
+        Ok(log)
+    }
+}
+
 pub(crate) fn compile_optional(
     nodes: &[Directive],
     prefix: &Path,
 ) -> Result<Option<StaticConfig>, ConfigError> {
     let pid_path = pid_path(nodes, prefix)?;
     let user = daemon_user(nodes)?;
+    let mut state = CompileState::default();
+    let daemon_logs = state.daemon_logs(nodes, prefix)?;
     let Some(http) = http_block(nodes)? else {
         return Ok(None);
     };
     let children = block(http)?;
-    let mut state = CompileState::default();
     let mut http_files = settings(children, prefix, &[b"server"], None, &mut state)?;
+    http_files
+        .error_logs
+        .get_or_insert_with(|| Arc::clone(&daemon_logs));
     http_files
         .access_logs
         .get_or_insert_with(|| Arc::new(vec![prefix.join("logs/access.log")]));
@@ -223,17 +288,9 @@ pub(crate) fn compile_optional(
         routes.primary_name = primary_name.unwrap_or_default();
         servers.push(routes);
     }
-    let implicit_log = prefix.join("logs/access.log");
-    if files
-        .iter()
-        .any(|f| f.access_logs.first() == Some(&implicit_log))
-    {
-        state.log_paths.insert(implicit_log);
-    }
-    if state.log_paths.contains(&pid_path) {
-        return Err(error(http, "choose different files for pid and access_log"));
-    }
+    state.finish_logs(http, prefix, &pid_path, &files)?;
     Ok(Some(StaticConfig {
+        daemon_logs,
         user,
         pid_path,
         send_buffer,
@@ -325,7 +382,7 @@ fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
     let mut events = None;
     for node in nodes {
         match node.name.value.as_slice() {
-            b"barbican_compat" | b"worker_processes" | b"pid" | b"user" => {}
+            b"barbican_compat" | b"worker_processes" | b"pid" | b"user" | b"error_log" => {}
             b"http" => set_once(&mut http, node, node)?,
             b"events" => {
                 set_once(&mut events, node, node)?;
@@ -420,6 +477,7 @@ fn compile_locations(
         ));
     }
     files.push(StaticFiles {
+        error_logs: effective.error_logs.clone().unwrap_or_default(),
         error_pages: effective.error_pages.clone().unwrap_or_default(),
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
         return_rule: effective.return_rule.clone(),
@@ -496,6 +554,9 @@ fn settings(
                     return Err(wrong_context(node));
                 }
                 set_once(&mut files.try_files, crate::TryFiles::compile(node)?, node)?;
+            } else if node.name.value == b"error_log" {
+                let targets = files.error_logs.get_or_insert_with(Arc::default);
+                Arc::make_mut(targets).push(state.error_log(node, prefix)?);
             } else if node.name.value == b"access_log" {
                 let paths = files.access_logs.get_or_insert_with(Arc::default);
                 if let Some(path) = log_path(node, prefix)? {
@@ -554,6 +615,7 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    error_logs: Option<Arc<Vec<crate::ErrorLog>>>,
     error_pages: Option<ErrorPages>,
     recursive_error_pages: Option<bool>,
     return_rule: Option<crate::ReturnRule>,
@@ -572,6 +634,7 @@ impl FileSettings {
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
             try_files: self.try_files,
             return_rule: self.return_rule,
+            error_logs: self.error_logs.or_else(|| parent.error_logs.clone()),
             error_pages: self.error_pages.or_else(|| parent.error_pages.clone()),
             recursive_error_pages: self.recursive_error_pages.or(parent.recursive_error_pages),
             alias: if self.root.is_some() {
