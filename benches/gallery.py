@@ -25,6 +25,8 @@ def main():
     parser.add_argument("--nginx", required=True, type=Path)
     parser.add_argument("--chrome", type=Path, default=Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"))
     parser.add_argument("--barbican", type=Path, default=ROOT / "target/release/barbican")
+    parser.add_argument("--connections", action="store_true",
+                        help="measure active and idle persistent gallery connections")
     opts = parser.parse_args()
     html = ROOT / "examples/static/html"
     paths = [html / "index.html", *sorted((html / "archivo").glob("*.jpg"))]
@@ -57,7 +59,11 @@ def main():
                 args += ["-g", "daemon off; master_process off;"]
             stack.enter_context(running(args, port, name.lower()))
             urls[name] = f"http://127.0.0.1:{port}"
-        client = subprocess.run(["node", str(ROOT / "benches/gallery.mjs")],
+        client_command = ([sys.executable, str(ROOT / "benches/connections.py")] if opts.connections
+                          else ["node", str(ROOT / "benches/gallery.mjs")])
+        if opts.connections:
+            meta["python"] = platform.python_version()
+        client = subprocess.run(client_command,
                                 input=json.dumps({"urls": urls, "files": files, "chrome": str(opts.chrome),
                                                   "profile": str(Path(tmp) / "chrome")}),
                                 text=True, stdout=subprocess.PIPE, check=True, timeout=180)

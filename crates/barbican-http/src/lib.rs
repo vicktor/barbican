@@ -33,7 +33,8 @@ use tokio::{
 
 const MAX_HEAD_BYTES: usize = 8192;
 const MAX_HEADERS: usize = 64;
-const MAX_CONNECTIONS: usize = 32;
+const MAX_CONNECTIONS: usize = 512;
+const MAX_RESPONSES: usize = 32;
 const MAX_FILE_READS: usize = 8;
 const HEAD_TIMEOUT: Duration = Duration::from_secs(5);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -57,6 +58,7 @@ struct Site {
     index: String,
     default_type: HeaderValue,
     file_reads: Arc<Semaphore>,
+    responses: Semaphore,
 }
 
 /// Start a foreground static HTTP/1 server, retaining the configured document root.
@@ -75,6 +77,7 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
             .default_type
             .parse()
             .map_err(|_| ServeError::InvalidContentType)?,
+        responses: Semaphore::new(MAX_RESPONSES),
         file_reads: Arc::new(Semaphore::new(MAX_FILE_READS)),
     });
     let runtime = Builder::new_multi_thread()
@@ -85,13 +88,40 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
     runtime.block_on(async move {
         let listener = TcpListener::bind(config.listen).await?;
         tracing::info!(address = %config.listen, "static HTTP listener ready");
-        let connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+        let connections = Arc::new(Semaphore::new(connection_limit()));
         loop {
             let permit = Arc::clone(&connections)
                 .acquire_owned()
                 .await
                 .map_err(io::Error::other)?;
-            let (stream, _) = listener.accept().await?;
+            let stream = match listener.accept().await {
+                Ok((stream, _)) => stream,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::Interrupted
+                            | io::ErrorKind::ConnectionAborted
+                            | io::ErrorKind::ConnectionReset
+                    ) =>
+                {
+                    continue;
+                }
+                Err(e)
+                    if matches!(
+                        rustix::io::Errno::from_io_error(&e),
+                        Some(
+                            rustix::io::Errno::MFILE
+                                | rustix::io::Errno::NFILE
+                                | rustix::io::Errno::NOBUFS
+                                | rustix::io::Errno::NOMEM
+                        )
+                    ) =>
+                {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    continue;
+                }
+                Err(e) => return Err(e.into()),
+            };
             let site = Arc::clone(&site);
             tokio::spawn(async move {
                 let _connection = permit;
@@ -99,6 +129,15 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
             });
         }
     })
+}
+
+fn connection_limit() -> usize {
+    // Leave descriptors for the listener, runtime and concurrent file opens.
+    let soft = rustix::process::getrlimit(rustix::process::Resource::Nofile).current;
+    soft.and_then(|n| usize::try_from(n).ok())
+        .map_or(MAX_CONNECTIONS, |n| {
+            n.saturating_sub(64).clamp(1, MAX_CONNECTIONS)
+        })
 }
 
 #[cfg(unix)]
@@ -152,10 +191,16 @@ async fn serve_connection(mut stream: TcpStream, site: Arc<Site>) {
         let service =
             service_fn(|request| handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS));
         let io = tokio::io::join(&pending[..end], &mut stream);
-        let connection = http
-            .serve_connection(TokioIo::new(io), service)
-            .without_shutdown();
-        if !matches!(timeout(RESPONSE_TIMEOUT, connection).await, Ok(Ok(_)))
+        let send_response = async {
+            // Hold this permit through the socket write, including a slow consumer.
+            let _response = site.responses.acquire().await.map_err(io::Error::other)?;
+            http.serve_connection(TokioIo::new(io), service)
+                .without_shutdown()
+                .await
+                .map_err(io::Error::other)?;
+            Ok::<_, io::Error>(())
+        };
+        if !matches!(timeout(RESPONSE_TIMEOUT, send_response).await, Ok(Ok(())))
             || !reuse.load(Ordering::Relaxed)
         {
             return;

@@ -36,3 +36,12 @@ versions, asset hashes, browser navigations and individual trial summaries.
 The client and the servers share the same CPU. Loopback, warm filesystem caches
 and the current static implementation constrain comparison with production.
 See [recorded results](results/).
+
+## Persistent connection load
+
+Pass `--connections` to the same runner for the bounded Python 3.11+ socket
+client. This workload opens and checks every socket with HEAD before timing.
+Each active socket downloads six full galleries, with five sequential GETs per
+gallery. Idle sockets stay open and must pass HEAD again after the timed burst.
+Four rounds alternate server order. Compare results within this workload since
+the original gallery client fetches its four images in parallel.
