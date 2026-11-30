@@ -34,6 +34,13 @@ def exercise(prefix, port, binary, name, extra, running):
     common = ["-p", str(prefix) + "/", "-c", "nginx.conf"]
     subprocess.run([binary, "-t", *common], capture_output=True, check=True, timeout=5)
     with running([binary, *common, *extra], port, name):
+        # The readiness probe uses another connection. Its response can arrive
+        # before its blocking log append finishes on a different worker.
+        deadline = time.monotonic() + 3
+        while b'"HEAD / HTTP/1.1"' not in (logs / "access.log").read_bytes():
+            if time.monotonic() >= deadline:
+                raise AssertionError(f"{name} did not log its readiness request")
+            time.sleep(.005)
         conn = HTTPConnection("127.0.0.1", port, timeout=3)
         try:
             conn.connect()

@@ -292,3 +292,10 @@ failure for a mismatched activated listener. The system-manager CI test installs
 isolated copies of the packaged units on its disposable Linux runner and checks
 systemctl reload, activation and the running process credentials.
 [Protocol test](../tests/service/notify.py) and [manager test](../tests/service/systemd.py)
+
+The Linux/amd64 release passed the static HTTP suite in a Debian 13 container
+on the arm64 development host. With the bounded send buffer, stop delivered
+69,632 bytes on nginx and 61,222 on Barbican in this run. Quit delivered the
+full MiB on each. Reopen, reload rollback, manager protocol notifications and
+unit-file verification also passed. The combined log fixture waits for its
+readiness HEAD to be logged before sending requests over a separate connection.
