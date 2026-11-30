@@ -1,6 +1,7 @@
 //! Bounded HTTP/1 serving for a single loopback static site.
 #![forbid(unsafe_code)]
 
+mod pending;
 mod ranges;
 mod representation;
 
@@ -58,7 +59,10 @@ pub enum ServeError {
     Io(#[from] io::Error),
 }
 
+type StaticResponse = Response<Full<Bytes>>;
+
 struct Site {
+    pending: pending::PendingGets,
     root: DocumentRoot,
     index: String,
     default_type: HeaderValue,
@@ -76,6 +80,7 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
         return Err(ServeError::UnsafeListener);
     }
     let site = Arc::new(Site {
+        pending: pending::PendingGets::default(),
         root: DocumentRoot::open(&config.root)?,
         index: config.index,
         default_type: config
@@ -323,7 +328,7 @@ async fn handle(
                 }
             }
             reuse.store(persistent && within_budget, Ordering::Relaxed);
-            serve_file(request, site).await
+            serve_file(request.into_parts().0, site).await
         }
         Err(status) => {
             let mut response = empty(status);
@@ -344,16 +349,8 @@ async fn handle(
 }
 
 fn validate_request(request: &Request<Incoming>) -> Result<(), StatusCode> {
-    for name in [
-        "if-modified-since",
-        "if-unmodified-since",
-        "if-match",
-        "if-none-match",
-        "if-range",
-    ] {
-        if request.headers().get_all(name).iter().nth(1).is_some() {
-            return Err(StatusCode::BAD_REQUEST);
-        }
+    if representation::repeated_condition(request.headers()) {
+        return Err(StatusCode::BAD_REQUEST);
     }
     let mut hosts = request.headers().get_all(HOST).iter();
     if let Some(host) = hosts.next() {
@@ -385,14 +382,31 @@ fn validate_request(request: &Request<Incoming>) -> Result<(), StatusCode> {
     Ok(())
 }
 
-async fn serve_file(request: Request<Incoming>, site: Arc<Site>) -> Response<Full<Bytes>> {
-    let (parts, _) = request.into_parts();
+async fn serve_file(parts: hyper::http::request::Parts, site: Arc<Site>) -> StaticResponse {
+    if parts.method == Method::GET && !representation::has_range_or_condition(&parts.headers) {
+        let group = site.pending.join(parts.uri.path());
+        return group
+            .get_or_init(|| read_response(parts, site, Some(Arc::clone(&group))))
+            .await
+            .clone();
+    }
+    read_response(parts, site, None).await
+}
+
+async fn read_response(
+    parts: hyper::http::request::Parts,
+    site: Arc<Site>,
+    group: Option<Arc<tokio::sync::OnceCell<StaticResponse>>>,
+) -> StaticResponse {
     let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
         return empty(StatusCode::SERVICE_UNAVAILABLE);
     };
     tokio::task::spawn_blocking(move || {
         // Keep the permit through the last positional read, including cancellation.
         let _read = permit;
+        if let Some(group) = group {
+            site.pending.seal(parts.uri.path(), &group);
+        }
         let file = match site.root.open_file(parts.uri.path(), &site.index) {
             Ok(file) => file,
             Err(error) => {
@@ -408,7 +422,7 @@ async fn serve_file(request: Request<Incoming>, site: Arc<Site>) -> Response<Ful
             Some("jpg") => HeaderValue::from_static("image/jpeg"),
             _ => site.default_type.clone(),
         };
-        representation::respond(&parts.headers, &parts.method, &file, content_type)
+        representation::respond(&parts.headers, &parts.method, file, content_type)
             .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
     })
     .await
@@ -457,5 +471,96 @@ mod tests {
             let head = format!("GET / HTTP/1.1\r\nHost: localhost\r\n{fields}\r\n");
             assert_eq!(validate_framing(head.as_bytes()), expected);
         }
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/support/mod.rs"]
+mod support;
+
+#[cfg(test)]
+mod concurrent_tests {
+    use super::*;
+    use http_body_util::BodyExt;
+    use std::{
+        future::Future,
+        task::{Context, Waker},
+    };
+
+    #[test]
+    fn queued_gets_survive_cancellation_and_keep_range_and_file_replacements_independent() {
+        let root = support::TempDir::new();
+        root.write("photo.jpg", b"first");
+        let site = Arc::new(Site {
+            root: DocumentRoot::open(root.path()).unwrap(),
+            index: "index.html".into(),
+            default_type: HeaderValue::from_static("application/octet-stream"),
+            file_reads: Arc::new(Semaphore::new(1)),
+            responses: Semaphore::new(MAX_RESPONSES),
+            pending: pending::PendingGets::default(),
+        });
+        let get = |range| {
+            let mut request = Request::builder().uri("/photo.jpg");
+            if range {
+                request = request.header(hyper::header::RANGE, "bytes=1-2");
+            }
+            Box::pin(serve_file(
+                request.body(()).unwrap().into_parts().0,
+                Arc::clone(&site),
+            ))
+        };
+        Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let occupied = site.file_reads.acquire().await.unwrap();
+                let (mut cancelled, mut first, mut other, mut range) =
+                    (get(false), get(false), get(false), get(true));
+                for request in [&mut cancelled, &mut first, &mut other, &mut range] {
+                    assert!(
+                        request
+                            .as_mut()
+                            .poll(&mut Context::from_waker(Waker::noop()))
+                            .is_pending()
+                    );
+                }
+                drop(cancelled);
+                drop(occupied);
+                let range = tokio::spawn(range);
+                let other = tokio::spawn(other);
+                let one = first.await.into_body().collect().await.unwrap().to_bytes();
+                let two = other
+                    .await
+                    .unwrap()
+                    .into_body()
+                    .collect()
+                    .await
+                    .unwrap()
+                    .to_bytes();
+                assert_eq!(one.as_ref(), b"first");
+                assert_eq!(one.as_ptr(), two.as_ptr());
+                let partial = range.await.unwrap();
+                assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+                assert_eq!(
+                    partial.into_body().collect().await.unwrap().to_bytes(),
+                    &b"ir"[..]
+                );
+                root.write("replacement", b"later");
+                std::fs::rename(
+                    root.path().join("replacement"),
+                    root.path().join("photo.jpg"),
+                )
+                .unwrap();
+                assert_eq!(
+                    get(false)
+                        .await
+                        .into_body()
+                        .collect()
+                        .await
+                        .unwrap()
+                        .to_bytes(),
+                    &b"later"[..]
+                );
+            });
     }
 }

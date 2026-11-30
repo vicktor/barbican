@@ -37,6 +37,27 @@ fn matches_tag(value: &HeaderValue, tag: &[u8], weak: bool) -> bool {
         })
 }
 
+const CONDITIONAL_FIELDS: [hyper::header::HeaderName; 5] = [
+    IF_RANGE,
+    IF_MATCH,
+    IF_NONE_MATCH,
+    IF_MODIFIED_SINCE,
+    IF_UNMODIFIED_SINCE,
+];
+
+pub(super) fn repeated_condition(headers: &HeaderMap) -> bool {
+    CONDITIONAL_FIELDS
+        .iter()
+        .any(|name| headers.get_all(name).iter().nth(1).is_some())
+}
+
+pub(super) fn has_range_or_condition(headers: &HeaderMap) -> bool {
+    headers.contains_key(RANGE)
+        || CONDITIONAL_FIELDS
+            .iter()
+            .any(|name| headers.contains_key(name))
+}
+
 fn precondition(headers: &HeaderMap, modified: i64, tag: &[u8]) -> StatusCode {
     if headers
         .get(IF_UNMODIFIED_SINCE)
@@ -115,12 +136,12 @@ fn failure(status: StatusCode, method: &Method) -> Response<Full<Bytes>> {
 pub(super) fn respond(
     headers: &HeaderMap,
     method: &Method,
-    file: &OpenedFile,
+    file: OpenedFile,
     mime: HeaderValue,
 ) -> Result<Response<Full<Bytes>>, ResponseError> {
     let modified = file.modified_seconds;
     let length = file.content_length();
-    let tag = HeaderValue::from_str(&format!("\"{modified:x}-{length:x}\""))?;
+    let tag = HeaderValue::try_from(format!("\"{modified:x}-{length:x}\""))?;
     let status = precondition(headers, modified, tag.as_bytes());
     if status == StatusCode::PRECONDITION_FAILED {
         return Ok(failure(status, method));
@@ -130,9 +151,10 @@ pub(super) fn respond(
     if modified != -1 {
         let printable = Duration::from_secs(modified.clamp(0, 253_402_300_799).unsigned_abs());
         let timestamp = UNIX_EPOCH + printable;
-        response
-            .headers_mut()
-            .insert(LAST_MODIFIED, httpdate::fmt_http_date(timestamp).parse()?);
+        response.headers_mut().insert(
+            LAST_MODIFIED,
+            HeaderValue::try_from(httpdate::fmt_http_date(timestamp))?,
+        );
     }
     let use_range = headers
         .get(IF_RANGE)
@@ -162,12 +184,12 @@ pub(super) fn respond(
                     CONTENT_RANGE,
                     format!("bytes {}-{}/{}", r.start, r.end - 1, length).parse()?,
                 );
-                file_body(&mut response, method, file, r.clone())?;
+                file_body(&mut response, method, &file, r.clone())?;
                 return Ok(response);
             }
             if let Ok(content_type) = mime.to_str()
                 && let Some((multipart_type, multipart_length, body)) =
-                    ranges::multipart(file, &ranges, content_type, method == Method::HEAD)?
+                    ranges::multipart(&file, &ranges, content_type, method == Method::HEAD)?
             {
                 *response.status_mut() = StatusCode::PARTIAL_CONTENT;
                 response
@@ -186,6 +208,9 @@ pub(super) fn respond(
     response
         .headers_mut()
         .insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    file_body(&mut response, method, file, 0..length)?;
+    response.headers_mut().insert(CONTENT_LENGTH, length.into());
+    if method != Method::HEAD {
+        *response.body_mut() = Full::new(file.into_bytes()?.into());
+    }
     Ok(response)
 }

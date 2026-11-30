@@ -59,6 +59,21 @@ impl OpenedFile {
         self.length
     }
 
+    /// Read the complete representation using the length observed on open.
+    ///
+    /// The descriptor's other reads are positional, so its cursor starts at zero.
+    ///
+    /// # Errors
+    /// Returns an I/O error if the read fails or the file shrinks.
+    pub fn into_bytes(self) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::with_capacity(self.length);
+        self.file.take(self.length as u64).read_to_end(&mut bytes)?;
+        if bytes.len() != self.length {
+            return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+        }
+        Ok(bytes)
+    }
+
     /// Append exactly the selected bytes from the same descriptor.
     ///
     /// # Errors

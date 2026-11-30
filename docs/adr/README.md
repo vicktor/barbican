@@ -8,6 +8,7 @@
 | [004](004-process-model.md) | One multithreaded process, systemd supervision, generation-based reload |
 | [005](005-administration-boundaries.md) | Separate admin/control/shared ACME libraries; preserve source bytes; defer persistent formats |
 | [006](006-static-file-access.md) | Resolve static files relative to an open document root through safe Unix APIs |
+| [007](007-pending-static-gets.md) | Share queued full static GETs before opening the file |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

@@ -199,3 +199,19 @@ fn positional_reads_remain_pinned_and_never_append_a_short_read() {
     assert!(opened.append_range(0..5, &mut result).is_err());
     assert_eq!(result, b"6712");
 }
+
+#[test]
+fn full_get_uses_the_open_length_and_rejects_a_short_read() {
+    let temp = TempDir::new();
+    let path = temp.write("asset", b"original");
+    let root = DocumentRoot::open(temp.path()).unwrap();
+    let opened = root.open_file("/asset", "index").unwrap();
+    fs::write(&path, b"original and more").unwrap();
+    assert_eq!(opened.into_bytes().unwrap(), b"original");
+    let opened = root.open_file("/asset", "index").unwrap();
+    fs::write(path, b"x").unwrap();
+    assert_eq!(
+        opened.into_bytes().unwrap_err().kind(),
+        std::io::ErrorKind::UnexpectedEof
+    );
+}
