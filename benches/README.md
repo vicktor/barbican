@@ -1,3 +1,38 @@
-# benches
+# Static gallery benchmark
 
-Reserved for reproducible nginx comparison workloads; results go under results/ with commit, host, compiler and command metadata.
+Run from the repository root on an unprivileged development Mac with Python 3,
+Node.js 22 or newer, Chrome, and the nginx reference binary. Build the release
+server first. The runner binds two temporary loopback listeners, verifies the
+SHA-256 of the HTML and each local JPEG against disk on both servers, then uses a
+temporary Chrome profile and a separate Node HTTP client. Both servers use the
+same document root. nginx runs one worker with access logging disabled. The
+interactive demo ports stay available.
+
+```sh
+cargo build --release --locked --bin barbican
+python3 -B benches/gallery.py --nginx /path/to/nginx > gallery-results.json
+```
+
+Use `--chrome` or `--barbican` to override binary paths. The JSON includes
+versions, asset hashes, browser navigations and individual trial summaries.
+
+- **Browser** measures Navigation Timing through the load event in headless
+  Chrome, with its HTTP cache disabled and OS file cache warm. Each navigation
+  must load all four unique JPEG bodies at the expected sizes. Discard four
+  warm-up loads per server, then alternate order over 40 measured loads each.
+  This measures page load on localhost, including browser work.
+- **Burst** measures fixed batches with a Node HTTP/1.1 client that consumes
+  every response and checks status and length. A gallery client fetches HTML
+  then the four JPEGs in parallel. HTML-only clients fetch just the document.
+  Six rounds alternate server order and start with four warm-up operations per
+  batch. Connection reuse is requested unless the case specifies fresh TCP.
+  Results count completed galleries/s or HTML requests/s. These short batches
+  describe burst capacity on this machine.
+- **Paced** schedules 25 complete galleries/s across two 15-second windows per
+  server, with at most four in flight. Latency runs from scheduled dispatch to
+  the last byte of the fourth image and includes client scheduling. Reuse is
+  enabled. Errors, incomplete bodies and failed preflight checks fail the run.
+
+The client and the servers share the same CPU. Loopback, warm filesystem caches
+and the current static implementation constrain comparison with production.
+See [recorded results](results/).
