@@ -10,7 +10,6 @@ use barbican_config::{
 use options::{Action, Options};
 use std::{
     io::{self, Write},
-    path::Path,
     process::ExitCode,
 };
 
@@ -80,23 +79,13 @@ fn test_config(options: &Options, dump: bool) -> Result<(), String> {
 }
 
 fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
-    let mut config = barbican_config::load(&options.config, &options.prefix, Limits::default())
-        .map_err(|e| e.to_string())?;
-    if let Some(globals) = &options.globals {
-        let doc = barbican_config::parse(Path::new("<command line>"), globals)
-            .map_err(|e| e.to_string())?;
-        if doc
-            .directives
-            .iter()
-            .any(|node| node.children.is_some() || node.name.value == b"include")
-        {
-            return Err(
-                "blocks and includes in -g are not supported yet; use the main configuration file"
-                    .into(),
-            );
-        }
-        config.directives.splice(0..0, doc.directives);
-    }
+    let config = barbican_config::load_with_globals(
+        &options.config,
+        &options.prefix,
+        options.globals.as_deref().unwrap_or_default(),
+        Limits::default(),
+    )
+    .map_err(|e| e.to_string())?;
     let diagnostics = compatibility::validate(&config.directives).map_err(|e| e.to_string())?;
     let mut failed = false;
     for diagnostic in diagnostics {
@@ -122,8 +111,13 @@ fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
     if dump {
         let mut stdout = io::stdout().lock();
         for source in &config.sources {
-            writeln!(stdout, "# configuration file {}:", source.path.display())
+            stdout
+                .write_all(b"# configuration file ")
                 .map_err(|e| e.to_string())?;
+            stdout
+                .write_all(source.path.as_os_str().as_encoded_bytes())
+                .map_err(|e| e.to_string())?;
+            stdout.write_all(b":\n").map_err(|e| e.to_string())?;
             stdout.write_all(&source.bytes).map_err(|e| e.to_string())?;
             writeln!(stdout).map_err(|e| e.to_string())?;
         }

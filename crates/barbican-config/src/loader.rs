@@ -1,12 +1,18 @@
+mod glob;
+
+use glob::include_matches;
 use std::{
     collections::HashSet,
+    ffi::OsString,
     fs::File,
     io::Read,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
-use crate::{ConfigError, Directive, Limits, Source, Span, ast::initial_span, parse_with_limits};
+use crate::{
+    ConfigError, Directive, Limits, Source, Span, ast::initial_span, parser::parse_directives,
+};
 
 /// An expanded tree and the unmodified source files in first-encounter order.
 #[derive(Clone, Debug)]
@@ -26,6 +32,23 @@ pub struct LoadedConfig {
 /// # Errors
 /// Returns located syntax, I/O, include-cycle or resource-limit errors.
 pub fn load(path: &Path, prefix: &Path, limits: Limits) -> Result<LoadedConfig, ConfigError> {
+    load_with_globals(path, prefix, &[], limits)
+}
+
+/// Expand command-line directives before reading the main configuration.
+///
+/// Files included by `-g` resolve from the main file's directory. Both inputs
+/// share one resource budget and one list of source files for `-T`. Only the
+/// command-line text itself prohibits block directives.
+///
+/// # Errors
+/// Returns located syntax, I/O, include-cycle or resource-limit errors.
+pub fn load_with_globals(
+    path: &Path,
+    prefix: &Path,
+    globals: &[u8],
+    limits: Limits,
+) -> Result<LoadedConfig, ConfigError> {
     let main = if path.is_absolute() {
         path.to_path_buf()
     } else {
@@ -39,11 +62,26 @@ pub fn load(path: &Path, prefix: &Path, limits: Limits) -> Result<LoadedConfig, 
         active: Vec::new(),
         seen: HashSet::new(),
         sources: Vec::new(),
-        bytes: 0,
+        bytes: globals.len(),
         reads: 0,
+        remaining_glob_entries: limits.glob_entries,
         directives: 0,
     };
-    let directives = loader.file(&main, &site, 0)?;
+    let mut directives = if globals.is_empty() {
+        Vec::new()
+    } else {
+        let command_line = Path::new("<command line>");
+        if globals.len() > limits.total_bytes {
+            return Err(ConfigError::new(
+                "configuration byte budget exceeded",
+                initial_span(Arc::new(command_line.to_path_buf())),
+            ));
+        }
+        parse_directives(command_line, globals, limits, true, |header, depth| {
+            loader.expand_header(header, depth)
+        })?
+    };
+    directives.extend(loader.file(&main, &site, 0)?);
     Ok(LoadedConfig {
         directives,
         sources: loader.sources,
@@ -54,10 +92,11 @@ struct Loader {
     base: PathBuf,
     limits: Limits,
     active: Vec<PathBuf>,
-    seen: HashSet<PathBuf>,
+    seen: HashSet<OsString>,
     sources: Vec<Source>,
     bytes: usize,
     reads: usize,
+    remaining_glob_entries: usize,
     directives: usize,
 }
 
@@ -115,61 +154,66 @@ impl Loader {
         }
         self.bytes += bytes.len();
         self.reads += 1;
-        let document = parse_with_limits(path, &bytes, self.limits)?;
-        if self.seen.insert(path.to_path_buf()) {
-            self.sources.push(document.source);
+        if self.seen.insert(path.as_os_str().to_owned()) {
+            self.sources.push(Source {
+                path: Arc::new(path.to_path_buf()),
+                bytes: Arc::from(bytes.as_slice()),
+            });
         }
         self.active.push(canonical);
-        let result = self.expand(document.directives, depth);
+        let result = parse_directives(path, &bytes, self.limits, false, |header, local_depth| {
+            self.expand_header(header, depth + local_depth)
+        });
         self.active.pop();
         result
     }
 
-    fn expand(
+    fn expand_header(
         &mut self,
-        nodes: Vec<Directive>,
+        header: &Directive,
         depth: usize,
-    ) -> Result<Vec<Directive>, ConfigError> {
-        let mut expanded = Vec::new();
-        for mut node in nodes {
-            if node.name.value == b"include" {
-                if node.children.is_some() || node.arguments.len() != 1 {
-                    return Err(ConfigError::new(
-                        "include requires one filename and a semicolon",
-                        node.span,
-                    ));
-                }
-                let argument = &node.arguments[0];
-                let name = include_path(&argument.value, &argument.span)?;
-                let path = if name.is_absolute() {
-                    name
-                } else {
-                    self.base.join(name)
-                };
-                for file in include_matches(&path, &argument.span, self.limits.files)? {
-                    expanded.extend(self.file(&file, &node.span, depth)?);
-                }
-            } else {
-                if self.directives >= self.limits.directives {
-                    return Err(ConfigError::new(
-                        "expanded directive count limit exceeded",
-                        node.span,
-                    ));
-                }
-                self.directives += 1;
-                if let Some(children) = node.children.take() {
-                    if depth >= self.limits.nesting.min(128) {
-                        return Err(ConfigError::new(
-                            "expanded configuration nesting limit exceeded",
-                            node.span,
-                        ));
-                    }
-                    node.children = Some(self.expand(children, depth + 1)?);
-                }
-                expanded.push(node);
+    ) -> Result<Option<Vec<Directive>>, ConfigError> {
+        if header.name.value != b"include" {
+            if self.directives >= self.limits.directives {
+                return Err(ConfigError::new(
+                    "expanded directive count limit exceeded",
+                    header.header_terminator.clone(),
+                ));
             }
+            if header.children.is_some() && depth >= self.limits.nesting.min(128) {
+                return Err(ConfigError::new(
+                    "expanded configuration nesting limit exceeded",
+                    header.header_terminator.clone(),
+                ));
+            }
+            self.directives += 1;
+            return Ok(None);
         }
-        Ok(expanded)
+        let site = &header.header_terminator;
+        if header.children.is_some() {
+            return Err(ConfigError::new(
+                "directive \"include\" is not terminated by \";\"",
+                site.clone(),
+            ));
+        }
+        let [argument] = header.arguments.as_slice() else {
+            return Err(ConfigError::new(
+                "invalid number of arguments in \"include\" directive",
+                site.clone(),
+            ));
+        };
+        let name = include_path(&argument.value, &argument.span)?;
+        let path = self.base.join(name);
+        let mut expanded = Vec::new();
+        for file in include_matches(
+            &path,
+            &argument.span,
+            self.limits.files,
+            &mut self.remaining_glob_entries,
+        )? {
+            expanded.extend(self.file(&file, site, depth)?);
+        }
+        Ok(Some(expanded))
     }
 }
 
@@ -198,52 +242,4 @@ fn include_path(bytes: &[u8], span: &Span) -> Result<PathBuf, ConfigError> {
             ConfigError::new("include path requires UTF-8 on this platform", span.clone())
         })
     }
-}
-
-fn include_matches(path: &Path, span: &Span, max: usize) -> Result<Vec<PathBuf>, ConfigError> {
-    if !path
-        .as_os_str()
-        .as_encoded_bytes()
-        .iter()
-        .any(|b| matches!(b, b'*' | b'?' | b'['))
-    {
-        return Ok(vec![path.to_path_buf()]);
-    }
-    let pattern = path.to_str().ok_or_else(|| {
-        ConfigError::new(
-            "non-UTF-8 glob paths are not supported; use literal includes",
-            span.clone(),
-        )
-    })?;
-    // libc glob treats repeated stars as one wildcard, not recursive traversal.
-    let mut collapsed = String::with_capacity(pattern.len());
-    let mut star = false;
-    for ch in pattern.chars() {
-        if ch != '*' || !star {
-            collapsed.push(ch);
-        }
-        star = ch == '*';
-    }
-    let options = glob::MatchOptions {
-        case_sensitive: true,
-        require_literal_separator: true,
-        require_literal_leading_dot: true,
-    };
-    let matches = glob::glob_with(&collapsed, options)
-        .map_err(|_| ConfigError::new("invalid include glob pattern", span.clone()))?;
-    let mut paths = Vec::new();
-    for entry in matches {
-        if paths.len() >= max {
-            return Err(ConfigError::new(
-                "include match-count limit exceeded",
-                span.clone(),
-            ));
-        }
-        paths
-            .push(entry.map_err(|e| {
-                ConfigError::new(format!("include glob failed: {e}"), span.clone())
-            })?);
-    }
-    paths.sort();
-    Ok(paths)
 }

@@ -12,5 +12,5 @@ mod parser;
 
 pub use ast::{Argument, ConfigError, Directive, Document, Limits, Position, Source, Span};
 pub use lexer::{Token, TokenKind, lex};
-pub use loader::{LoadedConfig, load};
+pub use loader::{LoadedConfig, load, load_with_globals};
 pub use parser::{parse, parse_with_limits};

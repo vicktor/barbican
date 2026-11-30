@@ -29,6 +29,25 @@ mod support;
 use std::path::Path;
 use support::TempDir;
 
+#[cfg(unix)]
+#[test]
+fn attached_global_options_accept_unix_bytes() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let temp = TempDir::new();
+    temp.write("nginx.conf", b"events {}\n");
+    let arg = std::ffi::OsStr::from_bytes(b"-qTgbarbican_compat lenient; env RAW=\xff;");
+    let output = Command::new(env!("CARGO_BIN_EXE_barbican"))
+        .arg(arg)
+        .arg("-c")
+        .arg(temp.path().join("nginx.conf"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    assert!(output.stdout.ends_with(b"events {}\n\n"));
+    assert!(!output.stderr.contains(&0xff));
+}
+
 #[test]
 fn strict_validation_fails_with_source_and_alternative() {
     let temp = TempDir::new();
@@ -93,6 +112,61 @@ fn syntax_errors_fail_even_in_lenient_mode() {
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("bad.conf:2:1"));
+}
+
+#[test]
+fn command_line_includes_share_dump_order_and_main_directory() {
+    let temp = TempDir::new();
+    let prelude = temp.write(
+        "conf/global/settings.conf",
+        b"barbican_compat lenient; include shared.conf; events {}\n",
+    );
+    let shared = temp.write("conf/shared.conf", b"# shared\r\n");
+    let main = temp.write("conf/main.conf", b"include shared.conf; http {}\n");
+    let output = Command::new(env!("CARGO_BIN_EXE_barbican"))
+        .args(["-T", "-p"])
+        .arg(temp.path())
+        .args(["-c", "conf/main.conf", "-g", "include global/*.conf;"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let mut expected = Vec::new();
+    for path in [prelude, shared, main] {
+        expected.extend(format!("# configuration file {}:\n", path.display()).as_bytes());
+        expected.extend(std::fs::read(path).unwrap());
+        expected.push(b'\n');
+    }
+    assert_eq!(output.stdout, expected);
+}
+
+#[test]
+fn command_line_errors_precede_main_file_loading() {
+    let temp = TempDir::new();
+    for (globals, expected, position) in [
+        (
+            "events {}",
+            "block directives are not supported in -g option",
+            "<command line>:1:8",
+        ),
+        (
+            "events {\n",
+            "block directives are not supported in -g option",
+            "<command line>:1:8",
+        ),
+        ("include absent.conf;", "absent.conf", "<command line>:1:20"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_barbican"))
+            .args(["-T", "-p"])
+            .arg(temp.path())
+            .args(["-c", "missing.conf", "-g", globals])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(output.stdout, b"");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(expected), "{stderr}");
+        assert!(stderr.contains(position), "{stderr}");
+    }
 }
 
 #[test]

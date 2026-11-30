@@ -25,4 +25,9 @@ these three crates; the complete resolved graph must also pass cargo-audit and
 cargo-deny. Cargo.lock pins all transitives. Unicode-3.0 is required by
 unicode-ident's Unicode data in the thiserror proc-macro graph; it is explicitly
 allowlisted. None of the future serving, TLS, crypto or regex dependencies is
-linked yet. glob is not asserted to be a complete libc-glob implementation.
+linked yet.
+
+The phase 1 include changes removed glob 0.3.4 from both lockfiles. nginx glob
+patterns operate on filename bytes. The former dependency required Unicode for
+some wildcard matches and hidden-file checks. The loader now scans entries
+through safe standard-library APIs and compares bytes within each component.

@@ -1,4 +1,7 @@
-use std::{ffi::OsString, path::PathBuf};
+use std::{
+    ffi::{OsStr, OsString},
+    path::PathBuf,
+};
 
 pub enum Action {
     Run,
@@ -28,33 +31,23 @@ impl Options {
         };
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
-            let flag = arg
-                .to_str()
-                .ok_or("option names must be UTF-8 (pass paths as a separate argument)")?;
-            if matches!(
-                flag,
-                "site"
-                    | "cert"
-                    | "secure"
-                    | "audit"
-                    | "doctor"
-                    | "history"
-                    | "rollback"
-                    | "wizard"
-                    | "migrate"
-                    | "tunnel"
-            ) {
+            if let Some(
+                flag @ ("site" | "cert" | "secure" | "audit" | "doctor" | "history" | "rollback"
+                | "wizard" | "migrate" | "tunnel"),
+            ) = arg.to_str()
+            {
                 options.action = Action::Admin(flag.into());
                 return Ok(options);
             }
-            if flag == "--help" {
+            if arg == "--help" {
                 options.action = Action::Help;
                 continue;
             }
-            if !flag.starts_with('-') || flag.len() < 2 {
-                return Err(format!("invalid option: {flag}"));
+            let flag = arg.as_encoded_bytes();
+            if !flag.starts_with(b"-") || flag.len() < 2 {
+                return Err(format!("invalid option: {}", arg.to_string_lossy()));
             }
-            for (offset, ch) in flag[1..].char_indices() {
+            for (offset, ch) in flag[1..].iter().copied().map(char::from).enumerate() {
                 match ch {
                     't' => {
                         options.action = Action::Test {
@@ -66,12 +59,14 @@ impl Options {
                     'v' | 'V' => options.action = Action::Version { verbose: ch == 'V' },
                     'h' | '?' => options.action = Action::Help,
                     'c' | 'p' | 'g' | 's' => {
-                        let tail = &flag[offset + 2..];
-                        let value = if tail.is_empty() {
+                        let start = offset + 2;
+                        let value = if start == flag.len() {
                             args.next()
                                 .ok_or_else(|| format!("option -{ch} requires an argument"))?
                         } else {
-                            OsString::from(tail)
+                            attached_value(&arg, start)
+                                .ok_or("pass this option value as a separate argument")?
+                                .to_owned()
                         };
                         options.value(ch, value)?;
                         break;
@@ -103,5 +98,19 @@ impl Options {
             _ => return Err("unsupported option value".into()),
         }
         Ok(())
+    }
+}
+
+// Only ASCII option letters precede the value. Unix paths can contain any
+// non-NUL byte, including when attached to a cluster such as `-qTcFILE`.
+fn attached_value(arg: &OsStr, start: usize) -> Option<&OsStr> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        arg.as_bytes().get(start..).map(OsStr::from_bytes)
+    }
+    #[cfg(not(unix))]
+    {
+        arg.to_str().and_then(|s| s.get(start..)).map(OsStr::new)
     }
 }

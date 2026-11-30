@@ -40,6 +40,35 @@ fn repeated_includes_expand_twice_but_dump_once() {
 }
 
 #[test]
+fn global_includes_and_main_file_share_all_loading_budgets() {
+    let temp = TempDir::new();
+    let main = temp.write("main.conf", b"one;");
+    temp.write("global.conf", b"two;");
+    let globals = b"include global.conf;";
+    let limits = Limits {
+        files: 2,
+        directives: 2,
+        total_bytes: globals.len() + 8,
+        ..Limits::default()
+    };
+    let load = |limits| barbican_config::load_with_globals(&main, temp.path(), globals, limits);
+    assert!(load(limits).is_ok());
+    for reduced in [
+        Limits { files: 1, ..limits },
+        Limits {
+            directives: 1,
+            ..limits
+        },
+        Limits {
+            total_bytes: limits.total_bytes - 1,
+            ..limits
+        },
+    ] {
+        assert!(load(reduced).is_err());
+    }
+}
+
+#[test]
 fn unmatched_glob_is_allowed_but_missing_literal_fails_at_include() {
     let temp = TempDir::new();
     temp.write(
@@ -154,4 +183,99 @@ fn include_expansion_has_a_global_node_budget() {
     };
     let error = load(Path::new("nginx.conf"), temp.path(), limits).unwrap_err();
     assert!(error.message.contains("directive count limit"));
+}
+
+#[test]
+fn glob_order_compares_entire_paths_bytewise() {
+    let temp = TempDir::new();
+    temp.write("nginx.conf", b"include parts/d*/x.conf;");
+    temp.write("parts/d/x.conf", b"value second;");
+    temp.write("parts/d-/x.conf", b"value first;");
+    let config = load(Path::new("nginx.conf"), temp.path(), Limits::default()).unwrap();
+    assert_eq!(config.directives[0].arguments[0].value, b"first");
+    assert_eq!(config.directives[1].arguments[0].value, b"second");
+}
+
+#[test]
+fn unsuccessful_globs_share_a_directory_scan_budget() {
+    let temp = TempDir::new();
+    temp.write(
+        "nginx.conf",
+        b"include parts/*/missing*.conf;\ninclude parts/*/missing*.conf;",
+    );
+    temp.write("parts/a/file", b"");
+    temp.write("parts/b/file", b"");
+    // Each include examines four names in parts and three in each of a and b,
+    // including the two special directory entries '.' and '..'.
+    let limits = Limits {
+        glob_entries: 20,
+        ..Limits::default()
+    };
+    let read = |limits| load(Path::new("nginx.conf"), temp.path(), limits);
+    assert_eq!(read(limits).unwrap().directives.len(), 0);
+    let err = read(Limits {
+        glob_entries: 19,
+        ..limits
+    })
+    .unwrap_err();
+    assert_eq!(err.span.start.line, 2);
+    assert!(err.message.contains("glob scan limit"));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn unix_globs_match_arbitrary_filename_bytes() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    let temp = TempDir::new();
+    let bytes_name = OsStr::from_bytes(b"\xff.conf");
+    std::fs::write(temp.path().join(bytes_name), b"raw;").unwrap();
+    temp.write("nginx.conf", b"include ?.conf; include \xff*.conf;");
+    let config = load(Path::new("nginx.conf"), temp.path(), Limits::default()).unwrap();
+    assert_eq!(config.sources.len(), 2);
+    assert_eq!(config.sources[1].path.file_name().unwrap(), bytes_name);
+    assert_eq!(config.directives.len(), 2);
+}
+
+#[test]
+fn escaped_collation_markers_remain_literal_filenames() {
+    let temp = TempDir::new();
+    temp.write(
+        "nginx.conf",
+        br"include parts/\[\[=a=]].conf; include parts/\[\[.ch.]].conf;",
+    );
+    temp.write("parts/[[=a=]].conf", b"first;");
+    temp.write("parts/[[.ch.]].conf", b"second;");
+    let config = load(Path::new("nginx.conf"), temp.path(), Limits::default()).unwrap();
+    assert_eq!(config.directives[0].name.value, b"first");
+    assert_eq!(config.directives[1].name.value, b"second");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn unimplemented_glibc_collation_forms_report_the_include_site() {
+    let temp = TempDir::new();
+    for pattern in ["[[=a=]].conf", "[[.ch.]].conf", "[a-[.c.]].conf"] {
+        temp.write("nginx.conf", format!("\ninclude parts/{pattern};"));
+        let err = load(Path::new("nginx.conf"), temp.path(), Limits::default()).unwrap_err();
+        assert_eq!(err.span.start.line, 2);
+        assert!(err.message.contains("use literal includes"));
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn darwin_glob_treats_collation_markers_as_ordinary_bracket_data() {
+    let temp = TempDir::new();
+    temp.write(
+        "nginx.conf",
+        b"include parts/[[=a=]].conf; include parts/[[.ch.]].conf;",
+    );
+    temp.write("parts/a.conf", b"unexpected;");
+    temp.write("parts/a].conf", b"first;");
+    temp.write("parts/c].conf", b"second;");
+    let config = load(Path::new("nginx.conf"), temp.path(), Limits::default()).unwrap();
+    assert_eq!(config.directives.len(), 2);
+    assert_eq!(config.directives[0].name.value, b"first");
+    assert_eq!(config.directives[1].name.value, b"second");
 }
