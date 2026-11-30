@@ -11,7 +11,7 @@ use std::path::Path;
 fn strict_is_default_and_lenient_is_explicit() {
     let doc = parse(Path::new("site.conf"), b"http { server { listen 8080; } }").unwrap();
     let strict = compatibility::validate(&doc.directives).unwrap();
-    assert_eq!(strict.len(), 3);
+    assert_eq!(strict.len(), 1);
     assert!(strict.iter().all(|d| d.severity == Severity::Error));
     let doc = parse(
         Path::new("site.conf"),
@@ -115,13 +115,25 @@ fn arbitrary_data_rows_are_not_reported_as_directives_or_secrets() {
 }
 
 #[test]
-fn matrix_matches_the_implemented_config_only_scope() {
+fn matrix_matches_the_implemented_include_policy_and_static_scope() {
     let registry = compatibility::registry();
-    assert!(
+    assert_eq!(
         registry
             .iter()
             .filter(|entry| entry.status == Status::Supported)
-            .all(|entry| matches!(entry.name, "barbican_compat" | "include"))
+            .map(|entry| entry.name)
+            .collect::<Vec<_>>(),
+        [
+            "barbican_compat",
+            "default_type",
+            "events",
+            "http",
+            "include",
+            "index",
+            "listen",
+            "root",
+            "server"
+        ]
     );
     for pair in registry.windows(2) {
         assert!(pair[0].name < pair[1].name);
