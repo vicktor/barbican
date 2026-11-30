@@ -80,7 +80,14 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
         responses: Semaphore::new(MAX_RESPONSES),
         file_reads: Arc::new(Semaphore::new(MAX_FILE_READS)),
     });
-    let runtime = Builder::new_multi_thread()
+    let mut runtime = Builder::new_multi_thread();
+    // macOS loopback scales better with a single socket scheduler; filesystem
+    // work still runs in parallel on the blocking pool. Honor Tokio's override.
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
+        runtime.worker_threads(1);
+    }
+    let runtime = runtime
         .enable_io()
         .enable_time()
         .max_blocking_threads(MAX_FILE_READS)

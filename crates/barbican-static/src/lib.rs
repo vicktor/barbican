@@ -154,7 +154,10 @@ impl DocumentRoot {
         if metadata.len() > MAX_FILE_BYTES {
             return Err(StaticError::TooLarge);
         }
-        let mut bytes = Vec::new();
+        // Leave room for the EOF probe when the size is unchanged. The read
+        // limit still applies if the opened file grows after metadata().
+        let capacity = usize::try_from(metadata.len() + 1).map_err(|_| StaticError::TooLarge)?;
+        let mut bytes = Vec::with_capacity(capacity);
         file.take(MAX_FILE_BYTES + 1)
             .read_to_end(&mut bytes)
             .map_err(StaticError::Io)?;
