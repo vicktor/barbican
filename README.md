@@ -7,8 +7,8 @@
 A Rust web server and reverse proxy targeting nginx configuration compatibility on
 Debian 13 (x86_64/aarch64), with macOS supported for development.
 
-**Pre-alpha.** Barbican serves static HTML over HTTP/1 on a single loopback
-listener. Phase 2 is in progress. The server runs unprivileged on macOS and Linux.
+**Pre-alpha.** Barbican serves static HTML over HTTP/1 on configurable loopback
+listeners. Phase 2 is in progress. The server runs unprivileged on macOS and Linux.
 
 ## Try it locally
 
@@ -49,6 +49,7 @@ target is 90% on both architectures.
 | Implemented | Verified behavior |
 | --- | --- |
 | Static HTTP/1 and keep-alive | Bounded concurrent reads and responses, GET and HEAD, fresh file reads |
+| Multiple listen endpoints | Each address and port selects its own default and named hosts. Reload can add and retire sockets while downloads finish. |
 | TCP listen backlog | A live reload resizes the accept queue on the same socket. Compared with nginx on Debian. |
 | Virtual hosts, locations and MIME tables | Host and path selection, ordered index files, internal redirects and configured media types compared with nginx |
 | Ranges and cache validation | Single and multipart ranges, ETag and date preconditions |
@@ -81,7 +82,7 @@ while the server is running. Subsequent requests go to the reopened path.
 ```
 
 Use `-s quit` to finish active downloads before exiting, or `-s stop` for
-immediate shutdown. Both commands close the listener and idle keep-alive sockets.
+immediate shutdown. Both commands close the listeners and idle keep-alive sockets.
 See the [in-flight download measurements](docs/validation.md#fast-and-graceful-shutdown).
 Use `-s reload` to apply edited configuration and includes while existing
 downloads finish. If loading fails, the current generation stays in service.
@@ -140,7 +141,7 @@ and [executed verification](docs/validation.md). No 100% compatibility claim is 
 Security takes precedence over compatibility and speed. The static implementation
 serves files up to 1 MiB with GET and HEAD. It supports single and multipart
 byte ranges, ETag and Last-Modified validation, and If-Range using nginx's
-default static-file policy. Virtual hosts share the listener and can select a
+default static-file policy. Each listener selects among its own virtual hosts, which can serve a
 different document root, index and default MIME type by Host and location.
 See the [routing example](docs/configuration.md#static-routing) and the rules
 for [loading nginx MIME tables](docs/configuration.md#mime-tables).

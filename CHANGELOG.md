@@ -39,6 +39,8 @@
 
 ### Phase 2 (in progress)
 
+- Serve multiple numeric loopback addresses with per-socket virtual hosts and transactional listener-set reload.
+
 - Group busy Linux arm64 reads by request key while keeping distinct files concurrent.
 - Serve ordered literal directory indexes and reselect the matching location.
 - Apply explicit TCP listen backlogs at startup and on live reload.

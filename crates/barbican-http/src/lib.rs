@@ -5,6 +5,7 @@ mod access;
 mod diagnostics;
 mod error_page;
 mod lifecycle;
+mod listeners;
 mod pending;
 mod ranges;
 mod redirect;
@@ -38,7 +39,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use routing::Routes;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream},
+    net::TcpStream,
     sync::{Semaphore, watch},
     time::timeout,
 };
@@ -85,21 +86,22 @@ pub fn check_access_logs(config: &StaticConfig) -> io::Result<()> {
 #[derive(Clone, Copy)]
 struct LogScope(usize);
 
-pub use lifecycle::{serve, serve_with_listener, serve_with_reload};
+pub use lifecycle::{serve, serve_with_listener, serve_with_listeners, serve_with_reload};
+pub use systemd::inherited_listener;
 
 async fn accept_connections(
-    listener: &TcpListener,
-    site: Arc<Site>,
+    listeners: &[listeners::Bound],
     connections: &Arc<Semaphore>,
     draining: watch::Receiver<()>,
 ) -> Result<(), ServeError> {
+    let mut start = 0;
     loop {
         let permit = Arc::clone(connections)
             .acquire_owned()
             .await
             .map_err(io::Error::other)?;
-        let (stream, peer) = match listener.accept().await {
-            Ok(pair) => pair,
+        let (idx, stream, peer) = match listeners::accept(listeners, start).await {
+            Ok(accepted) => accepted,
             Err(e)
                 if matches!(
                     e.kind(),
@@ -126,13 +128,15 @@ async fn accept_connections(
             }
             Err(e) => return Err(e.into()),
         };
-        if let Some(size) = site.routes.send_buffer()
+        start = (idx + 1) % listeners.len();
+        let site = &listeners[idx].site;
+        if let Some(size) = site.routes.listener().send_buffer
             && let Err(error) = rustix::net::sockopt::set_socket_send_buffer_size(&stream, size)
         {
             tracing::error!(%error, "setting accepted socket send buffer");
             continue;
         }
-        let site = Arc::clone(&site);
+        let site = Arc::clone(site);
         let draining = draining.clone();
         tokio::spawn(async move {
             let _connection = permit;
@@ -176,7 +180,7 @@ async fn serve_connection(
         .header_read_timeout(HEAD_TIMEOUT)
         .max_headers(MAX_HEADERS)
         .max_buf_size(MAX_HEAD_BYTES);
-    let scope = AtomicUsize::new(site.logs.default);
+    let scope = AtomicUsize::new(site.routes.listener().default_files());
     for number in 1..=MAX_REQUESTS {
         if draining.has_changed().is_err() {
             return;
@@ -204,14 +208,14 @@ async fn serve_connection(
                     Ok(Err(status)) => status,
                     _ => StatusCode::REQUEST_TIMEOUT,
                 };
-                reject_head(&mut stream, &site.logs, peer, &pending, status).await;
+                reject_head(&mut stream, &site, peer, &pending, status).await;
                 return;
             }
         };
         // Hyper receives one framed request. Keep the original line for combined.
         let head = &pending[..end];
         let reuse = AtomicBool::new(false);
-        scope.store(site.logs.default, Ordering::Relaxed);
+        scope.store(site.routes.listener().default_files(), Ordering::Relaxed);
         let mut sent = access::Sent::default();
         let silent_close = AtomicBool::new(false);
         let service = service_fn(|request| async {
@@ -280,7 +284,7 @@ async fn read_request_head(
 
 async fn reject_head(
     stream: &mut TcpStream,
-    logs: &Arc<access::Logs>,
+    site: &Site,
     peer: IpAddr,
     pending: &[u8],
     status: StatusCode,
@@ -290,9 +294,11 @@ async fn reject_head(
     } else {
         "sent invalid request headers"
     };
-    logs.connection_info(logs.default, peer, detail).await;
+    let logs = &site.logs;
+    let default = site.routes.listener().default_files();
+    logs.connection_info(default, peer, detail).await;
     let _ = timeout(RESPONSE_TIMEOUT, reject(stream, status)).await;
-    logs.record(logs.default, peer, pending, status.as_u16(), 0)
+    logs.record(default, peer, pending, status.as_u16(), 0)
         .await;
 }
 
@@ -427,7 +433,7 @@ async fn handle(
             }
             reuse.store(persistent && within_budget, Ordering::Relaxed);
             let host = normalized_host(&site.routes, authority.as_ref());
-            let listen = site.routes.listen();
+            let listen = site.routes.listener().listen;
             let mut response = serve_file(request.into_parts().0, site, host).await;
             redirect::set_location(&mut response, listen, authority.as_ref());
             response
@@ -439,7 +445,7 @@ async fn handle(
             {
                 let host = normalized_host(&site.routes, authority.as_ref());
                 let uri = request.uri().clone();
-                let default = site.logs.default;
+                let default = site.routes.listener().default_files();
                 let scope = tokio::task::spawn_blocking(move || {
                     let mut id = default;
                     let _ = site.routes.resolve(&host, uri.path(), &mut id);
@@ -585,7 +591,7 @@ async fn read_response(
                 &group,
             );
         }
-        let mut scope = site.logs.default;
+        let mut scope = site.routes.listener().default_files();
         let mut issues = diagnostics::Issues::default();
         let mut response = site.routes.response(&host, parts, &mut scope, &mut issues);
         if !issues.0.is_empty() {

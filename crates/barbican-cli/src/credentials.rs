@@ -3,7 +3,7 @@ use barbican_config::StaticConfig;
 use std::{io, net::TcpListener};
 
 pub(crate) struct Startup {
-    pub listener: Option<TcpListener>,
+    pub listeners: Vec<TcpListener>,
     pub dropped: bool,
 }
 
@@ -27,14 +27,22 @@ pub(crate) fn prepare(config: &StaticConfig, serving: bool) -> io::Result<Startu
                 let identity = linux::resolve(user, group)?;
                 let activated = std::env::var_os("BARBICAN_LISTEN_STDIN").as_deref()
                     == Some(std::ffi::OsStr::new("1"));
-                let listener = if serving && !activated {
-                    Some(TcpListener::bind(config.listen)?)
-                } else {
-                    None
-                };
+                let mut listeners = Vec::new();
+                if serving {
+                    let inherited = activated
+                        .then(barbican_http::inherited_listener)
+                        .transpose()?
+                        .map(|s| s.local_addr())
+                        .transpose()?;
+                    for endpoint in config.listeners() {
+                        if Some(endpoint.listen) != inherited {
+                            listeners.push(TcpListener::bind(endpoint.listen)?);
+                        }
+                    }
+                }
                 linux::drop_to(&identity)?;
                 return Ok(Startup {
-                    listener,
+                    listeners,
                     dropped: true,
                 });
             }
@@ -55,7 +63,7 @@ pub(crate) fn prepare(config: &StaticConfig, serving: bool) -> io::Result<Startu
         )?;
     }
     Ok(Startup {
-        listener: None,
+        listeners: Vec::new(),
         dropped: false,
     })
 }

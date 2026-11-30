@@ -85,7 +85,7 @@ fn incomplete_or_unsupported_settings_cannot_start_even_in_lenient_mode() {
         "root docs; listen [::]:18081;",
         "root docs; listen [::1%3]:18081;",
         "root docs; listen 127.0.0.1:18081 ssl;",
-        "root docs; listen 127.0.0.1:18081; listen 127.0.0.1:18082;",
+        "root docs; listen 127.0.0.1:18081; listen 127.0.0.1:18081;",
         "root $host; listen 127.0.0.1:18081;",
         "root docs; root other; listen 127.0.0.1:18081;",
         "root docs; index; listen 127.0.0.1:18081;",
@@ -189,7 +189,8 @@ fn unsupported_or_ambiguous_routes_fail_at_the_directive() {
         assert_eq!(err.span.start.line, 2, "{err}");
         assert!(err.message.contains("retain nginx"), "{err}");
     }
-    for second in ["127.0.0.1:18082", "127.0.0.1:18081 default_server"] {
+    {
+        let second = "127.0.0.1:18081 default_server";
         let config = format!(
             "events {{}} http {{ root html; server {{ listen 127.0.0.1:18081 default_server; }} server {{\nlisten {second}; }} }}"
         );

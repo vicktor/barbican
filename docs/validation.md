@@ -286,6 +286,19 @@ After deleting the first candidate, both servers selected the next file on the
 existing connection. An index that named a directory produced the same slash
 redirect in the multi-index fixture. [Executable comparison](../tests/compat/index_http.py)
 
+## Multiple HTTP listeners
+
+On macOS and Debian arm64, Barbican and nginx 1.28.0 selected a shared virtual host,
+separate defaults, and port-specific roots for the same Host over persistent
+connections. Directory redirects used the port that accepted the request.
+A failed attempt to add two ports kept both original listeners serving and
+released the socket staged before the failed bind. A subsequent HUP kept one
+port, added two, removed the fourth, and delivered every byte of the held 1 MiB
+download from the retired port under the original PID. The Linux service tests
+also verified a manager-supplied listener alongside a directly bound socket,
+and two low ports serving with the configured unprivileged credentials.
+[HTTP differential](../tests/compat/listen_endpoints.py)
+
 ## TCP listen backlog
 
 nginx 1.28.0 and Barbican accepted socket options on one declaration of a

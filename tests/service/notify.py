@@ -24,19 +24,25 @@ def compare(binary):
             port = listener.getsockname()[1]
             config = base / "site.conf"
             good = f"events {{}} http {{ server {{ listen 127.0.0.1:{port}; root .; }} }}"
-            config.write_text(good)
+            with socket.socket() as reserve:
+                reserve.bind(("127.0.0.1", 0))
+                other = reserve.getsockname()[1]
+            extra = f"listen 127.0.0.1:{other};"
+            both = good.replace("root .;", extra + " root .;")
+            only_extra = good.replace(str(port), str(other))
+            config.write_text(both)
             args = [binary, "-p", str(base), "-c", "site.conf"]
             env = dict(os.environ, NOTIFY_SOCKET=address, BARBICAN_LISTEN_STDIN="1")
             with subprocess.Popen(args, stdin=listener, env=env) as daemon:
                 try:
                     assert b"READY=1" in notify.recv(4096)
                     assert int((base / "logs/nginx.pid").read_text()) == daemon.pid
-                    conn = HTTPConnection("127.0.0.1", port, timeout=2)
+                    conn = HTTPConnection("127.0.0.1", other, timeout=2)
                     conn.request("GET", "/")
                     response = conn.getresponse()
                     assert response.status == 200 and response.read() == b"ready"
                     conn.close()
-                    for text, expected in [(good, b"Serving reloaded"), ("invalid;", b"Reload failed")]:
+                    for text, expected in [(only_extra, b"Reload failed"), (good, b"Serving reloaded"), ("invalid;", b"Reload failed")]:
                         config.write_text(text)
                         daemon.send_signal(signal.SIGHUP)
                         begin = dict(row.split(b"=", 1) for row in notify.recv(4096).splitlines())

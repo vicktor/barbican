@@ -40,17 +40,20 @@ def compare(nginx, barbican):
         secret = base / "html/root-only"
         secret.write_bytes(b"private credential test fixture")
         secret.chmod(0o600)
-        # Bind an unused low loopback port before either daemon starts.
+        ports = []
         for port in range(800, 1024):
             with socket.socket() as reserve:
                 try:
                     reserve.bind(("127.0.0.1", port))
-                    break
                 except OSError:
                     continue
-        else:
-            raise RuntimeError("no loopback port available")
-        site = f"events {{}} http {{ server {{ listen 127.0.0.1:{port}; root html; }} }}"
+                ports.append(port)
+            if len(ports) == 2:
+                break
+        if len(ports) != 2:
+            raise RuntimeError("two unused low loopback ports required")
+        port, second = ports
+        site = f"events {{}} http {{ server {{ listen 127.0.0.1:{port}; listen 127.0.0.1:{second}; root html; }} }}"
         path = base / "site.conf"
         for binary, name in [(nginx, "nginx"), (barbican, "barbican")]:
             for declaration in ("user www-data;", "user www-data www-data;"):
@@ -84,7 +87,8 @@ def compare(nginx, barbican):
                         state = fields(worker)
                         assert set(map(int, state["Uid"].split())) == {account.pw_uid}
                         assert set(map(int, state["Gid"].split())) == {account.pw_gid}
-                        assert http(port, "/root-only")[0] == 403
+                        assert http(second, "/") == (200, b"public")
+                        assert http(second, "/root-only")[0] == http(port, "/root-only")[0] == 403
                         if name == "barbican":
                             assert int(state["NoNewPrivs"]) == 1
                             for field in ("CapEff", "CapPrm", "CapInh", "CapAmb"):

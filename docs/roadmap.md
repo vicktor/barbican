@@ -39,7 +39,8 @@ amd64 and 57–62% on arm64. The documented native benchmark satisfies the measu
 phase 2. The cross-architecture target remains a release requirement.
 Explicit TCP backlogs have startup and live-reload differential coverage.
 Ordered literal index lists, inheritance and index redirects have nginx
-comparisons. Multiple listen endpoints remain open. Binary replacement via SIGUSR2 still needs the
+comparisons. Per-socket Host selection, listener-set reload and bind-failure
+rollback passed the macOS and Debian comparisons. Binary replacement via SIGUSR2 still needs the
 readiness and rollback checks specified in ADR 004.
 
 ## Release requirements

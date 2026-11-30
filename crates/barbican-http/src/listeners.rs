@@ -1,0 +1,116 @@
+//! Prepare a whole socket set and multiplex acceptance under one admission budget.
+use crate::{ServeError, Site};
+use std::{collections::HashMap, future::poll_fn, io, net::SocketAddr, sync::Arc, task::Poll};
+use tokio::net::{TcpListener, TcpStream};
+
+pub(super) struct Bound {
+    pub(super) socket: Arc<TcpListener>,
+    pub(super) site: Arc<Site>,
+}
+
+impl Bound {
+    fn address(&self) -> SocketAddr {
+        self.site.routes.listener().listen
+    }
+    fn backlog(&self) -> Option<i32> {
+        self.site.routes.listener().listen_backlog
+    }
+}
+
+fn set_backlog(listener: &TcpListener, configured: Option<i32>) -> io::Result<()> {
+    let default = if cfg!(target_os = "macos") { -1 } else { 511 };
+    Ok(rustix::net::listen(
+        listener,
+        configured.unwrap_or(default),
+    )?)
+}
+
+pub(super) type Prebound = HashMap<SocketAddr, std::net::TcpListener>;
+
+pub(super) async fn prepare(
+    sites: &[Arc<Site>],
+    previous: &[Bound],
+    mut prebound: Prebound,
+    activated: Option<SocketAddr>,
+) -> Result<Vec<Bound>, ServeError> {
+    if activated.is_some_and(|addr| !sites.iter().any(|s| s.routes.listener().listen == addr)) {
+        return Err(io::Error::other(
+            "activated listener differs from configured listen addresses",
+        )
+        .into());
+    }
+    let old: HashMap<_, _> = previous.iter().map(|b| (b.address(), b)).collect();
+    let mut listeners = Vec::with_capacity(sites.len());
+    for site in sites {
+        let options = site.routes.listener();
+        let addr = options.listen;
+        let socket = if let Some(current) = old.get(&addr) {
+            Arc::clone(&current.socket)
+        } else {
+            let socket = if let Some(socket) = prebound.remove(&addr) {
+                socket.set_nonblocking(true)?;
+                TcpListener::from_std(socket)?
+            } else {
+                TcpListener::bind(addr).await?
+            };
+            if Some(addr) != activated || options.listen_backlog.is_some() {
+                set_backlog(&socket, options.listen_backlog)?;
+            }
+            Arc::new(socket)
+        };
+        listeners.push(Bound {
+            socket,
+            site: Arc::clone(site),
+        });
+    }
+    if !prebound.is_empty() {
+        return Err(io::Error::other("prebound listener differs from configuration").into());
+    }
+    Ok(listeners)
+}
+
+pub(super) fn update_backlogs(
+    previous: &[Bound],
+    next: &[Bound],
+    activated: Option<SocketAddr>,
+) -> io::Result<()> {
+    let old: HashMap<_, _> = previous
+        .iter()
+        .map(|b| (b.address(), b.backlog()))
+        .collect();
+    let mut changed = Vec::new();
+    // Update the inherited socket last: its original queue can be manager-defined.
+    let ordered = next
+        .iter()
+        .filter(|b| Some(b.address()) != activated)
+        .chain(next.iter().filter(|b| Some(b.address()) == activated));
+    for bound in ordered {
+        if let Some(&prior) = old.get(&bound.address())
+            && prior != bound.backlog()
+        {
+            if let Err(error) = set_backlog(&bound.socket, bound.backlog()) {
+                for (socket, backlog) in changed {
+                    set_backlog(socket, backlog)?;
+                }
+                return Err(error);
+            }
+            changed.push((bound.socket.as_ref(), prior));
+        }
+    }
+    Ok(())
+}
+
+pub(super) async fn accept(
+    listeners: &[Bound],
+    start: usize,
+) -> io::Result<(usize, TcpStream, SocketAddr)> {
+    poll_fn(|cx| {
+        for idx in (start..listeners.len()).chain(0..start) {
+            if let Poll::Ready(result) = listeners[idx].socket.poll_accept(cx) {
+                return Poll::Ready(result.map(|(socket, peer)| (idx, socket, peer)));
+            }
+        }
+        Poll::Pending
+    })
+    .await
+}

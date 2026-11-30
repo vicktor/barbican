@@ -11,7 +11,7 @@ use crate::compatibility::{Diagnostic, Severity};
 use crate::routing::{Matcher, Names, StaticServer};
 use crate::{ConfigError, Directive, ast::initial_span, compatibility};
 
-/// A compiled listener shared by name-based virtual servers.
+/// Compiled HTTP listeners, virtual servers and their shared file policies.
 #[derive(Debug, Clone)]
 pub struct StaticConfig {
     /// Main-context destinations for daemon lifecycle diagnostics.
@@ -20,21 +20,47 @@ pub struct StaticConfig {
     pub user: Option<(String, String)>,
     /// PID file resolved against the configuration prefix.
     pub pid_path: PathBuf,
-    /// Explicit loopback socket.
-    pub listen: SocketAddr,
-    /// Explicit socket send buffer in bytes, shared by every virtual host.
-    pub send_buffer: Option<usize>,
-    /// Explicit maximum queue of pending TCP connections.
-    pub listen_backlog: Option<i32>,
-    names: Names,
-    servers: Vec<StaticServer>,
-    default: usize,
+    listeners: Vec<StaticListener>,
     files: Vec<StaticFiles>,
     pub(crate) warnings: Vec<Diagnostic>,
     log_paths: BTreeSet<PathBuf>,
 }
 
+/// One listening address and its virtual server selection table.
+#[derive(Debug, Clone)]
+pub struct StaticListener {
+    /// Local address including port.
+    pub listen: SocketAddr,
+    /// Explicit socket send buffer in bytes.
+    pub send_buffer: Option<usize>,
+    /// Explicit maximum queue of pending TCP connections.
+    pub listen_backlog: Option<i32>,
+    names: Names,
+    servers: Vec<Arc<StaticServer>>,
+    default: Option<usize>,
+}
+
+// Single-listener callers use the first declaration as before.
+impl std::ops::Deref for StaticConfig {
+    type Target = StaticListener;
+    fn deref(&self) -> &Self::Target {
+        &self.listeners[0]
+    }
+}
+
+impl std::ops::DerefMut for StaticConfig {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.listeners[0]
+    }
+}
+
 impl StaticConfig {
+    /// Endpoints in first-declaration order. Every compiled configuration has at least one.
+    #[must_use]
+    pub fn listeners(&self) -> &[StaticListener] {
+        &self.listeners
+    }
+
     /// Located warnings for accepted declarations.
     #[must_use]
     pub fn warnings(&self) -> &[Diagnostic] {
@@ -46,16 +72,18 @@ impl StaticConfig {
         self.log_paths.iter().map(PathBuf::as_path)
     }
 
-    /// File policy of the default virtual server before request routing.
-    #[must_use]
-    pub fn default_files(&self) -> usize {
-        self.servers[self.default].files
-    }
-
     /// File policies referenced by the compiled routing tables.
     #[must_use]
     pub fn files(&self) -> &[StaticFiles] {
         &self.files
+    }
+}
+
+impl StaticListener {
+    /// File policy of the default virtual server before request routing.
+    #[must_use]
+    pub fn default_files(&self) -> usize {
+        self.servers[self.default.unwrap_or(0)].files
     }
 
     /// Whether pending reads must distinguish hosts.
@@ -70,7 +98,7 @@ impl StaticConfig {
     /// Returns a PCRE2 error when a match exceeds its execution budget.
     pub fn server(&self, host: &str) -> Result<&StaticServer, pcre2::Error> {
         let index = if self.multiple_servers() {
-            self.names.select(host, self.default)?
+            self.names.select(host, self.default.unwrap_or(0))?
         } else {
             0
         };
@@ -237,49 +265,15 @@ pub(crate) fn compile_optional(
     http_files
         .access_logs
         .get_or_insert_with(|| Arc::new(vec![prefix.join("logs/access.log")]));
-    let mut names = Names::default();
-    let mut servers = Vec::new();
+    let mut listeners = Vec::new();
+    let mut positions = HashMap::new();
+    let mut name_budget = crate::Limits::default().total_bytes;
     let mut files = Vec::new();
-    let mut listen = None;
-    let mut socket_options = None;
-    let mut default = None;
     for node in children.iter().filter(|n| n.name.value == b"server") {
         let children = block(node)?;
-        let mut address = None;
-        let mut primary_name = None;
-        for child in children {
-            match child.name.value.as_slice() {
-                b"listen" => {
-                    let (addr, explicit, options) = listen_address(child)?;
-                    if options.send_buffer.is_some() || options.backlog.is_some() {
-                        set_once(&mut socket_options, options, child)?;
-                    }
-                    set_once(&mut address, addr, child)?;
-                    if listen.replace(addr).is_some_and(|prior| prior != addr) {
-                        return Err(error(
-                            child,
-                            "use the same loopback address and port for every virtual server",
-                        ));
-                    }
-                    if explicit {
-                        set_once(&mut default, servers.len(), child)?;
-                    }
-                }
-                b"server_name" => {
-                    register_names(child, &mut names, servers.len(), &mut primary_name)?;
-                }
-                _ => {}
-            }
-        }
-        if address.is_none() {
-            return Err(error(
-                node,
-                "add listen with an explicit loopback address and nonzero port",
-            ));
-        }
-        if primary_name.is_none() {
-            names.implicit_empty(servers.len());
-        }
+        let addresses = server_listeners(node, children, &mut listeners, &mut positions)?;
+        let primary_name =
+            register_listener_names(node, children, &addresses, &mut listeners, &mut name_budget)?;
         let local = settings(
             children,
             prefix,
@@ -298,24 +292,115 @@ pub(crate) fn compile_optional(
             effective.return_rule.is_some(),
         )?;
         routes.primary_name = primary_name.unwrap_or_default();
-        servers.push(routes);
+        let routes = Arc::new(routes);
+        for idx in addresses {
+            listeners[idx].servers.push(Arc::clone(&routes));
+        }
     }
     state.finish_logs(http, prefix, &pid_path, &files)?;
-    let options = socket_options.unwrap_or_default();
+    if listeners.is_empty() {
+        return Err(error(http, "add a server block inside http"));
+    }
     Ok(Some(StaticConfig {
         daemon_logs,
         user,
         pid_path,
-        send_buffer: options.send_buffer,
-        listen_backlog: options.backlog,
-        listen: listen.ok_or_else(|| error(http, "add a server block inside http"))?,
-        default: default.unwrap_or(0),
-        servers,
+        listeners,
         files,
-        names,
         warnings: state.warnings,
         log_paths: state.log_paths,
     }))
+}
+
+fn register_listener_names(
+    node: &Directive,
+    children: &[Directive],
+    addresses: &[usize],
+    listeners: &mut [StaticListener],
+    budget: &mut usize,
+) -> Result<Option<Vec<u8>>, ConfigError> {
+    let names: Vec<_> = children
+        .iter()
+        .filter(|n| n.name.value == b"server_name")
+        .collect();
+    // Bound the cross product of listen addresses and server names before populating tables.
+    // Charge for both the name and a table entry in every additional copy.
+    let bytes = names
+        .iter()
+        .flat_map(|directive| &directive.arguments)
+        .map(|name| name.value.len() + 64)
+        .sum::<usize>();
+    *budget = budget
+        .checked_sub(bytes.saturating_mul(addresses.len().saturating_sub(1)))
+        .ok_or_else(|| {
+            error(
+                node,
+                "reduce the expanded listen and server_name combinations",
+            )
+        })?;
+    let mut primary = None;
+    for &idx in addresses {
+        let endpoint = &mut listeners[idx];
+        let slot = endpoint.servers.len();
+        if names.is_empty() {
+            endpoint.names.implicit_empty(slot);
+        }
+        for child in &names {
+            register_names(child, &mut endpoint.names, slot, &mut primary)?;
+        }
+    }
+    Ok(primary)
+}
+
+fn server_listeners(
+    node: &Directive,
+    children: &[Directive],
+    listeners: &mut Vec<StaticListener>,
+    positions: &mut HashMap<SocketAddr, usize>,
+) -> Result<Vec<usize>, ConfigError> {
+    let mut addresses = BTreeSet::new();
+    for child in children
+        .iter()
+        .filter(|child| child.name.value == b"listen")
+    {
+        let (listen, explicit, options) = listen_address(child)?;
+        let idx = *positions.entry(listen).or_insert_with(|| {
+            let idx = listeners.len();
+            listeners.push(StaticListener {
+                listen,
+                default: None,
+                send_buffer: None,
+                listen_backlog: None,
+                names: Names::default(),
+                servers: Vec::new(),
+            });
+            idx
+        });
+        if !addresses.insert(idx) {
+            return Err(error(child, "declare each listen address once per server"));
+        }
+        let endpoint = &mut listeners[idx];
+        if explicit {
+            set_once(&mut endpoint.default, endpoint.servers.len(), child)?;
+        }
+        if options.send_buffer.is_some() || options.backlog.is_some() {
+            if endpoint.send_buffer.is_some() || endpoint.listen_backlog.is_some() {
+                return Err(error(
+                    child,
+                    "specify socket options on one listen declaration per address",
+                ));
+            }
+            endpoint.send_buffer = options.send_buffer;
+            endpoint.listen_backlog = options.backlog;
+        }
+    }
+    if addresses.is_empty() {
+        return Err(error(
+            node,
+            "add listen with an explicit loopback address and nonzero port",
+        ));
+    }
+    Ok(addresses.into_iter().collect())
 }
 
 fn register_names(

@@ -53,7 +53,7 @@ are available. The CLI uses exit 0 for a completed check and exit 1 for errors.
 (QUIT) to close the listener and finish responses already in progress. Idle
 connections close during draining. A subsequent stop can interrupt a drain.
 Use `-s reload` (HUP) to reread the startup configuration, includes and globals.
-New connections use the new routes once their roots, logs and listener are ready.
+New connections use the new routes once their roots, logs and all listeners are ready.
 Downloads on the previous generation finish under their original limits.
 The command acknowledges signal delivery. Consult the server log for a reload
 error, including a failed listener bind. A failed reload keeps serving the
@@ -112,8 +112,10 @@ strict configuration checks even when the operator used lenient mode for `-t`.
 
 ## Static routing
 
-Each server declares the same numeric loopback address and port. The first
-server is the default unless one `listen` includes `default_server`.
+Each server can declare one or more numeric loopback sockets. Only servers
+declaring the local address and port participate in Host selection. On each
+socket the first server is the default unless one declaration includes
+`default_server`. The same hostname may serve different roots on different ports.
 Host matching ignores ASCII case, the port and one trailing dot. Exact names
 win, followed by the longest leading wildcard, the longest trailing wildcard
 and the first matching regex in declaration order. `.example.test` covers the
@@ -155,9 +157,8 @@ are case-sensitive and `~*` is caseless.
 
 File settings inherit independently from HTTP to server to nested location.
 A directory with a local index checks the original index file and selects a
-location again for its full URI. Named jumps, alias, variable roots, multiple
-index candidates and additional listeners remain outside this static subset.
-Configurations with conflicting explicit names fail strict validation.
+location again for its full URI. Named locations can be reached through `try_files` and `error_page`.
+Conflicting explicit names on the same socket fail strict validation.
 
 ## MIME tables
 

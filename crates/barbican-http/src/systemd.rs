@@ -1,6 +1,5 @@
 //! Linux service-manager notifications and single-listener socket activation.
-use std::{io, net::SocketAddr};
-use tokio::net::TcpListener;
+use std::io;
 
 pub(super) struct Manager {
     notify: Option<std::os::unix::net::UnixDatagram>,
@@ -36,28 +35,6 @@ impl Manager {
         })
     }
 
-    pub(super) async fn listener(&self, address: SocketAddr) -> io::Result<TcpListener> {
-        if self.activated {
-            use std::os::fd::AsFd;
-            let file = std::io::stdin().as_fd().try_clone_to_owned()?;
-            #[cfg(target_os = "linux")]
-            if !rustix::net::sockopt::socket_acceptconn(&file)? {
-                return Err(io::Error::other(
-                    "expected a listening socket on standard input",
-                ));
-            }
-            let listener = std::net::TcpListener::from(file);
-            if listener.local_addr()? != address {
-                return Err(io::Error::other(
-                    "activated listener differs from configured listen address",
-                ));
-            }
-            listener.set_nonblocking(true)?;
-            return TcpListener::from_std(listener);
-        }
-        TcpListener::bind(address).await
-    }
-
     pub(super) fn notify(&self, message: &str) -> io::Result<()> {
         if let Some(socket) = &self.notify {
             socket.send(message.as_bytes())?;
@@ -74,4 +51,22 @@ impl Manager {
         }
         Ok(())
     }
+}
+
+/// Duplicate and inspect the socket supplied on standard input by the socket unit.
+///
+/// # Errors
+/// Returns an error if standard input is not a listening TCP socket.
+pub fn inherited_listener() -> io::Result<std::net::TcpListener> {
+    use std::os::fd::AsFd;
+    let file = std::io::stdin().as_fd().try_clone_to_owned()?;
+    #[cfg(target_os = "linux")]
+    if !rustix::net::sockopt::socket_acceptconn(&file)? {
+        return Err(io::Error::other(
+            "expected a listening socket on standard input",
+        ));
+    }
+    let socket = std::net::TcpListener::from(file);
+    socket.local_addr()?;
+    Ok(socket)
 }

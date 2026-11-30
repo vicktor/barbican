@@ -7,9 +7,11 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use super::ServeError;
 
+#[derive(Clone)]
 pub(super) struct Routes {
-    pub(super) config: StaticConfig,
-    files: Vec<Option<Files>>,
+    endpoint: usize,
+    pub(super) config: Arc<StaticConfig>,
+    files: Arc<[Option<Files>]>,
     pub(super) has_rewrite_or_errors: bool,
     pub(super) root_count: usize,
 }
@@ -101,22 +103,26 @@ impl Routes {
                 .files()
                 .iter()
                 .any(|f| f.return_rule.is_some() || !f.error_pages.is_empty()),
-            config,
-            files,
+            endpoint: 0,
+            config: Arc::new(config),
+            files: files.into(),
             root_count: roots.len(),
         })
     }
 
-    pub(super) fn listen(&self) -> std::net::SocketAddr {
-        self.config.listen
+    pub(super) fn for_listeners(self) -> impl Iterator<Item = Self> {
+        (0..self.config.listeners().len()).map(move |endpoint| Self {
+            endpoint,
+            ..self.clone()
+        })
     }
 
-    pub(super) fn send_buffer(&self) -> Option<usize> {
-        self.config.send_buffer
+    pub(super) fn listener(&self) -> &barbican_config::StaticListener {
+        &self.config.listeners()[self.endpoint]
     }
 
     pub(super) fn needs_host(&self) -> bool {
-        self.has_rewrite_or_errors || self.config.multiple_servers()
+        self.has_rewrite_or_errors || self.listener().multiple_servers()
     }
 
     pub(super) fn resolve(
@@ -126,7 +132,7 @@ impl Routes {
         scope: &mut usize,
     ) -> Result<(&barbican_config::StaticServer, RequestPath), StatusCode> {
         let server = self
-            .config
+            .listener()
             .server(host)
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         *scope = server.files;

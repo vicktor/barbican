@@ -24,7 +24,6 @@ pub(super) struct Logs {
     pid_path: PathBuf,
     files: HashMap<PathBuf, Mutex<File>>,
     scopes: Vec<Arc<Vec<PathBuf>>>,
-    pub(super) default: usize,
 }
 
 impl Logs {
@@ -54,7 +53,6 @@ impl Logs {
             pid_path: config.pid_path.clone(),
             files,
             scopes,
-            default: config.default_files(),
         })
     }
 

@@ -50,7 +50,7 @@ fn run() -> Result<(), String> {
                 .with_target(false)
                 .try_init()
                 .map_err(|e| e.to_string())?;
-            barbican_http::serve_with_listener(config, startup.listener, move || {
+            barbican_http::serve_with_listeners(config, startup.listeners, move || {
                 let next = load_static(&options).map_err(io::Error::other)?;
                 if startup.dropped && next.user != initial_user {
                     return Err(io::Error::other(

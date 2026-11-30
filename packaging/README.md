@@ -18,8 +18,9 @@ For activation on first connection, install `systemd/barbican.socket` beside
 the service and `systemd/socket-activation.conf` as
 `/etc/systemd/system/barbican.service.d/socket-activation.conf`. Stop the
 standalone service, run `systemctl daemon-reload` and enable and start
-`barbican.socket`. Both files must specify the same listener. Systemd passes
-the single listening socket through standard input. Standard output and
+`barbican.socket`. The socket unit must match one configured listener. Systemd passes
+that socket through standard input. Barbican binds additional configured addresses
+itself; a reload must retain the socket supplied by systemd. Standard output and
 standard error go to the journal. Change that address in
 both files and restart the socket and service together. Stop the socket when
 taking an activated site offline so incoming connections cannot reactivate it.

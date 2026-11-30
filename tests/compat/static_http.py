@@ -18,6 +18,7 @@ from error_page import compare as compare_error_pages
 from return_http import compare as compare_return
 from try_files import compare as compare_try_files
 from shutdown import compare as compare_shutdown
+from listen_endpoints import compare as compare_endpoints
 from listen_backlog import compare as compare_listen_backlog
 from index_http import compare as compare_indexes
 from reload import compare as compare_reload
@@ -228,6 +229,7 @@ if __name__ == "__main__":
     compare_reopen(opts.nginx, opts.barbican, running)
     compare_shutdown(opts.nginx, opts.barbican, running)
     compare_listen_backlog(opts.nginx, opts.barbican, running)
+    compare_endpoints(opts.nginx, opts.barbican, running)
     compare_indexes(opts.nginx, opts.barbican, running)
     compare_reload(opts.nginx, opts.barbican, running)
     compare_alias(opts.nginx, opts.barbican, running)

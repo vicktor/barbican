@@ -1,8 +1,8 @@
 # Initial threat model
 
 This is a design and acceptance checklist, not a claim that future defenses exist.
-Current surface: local CLI arguments, configuration input, a loopback HTTP/1
-listener and files beneath the configured document root. The development server
+Current surface: local CLI arguments, configuration input, loopback HTTP/1
+listeners and files beneath the configured document root. The development server
 serves requests under an unprivileged account. On Linux an explicitly
 root-started CLI may bind a loopback listener before permanently dropping
 credentials. The configuration, account directory and binary must be trusted
