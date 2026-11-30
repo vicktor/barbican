@@ -12,6 +12,7 @@ import time
 
 from access_log import compare as compare_access_log
 from mime_http import compare as compare_mime
+from shutdown import compare as compare_shutdown
 from reopen import compare as compare_reopen
 from routing_http import compare as compare_routing
 from conditional_http import collect as conditional_cases
@@ -217,3 +218,4 @@ if __name__ == "__main__":
     compare_mime(opts.nginx, opts.barbican, running)
     compare_access_log(opts.nginx, opts.barbican, running)
     compare_reopen(opts.nginx, opts.barbican, running)
+    compare_shutdown(opts.nginx, opts.barbican, running)

@@ -261,3 +261,13 @@ a missing directory kept accepting records in the old file. A second reopen
 after restoring the directory appended to a prepopulated replacement.
 The final request appeared exactly once in both active files, and both
 archives kept their previous bytes. [Executable comparison](../tests/compat/reopen.py)
+
+## Fast and graceful shutdown
+
+The macOS arm64 differential sends a real command after receiving the headers
+and first byte of a 1 MiB download. A small TCP receive window holds the transfer
+open. For both Barbican and nginx 1.28.0, `stop` exited before the reader resumed,
+leaving a prefix of the file. The prefix length depends on socket buffering.
+With `quit`, the listener and an idle keep-alive socket closed while the
+download was still active. Both processes delivered all 1,048,576 bytes in order
+and removed their PID file. [Download and signal harness](../tests/compat/shutdown.py)

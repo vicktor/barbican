@@ -66,7 +66,9 @@ while the server is running. Subsequent requests go to the reopened path.
 ./target/debug/barbican -p "$PWD/examples/static" -c nginx.conf -s reopen
 ```
 
-Graceful reload, shutdown commands and systemd integration remain in phase 2. The [roadmap](docs/roadmap.md) tracks the release gates.
+Use `-s quit` to finish active downloads before exiting, or `-s stop` for
+immediate shutdown. Both commands close the listener and idle keep-alive sockets.
+Graceful reload and systemd integration remain in phase 2. The [roadmap](docs/roadmap.md) tracks the release gates.
 
 ## Build and verify
 

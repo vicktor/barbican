@@ -35,7 +35,7 @@ fn run() -> Result<(), String> {
         }
         Action::Help => {
             println!(
-                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s reopen] [-v|-V|-h]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
+                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reopen] [-v|-V|-h]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
             );
             Ok(())
         }
@@ -51,16 +51,24 @@ fn run() -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
             barbican_http::serve(config).map_err(|e| e.to_string())
         }
-        Action::Signal(ref signal) if signal == "reopen" => {
+        Action::Signal(ref signal) => {
+            use barbican_control::Command;
+            let command = match signal.as_str() {
+                "stop" => Command::Stop,
+                "quit" => Command::Quit,
+                "reopen" => Command::Reopen,
+                _ => {
+                    return Err(format!(
+                        "signal operation {signal} is not implemented; no signal was sent"
+                    ));
+                }
+            };
             let loaded = load_config(&options)?;
             let config = barbican_config::compile_static(&loaded.directives, &options.prefix)
                 .map_err(|e| e.to_string())?;
-            barbican_control::reopen(&config.pid_path)
-                .map_err(|e| format!("reopen via {}: {e}", config.pid_path.display()))
+            barbican_control::send(&config.pid_path, command)
+                .map_err(|e| format!("{signal} via {}: {e}", config.pid_path.display()))
         }
-        Action::Signal(ref signal) => Err(format!(
-            "signal operation {signal} is not implemented; no signal was sent"
-        )),
         Action::Admin(ref command) => Err(format!(
             "administration command {command} is not implemented (see the roadmap); no changes were made"
         )),

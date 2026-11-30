@@ -45,3 +45,6 @@ append behavior, destinations, escaping and transmitted body lengths.
 The same command runs `reopen.py`, comparing PID publication and cleanup,
 two log destinations across rename and SIGUSR1, and recovery from a missing
 log directory on a single keep-alive connection.
+
+`shutdown.py` compares fast and graceful shutdown during a backpressured
+1 MiB download, including listener closure, idle keep-alive and PID cleanup.

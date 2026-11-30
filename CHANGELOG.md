@@ -39,6 +39,8 @@
 
 ### Phase 2 (in progress)
 
+- Implement fast stop and graceful quit for the foreground static server.
+
 - Support main-context `pid` and `-s reopen` (SIGUSR1). Reopen access logs for
   append during rotation and retain the previous file if a destination fails.
 

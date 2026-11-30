@@ -49,8 +49,10 @@ An include is processed when its header is complete, before the next directive
 in the same source is read.
 -q hides successful summaries but preserves warnings/notices. -v/-V, -h/--help
 are available. The CLI uses exit 0 for a completed check and exit 1 for errors.
-`-s reopen` sends SIGUSR1 to the running server. The reload, stop and quit
-commands are pending. Administration commands are scheduled for later phases.
+`-s reopen` sends SIGUSR1 to the running server. Use `-s stop` (TERM) to stop immediately or `-s quit`
+(QUIT) to close the listener and finish responses already in progress. Idle
+connections close during draining. A subsequent stop can interrupt a drain.
+The reload command is pending. Administration commands are scheduled for later phases.
 
 Strict is the default. Serving directives outside the implemented static
 scope fail with their source and an alternative.

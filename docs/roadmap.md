@@ -23,8 +23,9 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 Static serving, persistent connections, name and location selection, configured
 MIME tables, ranges, conditional requests, combined access logging, PID files
 and log rotation via `-s reopen` have executable comparisons against nginx.
-The remaining process work includes fast and graceful shutdown commands,
-graceful reload, systemd integration and privilege handling.
+Fast and graceful shutdown have download and idle-connection comparisons.
+The remaining process work includes graceful reload, systemd integration and
+privilege handling.
 The phase remains open through differential validation and Debian performance
 checks. See [executed verification](validation.md).
 

@@ -34,7 +34,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
     runtime::Builder,
-    sync::Semaphore,
+    sync::{Semaphore, watch},
     time::timeout,
 };
 
@@ -116,6 +116,7 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
     runtime.block_on(async move {
         use tokio::signal::unix::{SignalKind, signal};
         let mut reopen = signal(SignalKind::user_defined1())?;
+        let mut quit = signal(SignalKind::quit())?;
         let mut terminate = signal(SignalKind::terminate())?;
         let mut interrupt = signal(SignalKind::interrupt())?;
         let listener = TcpListener::bind(listen).await?;
@@ -135,20 +136,35 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
             }
         });
         tracing::info!(address = %listen, "static HTTP listener ready");
+        let limit = connection_limit(site.routes.root_count + site.logs.file_count());
+        let connections = Arc::new(Semaphore::new(limit));
+        let (drain, draining) = watch::channel(());
         tokio::select! {
-            result = accept_connections(listener, site) => result,
-            _ = terminate.recv() => Ok(()),
-            _ = interrupt.recv() => Ok(()),
+            result = accept_connections(listener, site, &connections, draining) => return result,
+            _ = terminate.recv() => return Ok(()),
+            _ = interrupt.recv() => return Ok(()),
+            _ = quit.recv() => {}
         }
+        // The accept future has dropped the listener. Wake idle connections,
+        // then wait for active responses and their access-log writes.
+        drop(drain);
+        tokio::select! {
+            _ = connections.acquire_many(u32::try_from(limit).map_err(io::Error::other)?) => {}
+            _ = terminate.recv() => {}
+            _ = interrupt.recv() => {}
+        }
+        Ok(())
     })
 }
 
-async fn accept_connections(listener: TcpListener, site: Arc<Site>) -> Result<(), ServeError> {
-    let connections = Arc::new(Semaphore::new(connection_limit(
-        site.routes.root_count + site.logs.file_count(),
-    )));
+async fn accept_connections(
+    listener: TcpListener,
+    site: Arc<Site>,
+    connections: &Arc<Semaphore>,
+    draining: watch::Receiver<()>,
+) -> Result<(), ServeError> {
     loop {
-        let permit = Arc::clone(&connections)
+        let permit = Arc::clone(connections)
             .acquire_owned()
             .await
             .map_err(io::Error::other)?;
@@ -181,9 +197,10 @@ async fn accept_connections(listener: TcpListener, site: Arc<Site>) -> Result<()
             Err(e) => return Err(e.into()),
         };
         let site = Arc::clone(&site);
+        let draining = draining.clone();
         tokio::spawn(async move {
             let _connection = permit;
-            serve_connection(stream, site, peer.ip()).await;
+            serve_connection(stream, site, peer.ip(), draining).await;
         });
     }
 }
@@ -210,7 +227,12 @@ fn privileged() -> bool {
 const MAX_REQUESTS: usize = 1000;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 
-async fn serve_connection(mut stream: TcpStream, site: Arc<Site>, peer: IpAddr) {
+async fn serve_connection(
+    mut stream: TcpStream,
+    site: Arc<Site>,
+    peer: IpAddr,
+    mut draining: watch::Receiver<()>,
+) {
     let mut pending = Vec::with_capacity(1024);
     let mut http = http1::Builder::new();
     http.half_close(true)
@@ -219,14 +241,32 @@ async fn serve_connection(mut stream: TcpStream, site: Arc<Site>, peer: IpAddr) 
         .max_headers(MAX_HEADERS)
         .max_buf_size(MAX_HEAD_BYTES);
     for number in 1..=MAX_REQUESTS {
+        if draining.has_changed().is_err() {
+            return;
+        }
         if number > 1 && pending.is_empty() {
             let mut first = [0_u8; 1024];
-            match timeout(IDLE_TIMEOUT, stream.read(&mut first)).await {
+            let read = tokio::select! {
+                biased;
+                _ = draining.changed() => return,
+                read = timeout(IDLE_TIMEOUT, stream.read(&mut first)) => read,
+            };
+            match read {
                 Ok(Ok(0) | Err(_)) | Err(_) => return,
                 Ok(Ok(n)) => pending.extend_from_slice(&first[..n]),
             }
         }
-        let end = match timeout(HEAD_TIMEOUT, read_head(&mut stream, &mut pending)).await {
+        let read = timeout(HEAD_TIMEOUT, read_head(&mut stream, &mut pending));
+        let result = if number == 1 {
+            tokio::select! {
+                biased;
+                _ = draining.changed() => return,
+                result = read => result,
+            }
+        } else {
+            read.await
+        };
+        let end = match result {
             Ok(Ok(Some(end))) => end,
             Ok(Ok(None)) => return,
             error => {

@@ -103,11 +103,22 @@ impl Drop for PidFile {
     }
 }
 
-/// Send SIGUSR1 to the running owner of this PID file. Delivery is asynchronous.
+/// Supported commands for the foreground server.
+#[derive(Clone, Copy)]
+pub enum Command {
+    /// Immediately stop active connections (SIGTERM).
+    Stop,
+    /// Finish active requests and close the listener (SIGQUIT).
+    Quit,
+    /// Reopen access logs (SIGUSR1).
+    Reopen,
+}
+
+/// Deliver a command asynchronously to the running owner of this PID file.
 ///
 /// # Errors
 /// Returns an error for a missing, invalid or stale PID or failed signal delivery.
-pub fn reopen(path: &Path) -> io::Result<()> {
+pub fn send(path: &Path, command: Command) -> io::Result<()> {
     let file = open_pid(path, OFlags::RDONLY)?;
     let pid = read_pid(&file)?.ok_or_else(|| io::Error::other("empty PID file"))?;
     #[cfg(target_os = "linux")]
@@ -120,9 +131,14 @@ pub fn reopen(path: &Path) -> io::Result<()> {
     if !is_named_file(&file, path)? || read_pid(&file)? != Some(pid) {
         return Err(io::Error::other("PID file changed before signal delivery"));
     }
+    let signal = match command {
+        Command::Stop => Signal::TERM,
+        Command::Quit => Signal::QUIT,
+        Command::Reopen => Signal::USR1,
+    };
     #[cfg(target_os = "linux")]
-    rustix::process::pidfd_send_signal(target, Signal::USR1)?;
+    rustix::process::pidfd_send_signal(target, signal)?;
     #[cfg(not(target_os = "linux"))]
-    rustix::process::kill_process(pid, Signal::USR1)?;
+    rustix::process::kill_process(pid, signal)?;
     Ok(())
 }
