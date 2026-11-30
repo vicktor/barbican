@@ -35,7 +35,9 @@ const MAX_HEAD_BYTES: usize = 8192;
 const MAX_HEADERS: usize = 64;
 const MAX_CONNECTIONS: usize = 512;
 const MAX_RESPONSES: usize = 32;
-const MAX_FILE_READS: usize = 8;
+// Fewer concurrent filesystem jobs reduce contention on warm macOS loopback
+// workloads. Keep the existing limit on platforms measured separately.
+const MAX_FILE_READS: usize = if cfg!(target_os = "macos") { 2 } else { 8 };
 const HEAD_TIMEOUT: Duration = Duration::from_secs(5);
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(15);
 

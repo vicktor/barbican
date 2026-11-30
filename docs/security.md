@@ -4,8 +4,9 @@ This is a design and acceptance checklist, not a claim that future defenses exis
 Current surface: local CLI arguments, configuration input, a loopback HTTP/1
 listener and files beneath the configured document root. The development server
 requires an unprivileged account and a port of at least 1024. It limits headers
-to 8 KiB and 64 fields, allows up to 512 connections, 32 simultaneous responses and eight filesystem
-reads at a time, and caps each file at 1 MiB. Header reading has a five-second deadline
+to 8 KiB and 64 fields, allows up to 512 connections and 32 simultaneous
+responses, and caps each file at 1 MiB. The filesystem pool permits two
+concurrent reads on macOS and eight on Linux. Header reading has a five-second deadline
 and response handling has a 15-second deadline. The static reader opens path
 components relative to the retained root descriptor and refuses symlinks in
 request paths. Use a document root whose contents are intended for local clients.
