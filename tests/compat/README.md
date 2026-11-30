@@ -32,3 +32,8 @@ The same command runs the static range and precondition differential in
 bytes for GET and HEAD on fixed-mtime files, then checks keep-alive and a
 same-size atomic file replacement. Multipart boundary tokens and server names
 in error footers are normalized, including their effect on Content-Length.
+
+The same entry point runs `routing_http.py` against two configurations with
+nine virtual hosts each. Every positive case identifies the expected file by
+its bytes. The harness also compares representation headers, changes Host on
+one persistent connection, and fetches identical paths concurrently across hosts.

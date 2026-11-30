@@ -4,13 +4,50 @@ use std::{
     sync::Arc,
 };
 
+use crate::routing::{Matcher, Names, StaticServer};
 use crate::{ConfigError, Directive, ast::initial_span, compatibility};
 
-/// Effective settings for one HTTP server serving files on a loopback socket.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A compiled listener shared by name-based virtual servers.
+#[derive(Debug, Clone)]
 pub struct StaticConfig {
-    /// Explicit bind address including its unprivileged port.
+    /// Explicit unprivileged loopback socket.
     pub listen: SocketAddr,
+    names: Names,
+    servers: Vec<StaticServer>,
+    default: usize,
+    files: Vec<StaticFiles>,
+}
+
+impl StaticConfig {
+    /// File policies referenced by the compiled routing tables.
+    #[must_use]
+    pub fn files(&self) -> &[StaticFiles] {
+        &self.files
+    }
+
+    /// Whether pending reads must distinguish hosts.
+    #[must_use]
+    pub fn multiple_servers(&self) -> bool {
+        self.servers.len() > 1
+    }
+
+    /// Select a virtual server using a lowercase hostname without a port or trailing dot.
+    ///
+    /// # Errors
+    /// Returns a PCRE2 error when a match exceeds its execution budget.
+    pub fn server(&self, host: &str) -> Result<&StaticServer, pcre2::Error> {
+        let index = if self.multiple_servers() {
+            self.names.select(host, self.default)?
+        } else {
+            0
+        };
+        Ok(&self.servers[index])
+    }
+}
+
+/// Effective static settings at a server or location.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaticFiles {
     /// Document root resolved against the configuration prefix.
     pub root: PathBuf,
     /// Filename to look up for directory requests.
@@ -69,56 +106,158 @@ pub(crate) fn compile_optional(
     if events.is_none() {
         return Err(error(http, "add a top-level events {} block to serve HTTP"));
     }
-    let mut inherited = FileSettings::default();
-    let mut server = None;
-    for node in block(http)? {
-        if node.name.value == b"server" {
-            set_once(&mut server, node, node)?;
-        } else {
-            inherited.apply(node, prefix)?;
-        }
-    }
-    let server = server.ok_or_else(|| error(http, "add one server block inside http"))?;
-    let mut local = FileSettings::default();
+    let children = block(http)?;
+    let http_files = settings(children, prefix, &[b"server"])?;
+    let mut names = Names::default();
+    let mut servers = Vec::new();
+    let mut files = Vec::new();
     let mut listen = None;
-    for node in block(server)? {
-        if node.name.value == b"listen" {
-            let addr = std::str::from_utf8(argument(node)?)
-                .ok()
-                .filter(|address| !address.contains('%'))
-                .and_then(|address| address.parse::<SocketAddr>().ok())
-                .filter(|address| address.ip().is_loopback() && address.port() >= 1024)
-                .ok_or_else(|| {
-                    error(
-                        node,
-                        "use a numeric loopback IP and an explicit port from 1024 to 65535",
-                    )
-                })?;
-            set_once(&mut listen, addr, node)?;
-        } else {
-            local.apply(node, prefix)?;
+    let mut default = None;
+    for node in children.iter().filter(|n| n.name.value == b"server") {
+        let children = block(node)?;
+        let mut address = None;
+        let mut explicit_names = false;
+        for child in children {
+            match child.name.value.as_slice() {
+                b"listen" => {
+                    let (addr, explicit) = listen_address(child)?;
+                    set_once(&mut address, addr, child)?;
+                    if listen.replace(addr).is_some_and(|prior| prior != addr) {
+                        return Err(error(
+                            child,
+                            "use the same loopback address and port for every virtual server",
+                        ));
+                    }
+                    if explicit {
+                        set_once(&mut default, servers.len(), child)?;
+                    }
+                }
+                b"server_name" => {
+                    if child.children.is_some() || child.arguments.is_empty() {
+                        return Err(error(
+                            child,
+                            "provide at least one hostname followed by a semicolon",
+                        ));
+                    }
+                    explicit_names = true;
+                    for name in &child.arguments {
+                        names.add(child, &name.value, servers.len())?;
+                    }
+                }
+                _ => {}
+            }
         }
+        if address.is_none() {
+            return Err(error(
+                node,
+                "add listen with an explicit unprivileged loopback address",
+            ));
+        }
+        if !explicit_names {
+            names.implicit_empty(servers.len());
+        }
+        let local = settings(children, prefix, &[b"listen", b"server_name", b"location"])?;
+        let effective = local.inherit(&http_files);
+        servers.push(compile_locations(
+            node, &effective, None, prefix, &mut files,
+        )?);
     }
     Ok(Some(StaticConfig {
-        listen: listen.ok_or_else(|| {
-            error(
-                server,
-                "add listen with a loopback IP and explicit unprivileged port",
-            )
-        })?,
-        root: local
-            .root
-            .or(inherited.root)
-            .ok_or_else(|| error(server, "set an explicit document root in http or server"))?,
-        index: local
-            .index
-            .or(inherited.index)
-            .unwrap_or_else(|| "index.html".to_owned()),
-        default_type: local
-            .default_type
-            .or(inherited.default_type)
-            .unwrap_or_else(|| "text/plain".to_owned()),
+        listen: listen.ok_or_else(|| error(http, "add a server block inside http"))?,
+        default: default.unwrap_or(0),
+        servers,
+        files,
+        names,
     }))
+}
+
+fn listen_address(node: &Directive) -> Result<(SocketAddr, bool), ConfigError> {
+    let (listen, default) = match node.arguments.as_slice() {
+        [addr] if node.children.is_none() => (addr, false),
+        [addr, flag] if node.children.is_none() && flag.value == b"default_server" => (addr, true),
+        _ => {
+            return Err(error(
+                node,
+                "use one loopback address, optionally followed by default_server",
+            ));
+        }
+    };
+    let addr = std::str::from_utf8(&listen.value)
+        .ok()
+        .filter(|s| !s.contains('%'))
+        .and_then(|s| s.parse::<SocketAddr>().ok())
+        .filter(|addr| addr.ip().is_loopback() && addr.port() >= 1024)
+        .ok_or_else(|| {
+            error(
+                node,
+                "use a numeric loopback IP and an explicit port from 1024 to 65535",
+            )
+        })?;
+    Ok((addr, default))
+}
+
+fn compile_locations(
+    node: &Directive,
+    effective: &FileSettings,
+    parent: Option<&Matcher>,
+    prefix: &Path,
+    files: &mut Vec<StaticFiles>,
+) -> Result<StaticServer, ConfigError> {
+    if files.len() >= 1024 {
+        return Err(error(
+            node,
+            "use at most 1024 servers and locations per listener",
+        ));
+    }
+    let mut routes = StaticServer::new(files.len());
+    files.push(StaticFiles {
+        root: effective
+            .root
+            .clone()
+            .ok_or_else(|| error(node, "set an explicit document root in http or server"))?,
+        index: effective
+            .index
+            .clone()
+            .unwrap_or_else(|| "index.html".into()),
+        default_type: effective
+            .default_type
+            .clone()
+            .unwrap_or_else(|| "text/plain".into()),
+    });
+    for child in node
+        .children
+        .iter()
+        .flatten()
+        .filter(|c| c.name.value == b"location")
+    {
+        let matcher = Matcher::parse(child)?;
+        if let Some(parent) = parent {
+            parent.validate_child(&matcher, child)?;
+        }
+        let children = child
+            .children
+            .as_deref()
+            .ok_or_else(|| error(child, "enclose location settings in braces"))?;
+        let local = settings(children, prefix, &[b"location"])?.inherit(effective);
+        let scope = compile_locations(child, &local, Some(&matcher), prefix, files)?;
+        routes.add(matcher, scope, child)?;
+    }
+    routes.finish();
+    Ok(routes)
+}
+
+fn settings(
+    nodes: &[Directive],
+    prefix: &Path,
+    skip: &[&[u8]],
+) -> Result<FileSettings, ConfigError> {
+    let mut files = FileSettings::default();
+    for node in nodes {
+        if !skip.contains(&node.name.value.as_slice()) {
+            files.apply(node, prefix)?;
+        }
+    }
+    Ok(files)
 }
 
 #[derive(Default)]
@@ -129,6 +268,14 @@ struct FileSettings {
 }
 
 impl FileSettings {
+    fn inherit(self, parent: &Self) -> Self {
+        Self {
+            root: self.root.or_else(|| parent.root.clone()),
+            index: self.index.or_else(|| parent.index.clone()),
+            default_type: self.default_type.or_else(|| parent.default_type.clone()),
+        }
+    }
+
     fn apply(&mut self, node: &Directive, prefix: &Path) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
             b"root" => {
@@ -191,7 +338,7 @@ fn mime_token(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_\x60|~".contains(&b))
 }
 
-fn error(node: &Directive, alternative: &str) -> ConfigError {
+pub(crate) fn error(node: &Directive, alternative: &str) -> ConfigError {
     ConfigError::new(
         format!(
             "\"{}\": {alternative}; retain nginx for other configurations",

@@ -94,8 +94,56 @@ GIF and JPG. A GET reads the current regular file. A HEAD returns its headers.
 
 Start the foreground process as an unprivileged user. HTTP/1.1 connections allow up to 1,000 sequential requests with a 15-second
 idle timeout. The process admits up to 512 connections (fewer when the soft
-descriptor limit requires headroom), 32 concurrent responses and eight file
-reads. Idle connections release their response permits. Explicit close requests and invalid request headers end reuse. A directory URL ending in a slash resolves the configured index.
+descriptor limit requires headroom), 32 concurrent responses and two concurrent file reads on macOS or eight on Linux. Idle connections release their response permits. Explicit close requests and invalid request headers end reuse. A directory URL ending in a slash resolves the configured index.
 Use the trailing slash when requesting a directory. Requests below the configured
 root refuse symlinks. Files larger than 1 MiB return 413. The daemon applies
 strict configuration checks even when the operator used lenient mode for `-t`.
+
+## Static routing
+
+Each server declares the same numeric loopback address and port. The first
+server is the default unless one `listen` includes `default_server`.
+Host matching ignores ASCII case, the port and one trailing dot. Exact names
+win, followed by the longest leading wildcard, the longest trailing wildcard
+and the first matching regex in declaration order. `.example.test` covers the
+apex and subdomains. An HTTP/1.0 request without Host can match the empty name.
+HTTP/1.1 requires Host. Request targets use origin form.
+
+```nginx
+events {}
+http {
+    root html;
+    server {
+        listen 127.0.0.1:18081 default_server;
+        server_name gallery.test;
+    }
+    server {
+        listen 127.0.0.1:18081;
+        server_name archive.test *.archive.test;
+        root archive;
+        location ^~ /photos/ { root media; }
+        location = /photos/cover.jpg { root covers; }
+        location ~* [.]dat$ { default_type application/octet-stream; }
+    }
+}
+```
+
+With the indicated directories in place, a GET for `/photos/cover.jpg` on
+`archive.test` reads `covers/photos/cover.jpg`. The same URL on `gallery.test`
+reads `html/photos/cover.jpg`. Relative roots resolve against `-p`.
+
+Location selection uses decoded path bytes, merges adjacent slashes, removes
+single-dot components and excludes the query. Existing path restrictions apply
+to the lookup, including rejection of parent traversal and encoded separators.
+An exact location terminates the search. Otherwise each level explores its
+longest literal prefix, then tries its regexes in declaration order unless that
+prefix has `^~`. A nested exact or regex match terminates the outer search.
+Darwin uses case-insensitive ASCII literal comparisons and caseless location
+regexes, following the nginx Darwin build. On Linux, literal matches and `~`
+are case-sensitive and `~*` is caseless.
+
+File settings inherit independently from HTTP to server to nested location.
+A directory with a local index checks the original index file and selects a
+location again for its full URI. Named jumps, alias, variable roots, multiple
+index candidates and additional listeners remain outside this static subset.
+Configurations with conflicting explicit names fail strict validation.

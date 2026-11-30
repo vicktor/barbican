@@ -52,3 +52,6 @@
 - Serve single and multipart byte ranges and evaluate static HTTP preconditions
   with nginx-default ETag and Last-Modified validators. HEAD and 304 responses
   use descriptor metadata, and partial GETs read only the selected intervals.
+
+- Route by Host and normalized path on one listener, including wildcard names,
+  exact and nested prefix locations, ordered PCRE2 patterns and index redirects.

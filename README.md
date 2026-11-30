@@ -12,6 +12,9 @@ listener. This first phase 2 slice runs on macOS and Linux as an unprivileged us
 
 ## Try it locally
 
+Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.
+On macOS with Homebrew, use `brew install pcre2 pkgconf`. The
+[dependency notes](docs/dependencies.md) include a pinned build for older systems.
 From the repository root, validate the example and start the foreground server.
 
 ```sh
@@ -82,7 +85,9 @@ and [executed verification](docs/validation.md). No 100% compatibility claim is 
 Security takes precedence over compatibility and speed. The static implementation
 serves files up to 1 MiB with GET and HEAD. It supports single and multipart
 byte ranges, ETag and Last-Modified validation, and If-Range using nginx's
-default static-file policy. Virtual hosts and locations remain open in phase 2.
+default static-file policy. Virtual hosts share the listener and can select a
+different document root, index and default MIME type by Host and location.
+See the [routing rules and example](docs/configuration.md#static-routing).
 
 Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 Package names are local only (`publish = false`); crates.io publication is undecided.

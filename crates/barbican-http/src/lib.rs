@@ -1,9 +1,10 @@
-//! Bounded HTTP/1 serving for a single loopback static site.
+//! Bounded HTTP/1 serving for static virtual hosts on one loopback listener.
 #![forbid(unsafe_code)]
 
 mod pending;
 mod ranges;
 mod representation;
+mod routing;
 
 use std::{
     convert::Infallible,
@@ -16,7 +17,6 @@ use std::{
 };
 
 use barbican_config::StaticConfig;
-use barbican_static::DocumentRoot;
 use http_body_util::Full;
 use hyper::{
     Method, Request, Response, StatusCode, Version,
@@ -27,6 +27,7 @@ use hyper::{
     service::service_fn,
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
+use routing::Routes;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -63,9 +64,7 @@ type StaticResponse = Response<Full<Bytes>>;
 
 struct Site {
     pending: pending::PendingGets,
-    root: DocumentRoot,
-    index: String,
-    default_type: HeaderValue,
+    routes: Routes,
     file_reads: Arc<Semaphore>,
     responses: Semaphore,
 }
@@ -79,14 +78,10 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
     if !config.listen.ip().is_loopback() || config.listen.port() < 1024 || privileged() {
         return Err(ServeError::UnsafeListener);
     }
+    let listen = config.listen;
     let site = Arc::new(Site {
         pending: pending::PendingGets::default(),
-        root: DocumentRoot::open(&config.root)?,
-        index: config.index,
-        default_type: config
-            .default_type
-            .parse()
-            .map_err(|_| ServeError::InvalidContentType)?,
+        routes: Routes::open(config)?,
         responses: Semaphore::new(MAX_RESPONSES),
         file_reads: Arc::new(Semaphore::new(MAX_FILE_READS)),
     });
@@ -103,9 +98,9 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
         .max_blocking_threads(MAX_FILE_READS)
         .build()?;
     runtime.block_on(async move {
-        let listener = TcpListener::bind(config.listen).await?;
-        tracing::info!(address = %config.listen, "static HTTP listener ready");
-        let connections = Arc::new(Semaphore::new(connection_limit()));
+        let listener = TcpListener::bind(listen).await?;
+        tracing::info!(address = %listen, "static HTTP listener ready");
+        let connections = Arc::new(Semaphore::new(connection_limit(site.routes.root_count)));
         loop {
             let permit = Arc::clone(&connections)
                 .acquire_owned()
@@ -148,12 +143,12 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
     })
 }
 
-fn connection_limit() -> usize {
+fn connection_limit(roots: usize) -> usize {
     // Leave descriptors for the listener, runtime and concurrent file opens.
     let soft = rustix::process::getrlimit(rustix::process::Resource::Nofile).current;
     soft.and_then(|n| usize::try_from(n).ok())
         .map_or(MAX_CONNECTIONS, |n| {
-            n.saturating_sub(64).clamp(1, MAX_CONNECTIONS)
+            n.saturating_sub(64 + roots).clamp(1, MAX_CONNECTIONS)
         })
 }
 
@@ -311,7 +306,7 @@ async fn handle(
     within_budget: bool,
 ) -> Result<Response<Full<Bytes>>, Infallible> {
     let mut response = match validate_request(&request) {
-        Ok(()) => {
+        Ok(authority) => {
             let tokens = request
                 .headers()
                 .get_all(CONNECTION)
@@ -328,7 +323,16 @@ async fn handle(
                 }
             }
             reuse.store(persistent && within_budget, Ordering::Relaxed);
-            serve_file(request.into_parts().0, site).await
+            let host = if site.routes.multiple_servers() {
+                authority
+                    .as_ref()
+                    .map_or("", Authority::host)
+                    .trim_end_matches('.')
+                    .to_ascii_lowercase()
+            } else {
+                String::new()
+            };
+            serve_file(request.into_parts().0, site, host).await
         }
         Err(status) => {
             let mut response = empty(status);
@@ -348,21 +352,30 @@ async fn handle(
     Ok(response)
 }
 
-fn validate_request(request: &Request<Incoming>) -> Result<(), StatusCode> {
+fn validate_request(request: &Request<Incoming>) -> Result<Option<Authority>, StatusCode> {
     if representation::repeated_condition(request.headers()) {
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut hosts = request.headers().get_all(HOST).iter();
-    if let Some(host) = hosts.next() {
-        let authority = host.to_str().ok().and_then(|h| h.parse::<Authority>().ok());
+    let authority = if let Some(host) = hosts.next() {
+        let authority = host
+            .to_str()
+            .ok()
+            .and_then(|h| h.parse::<Authority>().ok())
+            .ok_or(StatusCode::BAD_REQUEST)?;
         if hosts.next().is_some()
-            || authority.is_none_or(|a| a.as_str().contains('@') || a.host().is_empty())
+            || authority.as_str().contains('@')
+            || authority.host().trim_end_matches('.').is_empty()
+            || authority.host().contains("..")
         {
             return Err(StatusCode::BAD_REQUEST);
         }
+        Some(authority)
     } else if request.version() == Version::HTTP_11 {
         return Err(StatusCode::BAD_REQUEST);
-    }
+    } else {
+        None
+    };
     if !matches!(*request.method(), Method::GET | Method::HEAD) {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
@@ -379,24 +392,36 @@ fn validate_request(request: &Request<Incoming>) -> Result<(), StatusCode> {
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    Ok(())
+    Ok(authority)
 }
 
-async fn serve_file(parts: hyper::http::request::Parts, site: Arc<Site>) -> StaticResponse {
+async fn serve_file(
+    parts: hyper::http::request::Parts,
+    site: Arc<Site>,
+    host: String,
+) -> StaticResponse {
     if parts.method == Method::GET && !representation::has_range_or_condition(&parts.headers) {
-        let group = site.pending.join(parts.uri.path());
+        // Origin-form paths start with '/', and a validated authority cannot contain '/'.
+        let key = site
+            .routes
+            .multiple_servers()
+            .then(|| format!("{host}{}", parts.uri.path()));
+        let group = site
+            .pending
+            .join(key.as_deref().unwrap_or(parts.uri.path()));
         return group
-            .get_or_init(|| read_response(parts, site, Some(Arc::clone(&group))))
+            .get_or_init(|| read_response(parts, site, host, Some((Arc::clone(&group), key))))
             .await
             .clone();
     }
-    read_response(parts, site, None).await
+    read_response(parts, site, host, None).await
 }
 
 async fn read_response(
     parts: hyper::http::request::Parts,
     site: Arc<Site>,
-    group: Option<Arc<tokio::sync::OnceCell<StaticResponse>>>,
+    host: String,
+    group: Option<(Arc<tokio::sync::OnceCell<StaticResponse>>, Option<String>)>,
 ) -> StaticResponse {
     let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
         return empty(StatusCode::SERVICE_UNAVAILABLE);
@@ -404,23 +429,19 @@ async fn read_response(
     tokio::task::spawn_blocking(move || {
         // Keep the permit through the last positional read, including cancellation.
         let _read = permit;
-        if let Some(group) = group {
-            site.pending.seal(parts.uri.path(), &group);
+        if let Some((group, key)) = group {
+            site.pending
+                .seal(key.as_deref().unwrap_or(parts.uri.path()), &group);
         }
-        let file = match site.root.open_file(parts.uri.path(), &site.index) {
-            Ok(file) => file,
-            Err(error) => {
-                return empty(
-                    StatusCode::from_u16(error.status_code())
-                        .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-                );
-            }
+        let (file, default_type) = match site.routes.lookup(&host, parts.uri.path()) {
+            Ok(found) => found,
+            Err(status) => return empty(status),
         };
         let content_type = match file.extension.as_deref() {
             Some("html") => HeaderValue::from_static("text/html"),
             Some("gif") => HeaderValue::from_static("image/gif"),
             Some("jpg") => HeaderValue::from_static("image/jpeg"),
-            _ => site.default_type.clone(),
+            _ => default_type.clone(),
         };
         representation::respond(&parts.headers, &parts.method, file, content_type)
             .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
@@ -492,9 +513,15 @@ mod concurrent_tests {
         let root = support::TempDir::new();
         root.write("photo.jpg", b"first");
         let site = Arc::new(Site {
-            root: DocumentRoot::open(root.path()).unwrap(),
-            index: "index.html".into(),
-            default_type: HeaderValue::from_static("application/octet-stream"),
+            routes: {
+                let ast = barbican_config::parse(
+                    std::path::Path::new("local.conf"),
+                    b"events {} http { server { listen 127.0.0.1:18081; root .; } }",
+                )
+                .unwrap();
+                Routes::open(barbican_config::compile_static(&ast.directives, root.path()).unwrap())
+                    .unwrap()
+            },
             file_reads: Arc::new(Semaphore::new(1)),
             responses: Semaphore::new(MAX_RESPONSES),
             pending: pending::PendingGets::default(),
@@ -507,6 +534,7 @@ mod concurrent_tests {
             Box::pin(serve_file(
                 request.body(()).unwrap().into_parts().0,
                 Arc::clone(&site),
+                String::new(),
             ))
         };
         Builder::new_current_thread()

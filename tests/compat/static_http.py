@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 
+from routing_http import compare as compare_routing
 from conditional_http import collect as conditional_cases
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -209,3 +210,4 @@ if __name__ == "__main__":
     parser.add_argument("--barbican", default=str(ROOT / "target/debug/barbican"))
     opts = parser.parse_args()
     compare(opts.nginx, opts.barbican)
+    compare_routing(opts.nginx, opts.barbican, running)

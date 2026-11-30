@@ -196,3 +196,23 @@ median round-level gallery p95 also fell at all three loads in both matrices.
 The release passed the same 112 range/conditional and 22 static HTTP cases.
 The [benchmark report](../benches/results/2026-11-30-m4-max-ordinary-e46189a.md)
 includes the interleaved comparison, per-stage timings and a distinct-path control.
+
+## Static virtual hosts and locations
+
+On macOS arm64, Barbican and nginx 1.28.0 each accepted and served the same two
+configuration files on the same socket, in turn. Each configured nine servers.
+One chose an explicit default server and the other used declaration order.
+The routing differential compares expected file bytes and HTTP representation
+headers. Its 88 cases cover aliases, Host with a port or trailing dot, longest
+wildcards, regex order, HTTP/1.0 without Host, exact and nested locations,
+normalized paths, PCRE2 backreferences, case folding, index redirection across
+roots, inherited MIME type, HEAD, Range, conditional GET and missing files.
+Each process also served 64 concurrent-client GETs per configuration, with
+identical paths on different virtual hosts. Host changes on a reused connection
+selected the correct file on every request.
+
+The same release passed 112 range and conditional cases, 22 previous static
+HTTP cases and 93 configuration differential cases. The new selector tests
+also check strict rejection of invalid configurations and the PCRE2 depth
+budget. The reference checks run in the existing static differential CI job.
+[Routing fixture and assertions](../tests/compat/routing_http.py)

@@ -191,18 +191,24 @@ impl DocumentRoot {
     /// # Errors
     /// Returns the same lookup and size errors as [`Self::read`].
     pub fn open_file(&self, uri_path: &str, index: &str) -> Result<OpenedFile, StaticError> {
-        let (mut components, directory_request) = decode_path(uri_path)?;
-        if directory_request {
-            let index = index.as_bytes();
-            if index.is_empty()
-                || matches!(index, b"." | b"..")
-                || index.iter().any(|&b| invalid_byte(b))
-            {
-                return Err(StaticError::InvalidIndex);
-            }
-            components.push(index.to_vec());
-        }
-        let (name, ancestors) = components.split_last().ok_or(StaticError::InvalidPath)?;
+        self.open_path(&RequestPath::parse(uri_path)?, index)
+    }
+
+    /// Open a file using the same decoded components used for location selection.
+    ///
+    /// # Errors
+    /// Returns the same lookup and size errors as [`Self::open_file`].
+    pub fn open_path(&self, path: &RequestPath, index: &str) -> Result<OpenedFile, StaticError> {
+        let directory_request = path.directory;
+        let (name, ancestors) = if directory_request {
+            (index_name(index)?, path.components.as_slice())
+        } else {
+            let (name, ancestors) = path
+                .components
+                .split_last()
+                .ok_or(StaticError::InvalidPath)?;
+            (name.as_slice(), ancestors)
+        };
         let mut opened_directory: Option<File> = None;
         for component in ancestors {
             let parent = opened_directory.as_ref().unwrap_or(&self.directory);
@@ -263,6 +269,14 @@ fn lookup_error(errno: Errno) -> StaticError {
     }
 }
 
+fn index_name(index: &str) -> Result<&[u8], StaticError> {
+    let name = index.as_bytes();
+    if name.is_empty() || matches!(name, b"." | b"..") || name.iter().copied().any(invalid_byte) {
+        return Err(StaticError::InvalidIndex);
+    }
+    Ok(name)
+}
+
 fn invalid_byte(byte: u8) -> bool {
     byte.is_ascii_control() || matches!(byte, b'/' | b'\\')
 }
@@ -276,46 +290,91 @@ fn hex(byte: u8) -> Result<u8, StaticError> {
     }
 }
 
-fn decode_path(uri_path: &str) -> Result<(Vec<Vec<u8>>, bool), StaticError> {
-    if uri_path.len() > MAX_PATH_BYTES
-        || !uri_path.starts_with('/')
-        || uri_path.contains(['?', '#'])
-    {
-        return Err(StaticError::InvalidPath);
+/// Validated, once-decoded URI shared by the router and descriptor lookup.
+pub struct RequestPath {
+    components: Vec<Vec<u8>>,
+    directory: bool,
+}
+
+impl RequestPath {
+    /// Whether a trailing slash or dot requires an index lookup.
+    #[must_use]
+    pub const fn directory(&self) -> bool {
+        self.directory
     }
-    let mut components = Vec::new();
-    let mut directory = true;
-    for raw in uri_path.as_bytes().split(|&b| b == b'/') {
-        if raw.is_empty() {
-            directory = true;
-            continue;
+
+    /// Reconstruct the normalized path for nginx location matching.
+    #[must_use]
+    pub fn normalized(&self) -> Vec<u8> {
+        let mut path = vec![b'/'];
+        path.extend(self.components.join(&b'/'));
+        if self.directory && !self.components.is_empty() {
+            path.push(b'/');
         }
-        let mut name = Vec::with_capacity(raw.len());
-        let mut encoded = raw.iter().copied();
-        while let Some(byte) = encoded.next() {
-            let decoded = if byte == b'%' {
-                let high = hex(encoded.next().ok_or(StaticError::InvalidPath)?)?;
-                let low = hex(encoded.next().ok_or(StaticError::InvalidPath)?)?;
-                (high << 4) | low
-            } else {
-                byte
-            };
-            if invalid_byte(decoded) {
-                return Err(StaticError::InvalidPath);
-            }
-            name.push(decoded);
+        path
+    }
+
+    /// Select a previously validated local index as the internal redirect target.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid index or a non-directory request.
+    pub fn with_index(mut self, index: &str) -> Result<Self, StaticError> {
+        if !self.directory {
+            return Err(StaticError::InvalidIndex);
         }
-        directory = name == b".";
-        if directory {
-            continue;
-        }
-        if name == b".." {
-            return Err(StaticError::Forbidden);
-        }
-        if components.len() >= MAX_COMPONENTS {
+        self.components.push(index_name(index)?.to_vec());
+        self.directory = false;
+        Ok(self)
+    }
+
+    /// Decode components once and enforce the static reader's path policy.
+    ///
+    /// # Errors
+    /// Returns a path or access error for invalid encodings, components or traversal.
+    pub fn parse(uri_path: &str) -> Result<Self, StaticError> {
+        if uri_path.len() > MAX_PATH_BYTES
+            || !uri_path.starts_with('/')
+            || uri_path.contains(['?', '#'])
+        {
             return Err(StaticError::InvalidPath);
         }
-        components.push(name);
+        let mut components = Vec::new();
+        let mut directory = true;
+        for raw in uri_path.as_bytes().split(|&b| b == b'/') {
+            if raw.is_empty() {
+                directory = true;
+                continue;
+            }
+            let mut name = Vec::with_capacity(raw.len());
+            let mut encoded = raw.iter().copied();
+            while let Some(byte) = encoded.next() {
+                let decoded = if byte == b'%' {
+                    let high = hex(encoded.next().ok_or(StaticError::InvalidPath)?)?;
+                    let low = hex(encoded.next().ok_or(StaticError::InvalidPath)?)?;
+                    (high << 4) | low
+                } else {
+                    byte
+                };
+                if invalid_byte(decoded) {
+                    return Err(StaticError::InvalidPath);
+                }
+                name.push(decoded);
+            }
+            directory = name == b".";
+            if directory {
+                continue;
+            }
+            if name == b".." {
+                return Err(StaticError::Forbidden);
+            }
+            if components.len() >= MAX_COMPONENTS {
+                return Err(StaticError::InvalidPath);
+            }
+            components.push(name);
+        }
+        Ok(Self {
+            components,
+            directory,
+        })
     }
-    Ok((components, directory))
 }

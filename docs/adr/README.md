@@ -9,6 +9,7 @@
 | [005](005-administration-boundaries.md) | Separate admin/control/shared ACME libraries; preserve source bytes; defer persistent formats |
 | [006](006-static-file-access.md) | Resolve static files relative to an open document root through safe Unix APIs |
 | [007](007-pending-static-gets.md) | Share queued full static GETs before opening the file |
+| [008](008-static-routing.md) | Compile virtual hosts and locations for one socket and match within the bounded file pool |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

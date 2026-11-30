@@ -1,0 +1,106 @@
+//! Pin static roots once and resolve each request within its virtual server.
+
+use barbican_config::StaticConfig;
+use barbican_static::{DocumentRoot, OpenedFile, RequestPath, StaticError};
+use hyper::{StatusCode, header::HeaderValue};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
+
+use super::ServeError;
+
+pub(super) struct Routes {
+    config: StaticConfig,
+    files: Vec<Files>,
+    pub(super) root_count: usize,
+}
+
+struct Files {
+    root: Arc<DocumentRoot>,
+    index: String,
+    default_type: HeaderValue,
+}
+
+impl Routes {
+    pub(super) fn open(config: StaticConfig) -> Result<Self, ServeError> {
+        let mut roots = HashMap::<PathBuf, Arc<DocumentRoot>>::new();
+        let mut files = Vec::new();
+        for policy in config.files() {
+            let root = match roots.entry(policy.root.clone()) {
+                std::collections::hash_map::Entry::Occupied(e) => Arc::clone(e.get()),
+                std::collections::hash_map::Entry::Vacant(e) => {
+                    let root = Arc::new(DocumentRoot::open(e.key())?);
+                    Arc::clone(e.insert(root))
+                }
+            };
+            files.push(Files {
+                root,
+                index: policy.index.clone(),
+                default_type: policy
+                    .default_type
+                    .parse()
+                    .map_err(|_| ServeError::InvalidContentType)?,
+            });
+        }
+        Ok(Self {
+            config,
+            files,
+            root_count: roots.len(),
+        })
+    }
+
+    pub(super) fn multiple_servers(&self) -> bool {
+        self.config.multiple_servers()
+    }
+
+    pub(super) fn lookup(
+        &self,
+        host: &str,
+        raw: &str,
+    ) -> Result<(OpenedFile, &HeaderValue), StatusCode> {
+        let server = self
+            .config
+            .server(host)
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let path = RequestPath::parse(raw).map_err(status)?;
+        let select = |uri: &[u8]| {
+            server
+                .select(uri)
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+        };
+        let id = if server.has_locations() {
+            select(&path.normalized())?
+        } else {
+            server.files
+        };
+        let policy = &self.files[id];
+        let file = policy.root.open_path(&path, &policy.index);
+        if path.directory() && server.has_locations() {
+            // nginx verifies the index in the original root before redirecting
+            // internally. The index URI may select a different root or MIME type.
+            // A bounded regular file is reusable. An oversized index still
+            // exists and may redirect to a small file under another root.
+            let original = match file {
+                Ok(opened) => Some(opened),
+                Err(StaticError::TooLarge) => None,
+                Err(error) => return Err(status(error)),
+            };
+            let indexed = path.with_index(&policy.index).map_err(status)?;
+            let target = &self.files[select(&indexed.normalized())?];
+            let file = if Arc::ptr_eq(&target.root, &policy.root) {
+                original.ok_or(StatusCode::PAYLOAD_TOO_LARGE)?
+            } else {
+                target
+                    .root
+                    .open_path(&indexed, &target.index)
+                    .map_err(status)?
+            };
+            return Ok((file, &target.default_type));
+        }
+        Ok((file.map_err(status)?, &policy.default_type))
+    }
+}
+
+// Result::map_err passes ownership of the failed lookup.
+#[allow(clippy::needless_pass_by_value)]
+fn status(error: StaticError) -> StatusCode {
+    StatusCode::from_u16(error.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
+}

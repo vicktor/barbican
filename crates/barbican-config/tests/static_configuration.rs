@@ -19,12 +19,12 @@ fn single_static_server_compiles_with_nginx_defaults() {
     );
     let prefix = Path::new("/srv/demo");
     let config = compile_static(&nodes, prefix).unwrap();
-    assert_eq!(config.root, prefix.join("html"));
+    assert_eq!(config.files()[0].root, prefix.join("html"));
     assert_eq!(config.listen.to_string(), "127.0.0.1:18081");
-    assert_eq!(config.index, "index.html");
-    assert_eq!(config.default_type, "text/plain");
+    assert_eq!(config.files()[0].index, "index.html");
+    assert_eq!(config.files()[0].default_type, "text/plain");
     let checked = compatibility::validate_for_test(&nodes, prefix).unwrap();
-    assert_eq!(checked.static_config, Some(config));
+    assert_eq!(checked.static_config.unwrap().files(), config.files());
     assert_eq!(checked.diagnostics.len(), 2);
     assert!(
         checked
@@ -44,9 +44,9 @@ fn http_defaults_are_independently_inherited_or_overridden() {
     }",
     );
     let config = compile_static(&nodes, prefix).unwrap();
-    assert_eq!(config.root, Path::new("/srv/www"));
-    assert_eq!(config.index, "home.htm");
-    assert_eq!(config.default_type, "text/html");
+    assert_eq!(config.files()[0].root, Path::new("/srv/www"));
+    assert_eq!(config.files()[0].index, "home.htm");
+    assert_eq!(config.files()[0].default_type, "text/html");
     let nodes = directives(
         "events {} http {
         root /srv/www; index home.htm; default_type application/octet-stream;
@@ -54,9 +54,9 @@ fn http_defaults_are_independently_inherited_or_overridden() {
     }",
     );
     let config = compile_static(&nodes, prefix).unwrap();
-    assert_eq!(config.root, prefix.join("local"));
-    assert_eq!(config.index, "about.html");
-    assert_eq!(config.default_type, "application/octet-stream");
+    assert_eq!(config.files()[0].root, prefix.join("local"));
+    assert_eq!(config.files()[0].index, "about.html");
+    assert_eq!(config.files()[0].default_type, "application/octet-stream");
 }
 
 #[test]
@@ -127,4 +127,52 @@ fn contexts_duplicates_and_command_line_policy_are_checked_on_start() {
             "{input}"
         );
     }
+}
+
+#[test]
+fn unsupported_or_ambiguous_routes_fail_at_the_directive() {
+    for declaration in [
+        "location @internal {}",
+        "location = /file { location /file/x {} }",
+        "location /one { location /two {} }",
+        "location /twice {} location ^~ /twice {}",
+        "location ~ ( {}",
+        "location ~ '(*LIMIT_DEPTH=1024)abc' {}",
+        "server_name invalid.*.test;",
+        "server_name a.test; server_name A.test;",
+        "server_name;",
+        "server_name host { }",
+        "location /file;",
+    ] {
+        let config = format!(
+            "events {{}} http {{ server {{ listen 127.0.0.1:18081; root html;\n{declaration}\n}} }}"
+        );
+        let err = compile_static(&directives(&config), Path::new("/")).unwrap_err();
+        assert_eq!(err.span.start.line, 2, "{err}");
+        assert!(err.message.contains("retain nginx"), "{err}");
+    }
+    for second in ["127.0.0.1:18082", "127.0.0.1:18081 default_server"] {
+        let config = format!(
+            "events {{}} http {{ root html; server {{ listen 127.0.0.1:18081 default_server; }} server {{\nlisten {second}; }} }}"
+        );
+        let err = compile_static(&directives(&config), Path::new("/")).unwrap_err();
+        assert_eq!(err.span.start.line, 2, "{err}");
+    }
+}
+
+#[test]
+fn nested_parenthesis_match_obeys_the_interpreter_depth_budget() {
+    // A recursive PCRE2 pattern matches balanced text, up to the router's budget.
+    let cfg = compile_static(
+        &directives(
+            r"events {} http { server { listen 127.0.0.1:18081; root html;
+            location ~ '^/(?<pair>[(](?&pair)?[)])$' { root math; } } }",
+        ),
+        Path::new("/"),
+    )
+    .unwrap();
+    let server = cfg.server("").unwrap();
+    let nested = format!("/{}{}", "(".repeat(512), ")".repeat(512));
+    assert_ne!(server.select(b"/(())").unwrap(), server.files);
+    assert!(server.select(nested.as_bytes()).is_err());
 }
