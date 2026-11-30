@@ -21,7 +21,8 @@ def main(binary):
     name = "barbican-test-" + uuid.uuid4().hex[:8]
     service = name + ".service"
     unitdir = Path("/run/systemd/system")
-    with tempfile.TemporaryDirectory(dir="/run", prefix=name) as tmp:
+    # Some runners mount /run with noexec. Only unit and PID files belong there.
+    with tempfile.TemporaryDirectory(dir="/opt", prefix=name) as tmp:
         base = Path(tmp)
         base.chmod(0o755)
         shutil.copy2(binary, base / "barbican")
