@@ -40,7 +40,7 @@ phase 2. The cross-architecture target remains a release requirement.
 Explicit TCP backlogs have startup and live-reload differential coverage.
 Ordered literal index lists, inheritance and index redirects have nginx
 comparisons. Per-socket Host selection, listener-set reload and bind-failure
-rollback passed the macOS and Debian comparisons. The SIGUSR2 reference covers takeover, failed exec, invalid configuration and successor exit on nginx. Barbican’s locked PID relocation and restoration passed macOS and Linux tests. Wiring the socket handoff, readiness and process rollback into the signal handler is pending.
+rollback passed the macOS and Debian comparisons. The SIGUSR2 reference covers takeover, failed exec, invalid configuration and successor exit on nginx. Barbican’s locked PID rollback and two-process socket transfer passed macOS and Linux tests. Wiring the socket handoff, readiness and process rollback into the signal handler is pending.
 
 ## Release requirements
 

@@ -12,4 +12,4 @@ description = "Barbican: daemon-to-CLI control socket protocol"
 workspace = true
 
 [dependencies]
-rustix = { version = "1.1.6", features = ["fs", "process"] }
+rustix = { version = "1.1.6", features = ["fs", "net", "process"] }

@@ -1,6 +1,8 @@
 //! Unix PID file ownership and signal delivery for the foreground server.
 #![forbid(unsafe_code)]
 
+pub mod sockets;
+
 use rustix::{
     fs::{CWD, Mode, OFlags, RenameFlags, open, renameat_with},
     process::{Pid, Signal, geteuid, test_kill_process},

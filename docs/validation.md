@@ -589,3 +589,9 @@ Restoration rejects a live successor, a symlink and a different recorded PID.
 It can recover a reaped child's stale record or the empty file left by a
 concurrent configuration test. Finishing the old generation removes only its
 own record. Run `cargo test --locked -p barbican-control`.
+
+The same command runs a two-process listener transfer test on macOS and
+Debian arm64. After exec, the receiver verifies close-on-exec on both received
+descriptors, acknowledges readiness and serves distinct bytes on each port
+after the sender closes its copies. The malformed-record tests cover a missing
+descriptor, a truncated marker, a datagram socket and an invalid acknowledgement.

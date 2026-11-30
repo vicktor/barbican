@@ -12,6 +12,7 @@
 | [008](008-static-routing.md) | Compile virtual hosts and locations for one socket and match within the bounded file pool |
 | [009](009-shared-read-scheduling.md) | Schedule overlapping full static GETs within the existing freshness and concurrency bounds |
 | [010](010-listener-sets.md) | Publish all listening sockets and their per-address routes as one generation |
+| [011](011-binary-handoff.md) | Transfer listening descriptors and confirm readiness through a private socket pair |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

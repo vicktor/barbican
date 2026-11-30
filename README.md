@@ -87,7 +87,7 @@ See the [in-flight download measurements](docs/validation.md#fast-and-graceful-s
 Use `-s reload` to apply edited configuration and includes while existing
 downloads finish. If loading fails, the current generation stays in service.
 Binary replacement via SIGUSR2 is pending. The [nginx reference test](docs/validation.md#binary-upgrade-reference-behavior)
-covers failed startup, successor exit and an in-flight download during takeover. Barbican can now move and restore its locked PID record in library tests on macOS and Linux.
+covers failed startup, successor exit and an in-flight download during takeover. On macOS and Debian, Barbican's control library passed tests for PID rollback and transfer of two bound sockets to a new executable.
 Linux service supervision uses systemd readiness and reload notifications.
 The hardened unit runs as an unprivileged dynamic user and supports optional
 socket activation. Linux root startup also supports `user www-data;`: it binds
