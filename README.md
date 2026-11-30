@@ -70,7 +70,9 @@ Use `-s quit` to finish active downloads before exiting, or `-s stop` for
 immediate shutdown. Both commands close the listener and idle keep-alive sockets.
 Use `-s reload` to apply edited configuration and includes while existing
 downloads finish. If loading fails, the current generation stays in service.
-Systemd integration and privilege handling remain in phase 2. The [roadmap](docs/roadmap.md) tracks the release gates.
+Linux service supervision uses systemd readiness and reload notifications.
+The hardened unit runs as an unprivileged dynamic user and supports optional
+socket activation. See the [service setup](packaging/README.md). The [roadmap](docs/roadmap.md) tracks the release gates.
 
 ## Build and verify
 

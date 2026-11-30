@@ -50,3 +50,4 @@ jobs:
       - run: cargo build --locked --bin barbican
       - run: python3 tests/compat/config_syntax.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"
       - run: python3 tests/compat/static_http.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"
+      - run: sudo python3 tests/service/systemd.py --barbican "$PWD/target/debug/barbican"

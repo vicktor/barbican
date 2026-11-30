@@ -7,6 +7,7 @@ mod pending;
 mod ranges;
 mod representation;
 mod routing;
+mod systemd;
 
 use std::{
     convert::Infallible,

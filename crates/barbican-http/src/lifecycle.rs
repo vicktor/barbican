@@ -1,4 +1,5 @@
 //! Prepare complete generations before switching a foreground listener.
+use super::systemd::Manager;
 use super::{
     MAX_FILE_READS, MAX_RESPONSES, ServeError, Site, accept_connections, access::AccessLogs,
     connection_limit, pending::PendingGets, privileged, routing::Routes,
@@ -95,6 +96,7 @@ struct Live {
     generation: Generation,
     listener: TcpListener,
     pid: PidFile,
+    manager: Manager,
     drain: watch::Sender<()>,
 }
 
@@ -103,6 +105,12 @@ impl Live {
         let listener = if next.address == self.generation.address {
             None
         } else {
+            if self.manager.activated {
+                return Err(io::Error::other(
+                    "change the socket unit before changing an activated listener",
+                )
+                .into());
+            }
             Some(TcpListener::bind(next.address).await?)
         };
         if next.pid_path != self.generation.pid_path {
@@ -128,8 +136,10 @@ async fn run(
     let mut interrupt = signal(SignalKind::interrupt())?;
     let limit = connection_limit(initial.site.routes.root_count + initial.site.logs.file_count());
     let connections = Arc::new(Semaphore::new(limit));
+    let manager = Manager::detect()?;
     let mut live = Live {
-        listener: TcpListener::bind(initial.address).await?,
+        listener: manager.listener(initial.address).await?,
+        manager,
         pid: initial.publish_pid()?,
         generation: initial,
         drain: watch::channel(()).0,
@@ -138,12 +148,14 @@ async fn run(
     let mut reopening = JoinSet::new();
     let mut logs = vec![Arc::downgrade(&live.generation.site.logs)];
     tracing::info!(address = %live.generation.address, "static HTTP listener ready");
+    live.manager.notify("READY=1\nSTATUS=Serving HTTP")?;
     loop {
         tokio::select! {
             _ = terminate.recv() => return Ok(()),
             _ = interrupt.recv() => return Ok(()),
             _ = quit.recv() => break,
             _ = reload.recv(), if preparing.is_empty() => {
+                if let Err(error) = live.manager.reloading() { tracing::warn!(%error, "notifying reload start"); }
                 let load = Arc::clone(&load);
                 let reads = Arc::clone(&live.generation.site.file_reads);
                 let responses = Arc::clone(&live.generation.site.responses);
@@ -155,14 +167,19 @@ async fn run(
                     Ok(next) => live.switch(next).await,
                     Err(error) => Err(error),
                 };
-                match result {
+                let status = match result {
                     Ok(()) => {
                         logs.retain(|old| old.strong_count() > 0);
                         logs.push(Arc::downgrade(&live.generation.site.logs));
                         tracing::info!(address = %live.generation.address, "configuration reloaded");
+                        "READY=1\nSTATUS=Serving reloaded configuration"
                     }
-                    Err(error) => tracing::error!(%error, "reload failed; retaining active configuration"),
-                }
+                    Err(error) => {
+                        tracing::error!(%error, "reload failed; retaining active configuration");
+                        "READY=1\nSTATUS=Reload failed; serving previous configuration"
+                    }
+                };
+                if let Err(error) = live.manager.notify(status) { tracing::warn!(%error, "notifying reload completion"); }
             }
             _ = reopen.recv(), if reopening.is_empty() => {
                 let active: Vec<_> = logs.iter().filter_map(std::sync::Weak::upgrade).collect();
@@ -173,6 +190,9 @@ async fn run(
             }
             result = accept_connections(&live.listener, Arc::clone(&live.generation.site), &connections, live.drain.subscribe()) => return result,
         }
+    }
+    if let Err(error) = live.manager.notify("STOPPING=1") {
+        tracing::warn!(%error, "notifying graceful shutdown");
     }
     drop(live.listener);
     drop(live.drain);

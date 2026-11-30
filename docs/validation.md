@@ -282,3 +282,13 @@ directory and an occupied replacement port each produced a diagnostic while
 the previous root remained reachable. After releasing the port, both daemons
 moved to it, closed the old listener and kept the same PID.
 [Reload comparison](../tests/compat/reload.py)
+
+## Service supervision
+
+The notification harness passes a bound listener and records the UNIX datagrams
+from the actual server. It checks readiness after PID publication, monotonic
+reload timestamps, success and failure status, graceful shutdown, and startup
+failure for a mismatched activated listener. The system-manager CI test installs
+isolated copies of the packaged units on its disposable Linux runner and checks
+systemctl reload, activation and the running process credentials.
+[Protocol test](../tests/service/notify.py) and [manager test](../tests/service/systemd.py)

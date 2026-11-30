@@ -1,0 +1,34 @@
+[Unit]
+Description=Barbican HTTP server
+After=network.target
+
+[Service]
+Type=notify-reload
+NotifyAccess=main
+ExecStart=/usr/local/bin/barbican -p /etc/barbican -c barbican.conf
+DynamicUser=yes
+User=barbican
+RuntimeDirectory=barbican
+LogsDirectory=barbican
+UMask=0027
+KillSignal=SIGQUIT
+TimeoutStopSec=30s
+Restart=on-failure
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+LimitNOFILE=65536
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

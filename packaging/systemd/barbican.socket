@@ -1,0 +1,9 @@
+[Unit]
+Description=Barbican HTTP listener
+
+[Socket]
+ListenStream=127.0.0.1:18081
+Accept=no
+
+[Install]
+WantedBy=sockets.target

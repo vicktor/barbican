@@ -39,6 +39,9 @@
 
 ### Phase 2 (in progress)
 
+- Supply a hardened dynamic-user systemd service with readiness and reload
+  notifications, graceful stop and optional single-listener socket activation.
+
 - Apply static configuration reloads on HUP and retain the active generation
   on failure. Support positive `listen sndbuf` sizes for backpressured sockets.
 
