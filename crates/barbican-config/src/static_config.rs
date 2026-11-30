@@ -24,6 +24,8 @@ pub struct StaticConfig {
     pub listen: SocketAddr,
     /// Explicit socket send buffer in bytes, shared by every virtual host.
     pub send_buffer: Option<usize>,
+    /// Explicit maximum queue of pending TCP connections.
+    pub listen_backlog: Option<i32>,
     names: Names,
     servers: Vec<StaticServer>,
     default: usize,
@@ -229,7 +231,7 @@ pub(crate) fn compile_optional(
     let mut servers = Vec::new();
     let mut files = Vec::new();
     let mut listen = None;
-    let mut send_buffer = None;
+    let mut socket_options = None;
     let mut default = None;
     for node in children.iter().filter(|n| n.name.value == b"server") {
         let children = block(node)?;
@@ -238,9 +240,9 @@ pub(crate) fn compile_optional(
         for child in children {
             match child.name.value.as_slice() {
                 b"listen" => {
-                    let (addr, explicit, buffer) = listen_address(child)?;
-                    if let Some(size) = buffer {
-                        set_once(&mut send_buffer, size, child)?;
+                    let (addr, explicit, options) = listen_address(child)?;
+                    if options.send_buffer.is_some() || options.backlog.is_some() {
+                        set_once(&mut socket_options, options, child)?;
                     }
                     set_once(&mut address, addr, child)?;
                     if listen.replace(addr).is_some_and(|prior| prior != addr) {
@@ -289,11 +291,13 @@ pub(crate) fn compile_optional(
         servers.push(routes);
     }
     state.finish_logs(http, prefix, &pid_path, &files)?;
+    let options = socket_options.unwrap_or_default();
     Ok(Some(StaticConfig {
         daemon_logs,
         user,
         pid_path,
-        send_buffer,
+        send_buffer: options.send_buffer,
+        listen_backlog: options.backlog,
         listen: listen.ok_or_else(|| error(http, "add a server block inside http"))?,
         default: default.unwrap_or(0),
         servers,
@@ -402,7 +406,13 @@ fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
     Ok(Some(http))
 }
 
-fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, Option<usize>), ConfigError> {
+#[derive(Default)]
+struct SocketOptions {
+    send_buffer: Option<usize>,
+    backlog: Option<i32>,
+}
+
+fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, SocketOptions), ConfigError> {
     let (listen, flags) = node
         .arguments
         .split_first()
@@ -414,10 +424,21 @@ fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, Option<usize>),
             )
         })?;
     let mut default = false;
-    let mut buffer = None;
+    let mut options = SocketOptions::default();
     for flag in flags {
         if flag.value == b"default_server" && !default {
             default = true;
+        } else if let Some(value) = flag.value.strip_prefix(b"backlog=") {
+            options.backlog = Some(
+                std::str::from_utf8(value)
+                    .ok()
+                    .filter(|s| s.bytes().all(|c| c.is_ascii_digit()))
+                    .and_then(|s| s.parse::<i32>().ok())
+                    .filter(|n| *n > 0)
+                    .ok_or_else(|| {
+                        error(node, "use a positive decimal backlog up to 2147483647")
+                    })?,
+            );
         } else if let Some(size) = flag.value.strip_prefix(b"sndbuf=") {
             let (digits, scale) = match size.last() {
                 Some(b'k' | b'K') => (&size[..size.len() - 1], 1024),
@@ -431,11 +452,11 @@ fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, Option<usize>),
                 .and_then(|n| n.checked_mul(scale))
                 .filter(|n| (1..=i32::MAX as usize).contains(n))
                 .ok_or_else(|| error(node, "use a positive sndbuf size in bytes, k or m"))?;
-            set_once(&mut buffer, bytes, node)?;
+            set_once(&mut options.send_buffer, bytes, node)?;
         } else {
             return Err(error(
                 node,
-                "use one loopback address, optionally followed by default_server and sndbuf=size",
+                "use one loopback address with optional default_server, backlog=number and sndbuf=size",
             ));
         }
     }
@@ -450,7 +471,7 @@ fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, Option<usize>),
                 "use a numeric loopback IP and an explicit port from 1 to 65535",
             )
         })?;
-    Ok((addr, default, buffer))
+    Ok((addr, default, options))
 }
 
 fn compile_locations(

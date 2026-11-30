@@ -277,6 +277,16 @@ In the 2026-12-01 macOS arm64 release rerun, the client received 343,586 bytes
 from Barbican and 376,572 from nginx after fast shutdown. Both graceful runs
 delivered all 1,048,576 bytes. The rotation and reload comparisons also passed.
 
+## TCP listen backlog
+
+nginx 1.28.0 and Barbican accepted socket options on one declaration of a
+shared address and rejected split or duplicate declarations and malformed
+backlog values. On Debian arm64, `ss` showed an effective queue of 7 after
+`backlog=2 backlog=7`, 23 after a live reload, and 511 after removing the
+option. Each reload also switched the served index. The syntax and live
+content comparisons passed on macOS arm64.
+[Backlog comparison](../tests/compat/listen_backlog.py)
+
 ## Configuration reload
 
 The macOS arm64 release and nginx 1.28.0 accepted an edited include on HUP.

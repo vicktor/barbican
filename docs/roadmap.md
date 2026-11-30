@@ -34,7 +34,12 @@ probes, status fallbacks, URI redirects and named locations have `try_files` com
 The [Debian comparison](validation.md#debian-static-performance) is published.
 The 1 KiB HTTP/1.1 workload met the 90% target on one native amd64 runner;
 the same binaries reached 76–79% on another. The release reached 56–60% on
-arm64. The cross-architecture throughput target remains open before the proxy phase.
+arm64. The documented native benchmark satisfies the measurement portion of
+phase 2. The cross-architecture target remains a release requirement.
+Explicit TCP backlogs have startup and live-reload differential coverage.
+Remaining static compatibility work includes ordered index filenames and
+multiple listen endpoints. Binary replacement via SIGUSR2 still needs the
+readiness and rollback checks specified in ADR 004.
 
 ## Release requirements
 

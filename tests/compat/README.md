@@ -62,3 +62,6 @@ observable rollback after parse, resource-open and listener-bind failures.
 `error_page.py` compares status, headers, body and log destination for local, named, external and recursive error handlers.
 
 `error_log.py` compares implicit and explicit log destinations, thresholds, rotation, keep-alive disconnects and errors raised during internal redirects.
+
+The listen backlog comparison reads the effective TCP accept queue using `ss`
+from iproute2 on Linux and exercises configuration and reload on macOS.

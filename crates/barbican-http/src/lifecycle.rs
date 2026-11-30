@@ -17,6 +17,7 @@ use tokio::{
 
 struct Generation {
     address: SocketAddr,
+    backlog: Option<i32>,
     pid_path: PathBuf,
     site: Arc<Site>,
 }
@@ -36,6 +37,7 @@ impl Generation {
         }
         Ok(Self {
             address: config.listen,
+            backlog: config.listen_backlog,
             pid_path: config.pid_path.clone(),
             site: Arc::new(Site {
                 logs,
@@ -132,8 +134,14 @@ impl Live {
             }
             Some(TcpListener::bind(next.address).await?)
         };
-        if next.pid_path != self.generation.pid_path {
-            self.pid = next.publish_pid()?;
+        let pid = (next.pid_path != self.generation.pid_path)
+            .then(|| next.publish_pid())
+            .transpose()?;
+        if listener.is_some() || self.generation.backlog != next.backlog {
+            set_backlog(listener.as_ref().unwrap_or(&self.listener), next.backlog)?;
+        }
+        if let Some(pid) = pid {
+            self.pid = pid;
         }
         if let Some(listener) = listener {
             self.listener = listener;
@@ -142,6 +150,15 @@ impl Live {
         self.drain = watch::channel(()).0;
         Ok(())
     }
+}
+
+fn set_backlog(listener: &TcpListener, configured: Option<i32>) -> io::Result<()> {
+    // nginx uses the kernel maximum on Darwin and 511 on Linux.
+    let default = if cfg!(target_os = "macos") { -1 } else { 511 };
+    Ok(rustix::net::listen(
+        listener,
+        configured.unwrap_or(default),
+    )?)
 }
 
 async fn run(
@@ -157,13 +174,17 @@ async fn run(
     let limit = connection_limit(initial.site.routes.root_count + initial.site.logs.file_count());
     let connections = Arc::new(Semaphore::new(limit));
     let manager = Manager::detect()?;
+    let listener = if let Some(socket) = prebound {
+        socket.set_nonblocking(true)?;
+        TcpListener::from_std(socket)?
+    } else {
+        manager.listener(initial.address).await?
+    };
+    if !manager.activated || initial.backlog.is_some() {
+        set_backlog(&listener, initial.backlog)?;
+    }
     let mut live = Live {
-        listener: if let Some(socket) = prebound {
-            socket.set_nonblocking(true)?;
-            TcpListener::from_std(socket)?
-        } else {
-            manager.listener(initial.address).await?
-        },
+        listener,
         manager,
         pid: initial.publish_pid()?,
         generation: initial,

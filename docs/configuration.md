@@ -217,6 +217,13 @@ creating it if necessary. If a destination cannot reopen, its requests keep
 going to the previous file descriptor. Restore the directory or permissions and
 run the command again. Existing HTTP connections stay open throughout.
 
+Use `listen 127.0.0.1:18081 backlog=64;` to set the pending connection queue.
+A positive decimal value up to 2147483647 is accepted; the OS caps the
+effective queue at its system limit. Set socket options on one declaration
+for a shared address. A reload applies backlog changes to the listening
+socket. Removing the option on Linux restores 511, subject to the kernel cap.
+At socket-activated startup, an omitted backlog preserves the manager's queue.
+
 The `listen` parameter `sndbuf=32k` sets the send buffer for connections
 accepted on that listener. Specify it once across virtual hosts sharing the
 address. Positive sizes use bytes or a case-insensitive k/m suffix.
