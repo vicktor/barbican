@@ -52,9 +52,6 @@ pub enum ServeError {
     /// The first runtime supports only unprivileged loopback addresses and processes.
     #[error("the local static server requires an unprivileged process and a loopback port >= 1024")]
     UnsafeListener,
-    /// The default MIME type could not be encoded as an HTTP header.
-    #[error("invalid default_type header value")]
-    InvalidContentType,
     /// Opening the document root, starting the runtime or accepting a socket failed.
     #[error("{0}")]
     Io(#[from] io::Error),
@@ -77,6 +74,9 @@ struct Site {
 pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
     if !config.listen.ip().is_loopback() || config.listen.port() < 1024 || privileged() {
         return Err(ServeError::UnsafeListener);
+    }
+    for warning in config.warnings() {
+        tracing::warn!(source = %warning.span, "{}", warning.message);
     }
     let listen = config.listen;
     let site = Arc::new(Site {
@@ -433,15 +433,9 @@ async fn read_response(
             site.pending
                 .seal(key.as_deref().unwrap_or(parts.uri.path()), &group);
         }
-        let (file, default_type) = match site.routes.lookup(&host, parts.uri.path()) {
+        let (file, content_type) = match site.routes.lookup(&host, parts.uri.path()) {
             Ok(found) => found,
             Err(status) => return empty(status),
-        };
-        let content_type = match file.extension.as_deref() {
-            Some("html") => HeaderValue::from_static("text/html"),
-            Some("gif") => HeaderValue::from_static("image/gif"),
-            Some("jpg") => HeaderValue::from_static("image/jpeg"),
-            _ => default_type.clone(),
         };
         representation::respond(&parts.headers, &parts.method, file, content_type)
             .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))

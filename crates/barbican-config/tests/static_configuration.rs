@@ -176,3 +176,23 @@ fn nested_parenthesis_match_obeys_the_interpreter_depth_budget() {
     assert_ne!(server.select(b"/(())").unwrap(), server.files);
     assert!(server.select(nested.as_bytes()).is_err());
 }
+
+#[test]
+fn rejects_malformed_mime_tables_and_locates_invalid_rows() {
+    for declaration in [
+        "types;",
+        "types unexpected {}",
+        "types { application/json { json; } }",
+        "types { bad-media-type json; }",
+        "types { 'text/plain\r\nHeader: value' txt; }",
+        "types { text/plain 'two words'; }",
+    ] {
+        let config = format!(
+            "events {{}} http {{\n{declaration}\nserver {{ listen 127.0.0.1:18081; root html; }} }}"
+        );
+        let nodes = directives(&config);
+        let err = compile_static(&nodes, Path::new("/")).unwrap_err();
+        assert_eq!(err.span.start.line, 2, "{err}");
+        assert!(!err.message.contains("Header: value"));
+    }
+}

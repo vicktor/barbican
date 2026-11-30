@@ -134,7 +134,8 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "location",
             "root",
             "server",
-            "server_name"
+            "server_name",
+            "types"
         ]
     );
     for pair in registry.windows(2) {

@@ -126,7 +126,7 @@ Startup always validates the complete serving configuration.
 | `tcp_nodelay` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `tcp_nopush` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `try_files` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `types` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `types` | Supported within the stated scope | Literal type/subtype and extension mappings in http, server and location. A local table replaces its inherited table. Empty and repeated blocks and included MIME tables are supported. |
 | `upstream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `user` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `uwsgi_param` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

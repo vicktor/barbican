@@ -87,7 +87,8 @@ serves files up to 1 MiB with GET and HEAD. It supports single and multipart
 byte ranges, ETag and Last-Modified validation, and If-Range using nginx's
 default static-file policy. Virtual hosts share the listener and can select a
 different document root, index and default MIME type by Host and location.
-See the [routing rules and example](docs/configuration.md#static-routing).
+See the [routing example](docs/configuration.md#static-routing) and the rules
+for [loading nginx MIME tables](docs/configuration.md#mime-tables).
 
 Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 Package names are local only (`publish = false`); crates.io publication is undecided.

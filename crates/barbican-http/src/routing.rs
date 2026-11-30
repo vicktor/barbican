@@ -16,7 +16,6 @@ pub(super) struct Routes {
 struct Files {
     root: Arc<DocumentRoot>,
     index: String,
-    default_type: HeaderValue,
 }
 
 impl Routes {
@@ -34,10 +33,6 @@ impl Routes {
             files.push(Files {
                 root,
                 index: policy.index.clone(),
-                default_type: policy
-                    .default_type
-                    .parse()
-                    .map_err(|_| ServeError::InvalidContentType)?,
             });
         }
         Ok(Self {
@@ -55,7 +50,7 @@ impl Routes {
         &self,
         host: &str,
         raw: &str,
-    ) -> Result<(OpenedFile, &HeaderValue), StatusCode> {
+    ) -> Result<(OpenedFile, HeaderValue), StatusCode> {
         let server = self
             .config
             .server(host)
@@ -84,7 +79,8 @@ impl Routes {
                 Err(error) => return Err(status(error)),
             };
             let indexed = path.with_index(&policy.index).map_err(status)?;
-            let target = &self.files[select(&indexed.normalized())?];
+            let index_id = select(&indexed.normalized())?;
+            let target = &self.files[index_id];
             let file = if Arc::ptr_eq(&target.root, &policy.root) {
                 original.ok_or(StatusCode::PAYLOAD_TOO_LARGE)?
             } else {
@@ -93,9 +89,12 @@ impl Routes {
                     .open_path(&indexed, &target.index)
                     .map_err(status)?
             };
-            return Ok((file, &target.default_type));
+            let mime = self.config.files()[index_id].content_type(file.extension.as_deref());
+            return Ok((file, mime));
         }
-        Ok((file.map_err(status)?, &policy.default_type))
+        let file = file.map_err(status)?;
+        let mime = self.config.files()[id].content_type(file.extension.as_deref());
+        Ok((file, mime))
     }
 }
 

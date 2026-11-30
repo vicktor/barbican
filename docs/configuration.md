@@ -60,8 +60,8 @@ notice identifies syntax/loading-only checks. worker_processes and
 worker_connections check context, argument count, duplicates and integer range
 before emitting ignored notices. A malformed header is located at the semicolon
 or opening brace, including when it appears on another line.
-Data rows in map/geo/types are not mistaken for directive names; those blocks'
-semantics remain unsupported. Arguments are omitted from compatibility diagnostics
+Rows inside map, geo and types are data. The static compiler interprets types
+rows as MIME mappings. The map and geo modules remain pending. Arguments are omitted from compatibility diagnostics
 to avoid printing credentials. -T intentionally exposes configuration contents,
 as nginx does, and should not be published for secret-bearing configurations.
 
@@ -89,8 +89,8 @@ address and a port of at least 1024. Set a literal `root` in the HTTP or server
 context. Relative roots resolve under the command-line prefix. `index` accepts
 one literal filename and defaults to `index.html`. `default_type` supplies the
 media type for unknown extensions and defaults to `text/plain`. Both settings
-can be inherited from `http`. The built-in nginx extension table covers HTML,
-GIF and JPG. A GET reads the current regular file. A HEAD returns its headers.
+can be inherited from `http`. Without a configured `types` table, the built-in
+extensions are `html`, `gif` and `jpg`. A GET reads the current regular file. A HEAD returns its headers.
 
 Start the foreground process as an unprivileged user. HTTP/1.1 connections allow up to 1,000 sequential requests with a 15-second
 idle timeout. The process admits up to 512 connections (fewer when the soft
@@ -147,3 +147,26 @@ A directory with a local index checks the original index file and selects a
 location again for its full URI. Named jumps, alias, variable roots, multiple
 index candidates and additional listeners remain outside this static subset.
 Configurations with conflicting explicit names fail strict validation.
+
+## MIME tables
+
+Place `include mime.types;` inside `http` to load a standard nginx file
+containing a `types { ... }` block. An include inside a `types` block instead
+loads rows such as `image/svg+xml svg svgz;`. Relative includes follow the
+main configuration directory. Literal media types use the form `type/subtype`
+without parameters. File extensions are ASCII tokens matched case-insensitively
+against the final filename extension.
+
+A server or location inherits its parent's table until it declares a local
+`types` block. Multiple blocks at the same level contribute to one table in
+source order. For a duplicate extension Barbican warns and uses the last
+declaration. An empty local table makes all extensions fall back to
+`default_type`, which is inherited independently. For example, this location
+serves every file with the specified media type.
+
+```nginx
+location /downloads/ {
+    types {}
+    default_type application/octet-stream;
+}
+```

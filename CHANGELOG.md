@@ -55,3 +55,5 @@
 
 - Route by Host and normalized path on one listener, including wildcard names,
   exact and nested prefix locations, ordered PCRE2 patterns and index redirects.
+- Load nginx MIME tables at HTTP, server and location scope, including empty
+  overrides and mappings used by index redirects and byte-range responses.

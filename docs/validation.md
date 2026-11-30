@@ -216,3 +216,15 @@ HTTP cases and 93 configuration differential cases. The new selector tests
 also check strict rejection of invalid configurations and the PCRE2 depth
 budget. The reference checks run in the existing static differential CI job.
 [Routing fixture and assertions](../tests/compat/routing_http.py)
+
+## Configured static MIME types
+
+On macOS arm64, Barbican and nginx 1.28.0 loaded the same configuration, the
+corpus `mime.types` file and a second file containing inline table rows.
+All 131 responses matched, including every one of the corpus table's 110
+extensions. The harness compared status, representation headers and body
+bytes, normalizing the per-response multipart boundary. It covered inheritance
+across hosts and nested locations, empty tables, duplicate mappings across
+blocks, case folding, index redirection, conditional GET, HEAD and byte ranges.
+Both strict configuration checks warned about the duplicate extension.
+[Executable comparison](../tests/compat/mime_http.py)

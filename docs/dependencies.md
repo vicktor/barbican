@@ -71,3 +71,8 @@ archive with a C compiler and make before running Cargo. CI uses the same script
 sh scripts/build-routing-pcre2.sh "$PWD/target/routing-pcre2"
 export PKG_CONFIG_PATH="$PWD/target/routing-pcre2/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 ```
+
+The configuration compiler uses the `http` 1.5.0 header type directly to
+validate and store MIME response values at startup. Hyper already uses this
+version in the release graph. Its license is MIT OR Apache-2.0. The workspace
+and fuzz lockfiles passed the license and advisory checks.

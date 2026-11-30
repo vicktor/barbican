@@ -1,9 +1,12 @@
+use http::HeaderValue;
 use std::{
+    collections::HashMap,
     net::SocketAddr,
     path::{Path, PathBuf},
     sync::Arc,
 };
 
+use crate::compatibility::{Diagnostic, Severity};
 use crate::routing::{Matcher, Names, StaticServer};
 use crate::{ConfigError, Directive, ast::initial_span, compatibility};
 
@@ -16,9 +19,16 @@ pub struct StaticConfig {
     servers: Vec<StaticServer>,
     default: usize,
     files: Vec<StaticFiles>,
+    pub(crate) warnings: Vec<Diagnostic>,
 }
 
 impl StaticConfig {
+    /// Located warnings for accepted declarations.
+    #[must_use]
+    pub fn warnings(&self) -> &[Diagnostic] {
+        &self.warnings
+    }
+
     /// File policies referenced by the compiled routing tables.
     #[must_use]
     pub fn files(&self) -> &[StaticFiles] {
@@ -53,7 +63,22 @@ pub struct StaticFiles {
     /// Filename to look up for directory requests.
     pub index: String,
     /// Response media type when the default nginx extension table has no match.
-    pub default_type: String,
+    pub default_type: HeaderValue,
+    types: Option<Arc<HashMap<String, HeaderValue>>>,
+}
+
+impl StaticFiles {
+    /// Resolve a lowercase file extension using this location's effective table and fallback.
+    #[must_use]
+    pub fn content_type(&self, extension: Option<&str>) -> HeaderValue {
+        match (&self.types, extension) {
+            (Some(table), Some(key)) => table.get(key).unwrap_or(&self.default_type).clone(),
+            (None, Some("html")) => HeaderValue::from_static("text/html"),
+            (None, Some("gif")) => HeaderValue::from_static("image/gif"),
+            (None, Some("jpg")) => HeaderValue::from_static("image/jpeg"),
+            _ => self.default_type.clone(),
+        }
+    }
 }
 
 /// Compile the expanded configuration for startup. Every directive must be
@@ -107,7 +132,8 @@ pub(crate) fn compile_optional(
         return Err(error(http, "add a top-level events {} block to serve HTTP"));
     }
     let children = block(http)?;
-    let http_files = settings(children, prefix, &[b"server"])?;
+    let mut warnings = Vec::new();
+    let http_files = settings(children, prefix, &[b"server"], &mut warnings)?;
     let mut names = Names::default();
     let mut servers = Vec::new();
     let mut files = Vec::new();
@@ -156,10 +182,20 @@ pub(crate) fn compile_optional(
         if !explicit_names {
             names.implicit_empty(servers.len());
         }
-        let local = settings(children, prefix, &[b"listen", b"server_name", b"location"])?;
+        let local = settings(
+            children,
+            prefix,
+            &[b"listen", b"server_name", b"location"],
+            &mut warnings,
+        )?;
         let effective = local.inherit(&http_files);
         servers.push(compile_locations(
-            node, &effective, None, prefix, &mut files,
+            node,
+            &effective,
+            None,
+            prefix,
+            &mut files,
+            &mut warnings,
         )?);
     }
     Ok(Some(StaticConfig {
@@ -168,6 +204,7 @@ pub(crate) fn compile_optional(
         servers,
         files,
         names,
+        warnings,
     }))
 }
 
@@ -202,6 +239,7 @@ fn compile_locations(
     parent: Option<&Matcher>,
     prefix: &Path,
     files: &mut Vec<StaticFiles>,
+    warnings: &mut Vec<Diagnostic>,
 ) -> Result<StaticServer, ConfigError> {
     if files.len() >= 1024 {
         return Err(error(
@@ -222,7 +260,8 @@ fn compile_locations(
         default_type: effective
             .default_type
             .clone()
-            .unwrap_or_else(|| "text/plain".into()),
+            .unwrap_or_else(|| HeaderValue::from_static("text/plain")),
+        types: effective.types.clone(),
     });
     for child in node
         .children
@@ -238,8 +277,8 @@ fn compile_locations(
             .children
             .as_deref()
             .ok_or_else(|| error(child, "enclose location settings in braces"))?;
-        let local = settings(children, prefix, &[b"location"])?.inherit(effective);
-        let scope = compile_locations(child, &local, Some(&matcher), prefix, files)?;
+        let local = settings(children, prefix, &[b"location"], warnings)?.inherit(effective);
+        let scope = compile_locations(child, &local, Some(&matcher), prefix, files, warnings)?;
         routes.add(matcher, scope, child)?;
     }
     routes.finish();
@@ -250,11 +289,17 @@ fn settings(
     nodes: &[Directive],
     prefix: &Path,
     skip: &[&[u8]],
+    warnings: &mut Vec<Diagnostic>,
 ) -> Result<FileSettings, ConfigError> {
     let mut files = FileSettings::default();
     for node in nodes {
         if !skip.contains(&node.name.value.as_slice()) {
-            files.apply(node, prefix)?;
+            if node.name.value == b"types" {
+                let table = files.types.get_or_insert_with(Arc::default);
+                add_types(node, Arc::make_mut(table), warnings)?;
+            } else {
+                files.apply(node, prefix)?;
+            }
         }
     }
     Ok(files)
@@ -264,7 +309,8 @@ fn settings(
 struct FileSettings {
     root: Option<PathBuf>,
     index: Option<String>,
-    default_type: Option<String>,
+    default_type: Option<HeaderValue>,
+    types: Option<Arc<HashMap<String, HeaderValue>>>,
 }
 
 impl FileSettings {
@@ -273,6 +319,7 @@ impl FileSettings {
             root: self.root.or_else(|| parent.root.clone()),
             index: self.index.or_else(|| parent.index.clone()),
             default_type: self.default_type.or_else(|| parent.default_type.clone()),
+            types: self.types.or_else(|| parent.types.clone()),
         }
     }
 
@@ -315,19 +362,59 @@ impl FileSettings {
                 )
             }
             b"default_type" => {
-                let value = std::str::from_utf8(argument(node)?)
-                    .ok()
-                    .filter(|mime| {
-                        mime.split_once('/')
-                            .is_some_and(|(major, minor)| mime_token(major) && mime_token(minor))
-                    })
-                    .ok_or_else(|| {
-                        error(node, "use one literal type/subtype without parameters")
-                    })?;
-                set_once(&mut self.default_type, value.to_owned(), node)
+                let value = media_type(argument(node)?).ok_or_else(|| {
+                    error(node, "use one literal type/subtype without parameters")
+                })?;
+                set_once(&mut self.default_type, value, node)
             }
             _ => Err(wrong_context(node)),
         }
+    }
+}
+
+fn add_types(
+    node: &Directive,
+    table: &mut HashMap<String, HeaderValue>,
+    warnings: &mut Vec<Diagnostic>,
+) -> Result<(), ConfigError> {
+    for row in block(node)? {
+        let invalid = || {
+            ConfigError::new(
+                "invalid types row; use a literal type/subtype followed by extension tokens and a semicolon",
+                row.name.span.clone(),
+            )
+        };
+        if row.children.is_some() {
+            return Err(invalid());
+        }
+        let mime = media_type(&row.name.value).ok_or_else(invalid)?;
+        for ext in &row.arguments {
+            let key = std::str::from_utf8(&ext.value)
+                .ok()
+                .filter(|value| mime_token(value))
+                .ok_or_else(invalid)?;
+            if table
+                .insert(key.to_ascii_lowercase(), mime.clone())
+                .is_some()
+            {
+                warnings.push(Diagnostic {
+                    severity: Severity::Warning,
+                    span: ext.span.clone(),
+                    message: "duplicate extension in types; the later mapping takes precedence"
+                        .into(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+fn media_type(bytes: &[u8]) -> Option<HeaderValue> {
+    let (major, minor) = std::str::from_utf8(bytes).ok()?.split_once('/')?;
+    if mime_token(major) && mime_token(minor) {
+        HeaderValue::from_bytes(bytes).ok()
+    } else {
+        None
     }
 }
 

@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 
+from mime_http import compare as compare_mime
 from routing_http import compare as compare_routing
 from conditional_http import collect as conditional_cases
 
@@ -211,3 +212,4 @@ if __name__ == "__main__":
     opts = parser.parse_args()
     compare(opts.nginx, opts.barbican)
     compare_routing(opts.nginx, opts.barbican, running)
+    compare_mime(opts.nginx, opts.barbican, running)
