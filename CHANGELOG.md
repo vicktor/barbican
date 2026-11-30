@@ -26,6 +26,12 @@
   lenient warnings. Unimplemented serving, signals and admin commands fail clearly.
 - Generate compatibility metadata from code, without claiming nginx serving semantics.
 - Add eight portable deployment cases and original nginx/Debian/Certbot source fixtures.
-- Add property, process and nginx differential tests plus two bounded fuzz targets
+- Add property, process and nginx differential tests plus three bounded fuzz targets
   with committed seeds and scheduled smoke CI.
+- Load includes from global options and process nested files in source order.
+- Match wildcard filenames as bytes with a shared directory-scan budget.
+- Match reference locations for token boundaries, incomplete input and invalid
+  worker directive headers. Preserve original bytes in dump headers.
+- Use explicit lenient mode for the phase 1 corpus gate and check the separate
+  strict result for each configuration, as confirmed by the owner.
 - Keep the full phase 1 acceptance gate open; see docs/phase-1-status.md.

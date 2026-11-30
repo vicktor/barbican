@@ -8,7 +8,7 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 | Phase | Scope | Acceptance gate |
 | --- | --- | --- |
 | 0 | Workspace, CI, pinned MSRV, ADRs 001–004, threat model | Foundation CI gates pass |
-| 1 | nginx lexer/parser, source positions, includes, -t/-T, representative corpus | Corpus acceptance, nginx error file/line parity, one hour parser fuzzing |
+| 1 | nginx lexer/parser, source positions, includes, -t/-T, representative corpus | Unmodified corpus passes explicit lenient -t for syntax/loading, default -t rejects unsupported semantics, nginx syntax error file/line parity, one hour parser fuzzing |
 | 2 | Static HTTP, host/location selection, MIME/ranges/conditionals, logs, signals, reload, systemd, privileges | Differential semantics and documented static benchmark |
 | 3 | HTTP proxy, upstream algorithms, WebSockets, real IP, PROXY protocol, rewrite/if/set/map/geo | Differential coverage for claimed support |
 | 4 | TLS, control socket, admin transactions/history, shared ACME, Cloudflare DNS-01, cert CLI and renewal timer | Issue/renew/revoke against staging and offline Pebble; import real Certbot renewal state |

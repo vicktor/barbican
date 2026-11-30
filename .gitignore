@@ -5,3 +5,4 @@
 /.codebase-memory/
 .DS_Store
 *.profraw
+__pycache__/

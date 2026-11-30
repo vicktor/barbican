@@ -71,3 +71,23 @@ Raw command outputs (repository paths normalized):
 - [cargo test](validation/cargo-test.txt)
 - [barbican -t over the corpus, strict and lenient](validation/corpus-cli.txt)
 - [nginx differential results](validation/nginx-differential.json)
+
+## Phase 1 parser and include verification (2026-11-30)
+
+The owner approved the unmodified corpus in explicit lenient mode for syntax
+and loading. The harness also requires default strict validation to reject each
+corpus configuration with its source and an alternative for unsupported semantics.
+
+- On macOS arm64, pinned Rust 1.100.1 and MSRV 1.98.1 each passed all 49 tests.
+  Formatting, pedantic Clippy with warnings denied, release build and supply-chain
+  checks for the main and fuzz lockfiles passed.
+- The nginx 1.28.0 harness passed 93 checks on macOS, including eight corpus
+  successes and eight expected strict failures. Cases exercise diagnostics and
+  streams, include ordering, unchanged dump bytes and filename patterns. Linux
+  adds an invalid-UTF-8 filename fixture on a filesystem that accepts it.
+- The revised lexer completed 1,794,784 ASan fuzz executions in 61 seconds.
+  The filesystem include model completed 80,253 in 61 seconds. Peak RSS was
+  211 MiB and 150 MiB respectively with a 64 MiB ASan quarantine.
+
+The linked command outputs above reflect this verification. The earlier counts
+describe the initial implementation.

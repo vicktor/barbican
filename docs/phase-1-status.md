@@ -7,27 +7,23 @@ Phase 1 is started, not closed. No work from serving phases 2–8 is implemented
 
 - Lexer/parser for nginx byte syntax, nested blocks and source locations.
 - Unmodified source retention for future safe managed-block edits.
-- Bounded include loading, symlink-cycle detection, raw -T dumps and strict/lenient -t.
+- Source-ordered includes in files and global options, bounded byte globs,
+  symlink-cycle detection, raw -T dumps and strict/lenient -t.
 - Eight portable complete configs including actual output from the Certbot nginx plugin, plus original upstream inputs.
 - Property/unit/process tests, generated compatibility matrix and nginx differential harness.
-- Config lexer/parser fuzz targets, seed corpus and CI smoke campaigns.
+- Config lexer, parser and filesystem include fuzz targets, seed corpus and CI smoke campaigns.
 
 ## Required before closing phase 1
 
-1. Run and retain the full one-hour parser fuzz campaign; short smoke runs are not
-   enough. Extend filesystem/include expansion fuzzing and broaden adversarial inputs.
-2. Expand nginx differential coverage beyond the current reference: malformed
-   globs/escapes, non-UTF-8 globs, long tokens, EOF/error precedence, -g includes,
-   context/arity validation and exact diagnostic wording/stream behavior.
-3. Resolve the brief's phase-1 gate tension explicitly: strict -t must reject
-   unimplemented serving directives, while the corpus contains future-phase
-   directives. Current syntax/loading tests and explicit lenient CLI checks pass;
-   default strict -t deliberately fails the corpus. Do not close this gate by
-   silently treating future semantics as supported. Agree on syntax-only acceptance
-   or implement the corresponding semantics before claiming strict corpus success.
-4. Complete the compatibility registry's context/argument metadata and ignored
-   directive checks as semantic implementation expands. Include loading remains
-   marked unsupported for full nginx parity despite the implemented common subset.
+Retain the results of the one-hour parser fuzz campaign against the revised parser.
+The nginx differentials now cover token-buffer boundaries, EOF and include error
+order, glob and dump edge cases, and the contexts and arguments of the ignored
+worker settings. The generated matrix identifies the tested scope of include loading.
+
+The owner confirmed the phase 1 corpus criterion on 2026-11-30. Test the eight
+unmodified configurations with `-t -g 'barbican_compat lenient;'` for syntax
+and include loading. Default `-t` must still reject unsupported semantics. Keep
+both outcomes in the verification record as runtime support evolves.
 
 ## Risks
 

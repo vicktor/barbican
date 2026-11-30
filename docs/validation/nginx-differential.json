@@ -1,86 +1,306 @@
 {
   "reference": "nginx version: nginx/1.28.0",
-  "passed": 30,
+  "passed": 93,
   "results": [
     {
-      "case": "syntax-00",
-      "outcome": "accepted"
+      "case": "empty-events",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-01",
-      "outcome": "accepted"
+      "case": "comment",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-02",
-      "outcome": "accepted"
+      "case": "quoted-words",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-03",
-      "outcome": "accepted"
+      "case": "embedded-punctuation",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-04",
-      "outcome": "accepted"
+      "case": "decoded-escapes",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-05",
-      "outcome": "accepted"
+      "case": "multiline-quote",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-06",
-      "outcome": "accepted"
+      "case": "variable",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-07",
-      "outcome": "accepted"
+      "case": "raw-comment",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-08",
-      "outcome": "matching rejection location"
+      "case": "raw-word",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-09",
-      "outcome": "matching rejection location"
+      "case": "escaped-delimiters",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-10",
-      "outcome": "matching rejection location"
+      "case": "escaped-line-feed",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-11",
-      "outcome": "matching rejection location"
+      "case": "unquoted-limit",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-12",
-      "outcome": "matching rejection location"
+      "case": "quoted-limit",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-13",
-      "outcome": "matching rejection location"
+      "case": "comment-limit",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-14",
-      "outcome": "matching rejection location"
+      "case": "long-whitespace",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-15",
-      "outcome": "matching rejection location"
+      "case": "zero-workers",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-16",
-      "outcome": "matching rejection location"
+      "case": "max-workers",
+      "outcome": "both accept, empty stdout"
     },
     {
-      "case": "syntax-17",
-      "outcome": "matching rejection location"
+      "case": "stray-semicolon",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
     },
     {
-      "case": "syntax-18",
-      "outcome": "matching rejection location"
+      "case": "stray-open",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
     },
     {
-      "case": "syntax-19",
-      "outcome": "matching rejection location"
+      "case": "stray-close",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "open-at-eof",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "word-at-eof",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "word-after-quote",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "hash-after-quote",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "close-with-pending-word",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "close-after-block",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "quoted-eof",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "escape-eof",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "stray-nested-semicolon",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "semicolon-before-later-quote",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "close-before-later-escape",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "empty-block-before-later-quote",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "nested-comments-at-eof",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "pending-argument-before-comment",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "backslash-after-quote",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "quoted-limit-at-eof",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "unquoted-limit-at-eof",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "parameter-too-long",
+      "outcome": "matching location and error category, argument redacted"
+    },
+    {
+      "case": "quoted-parameter-too-long",
+      "outcome": "matching location and error category, argument redacted"
+    },
+    {
+      "case": "unterminated-quote-too-long",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "comment-too-long",
+      "outcome": "matching location and error category, argument redacted"
+    },
+    {
+      "case": "processes-in-events",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "connections-in-main",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "missing-process-count",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "extra-process-argument",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "worker-block",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "duplicate-workers",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "duplicate-connections",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "worker-overflow",
+      "outcome": "matching diagnostic message, filename and line, empty stdout"
+    },
+    {
+      "case": "global-include-before-main",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "dump-distinct-spellings",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "global-missing-before-main",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "global-direct-block-before-main",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "global-incomplete-block",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "global-partial-directive",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "global-included-syntax-error",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "global-include-before-later-lex-error",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "include-before-later-lex-error",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "include-before-later-block-error",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "include-missing-reports-terminator",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "include-arity-before-later-lex-error",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "include-invalid-block-before-body-error",
+      "outcome": "matching rejection and empty stdout"
+    },
+    {
+      "case": "glob-byte-question-mark",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-bracket-range",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-bracket-digit-class",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-bracket-alpha-class",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-leading-dot",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-escaped-star",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-escaped-question",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-escaped-bracket",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-unclosed-class",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-reversed-range",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-repeated-star",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-wildcard-directory",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "glob-non-utf8-pattern",
+      "outcome": "byte-identical -T output"
     },
     {
       "case": "include-order-prefix-and-dump",
@@ -95,32 +315,64 @@
       "outcome": "both accept (Barbican explicit lenient mode)"
     },
     {
+      "case": "nginx-org/nginx.conf (strict)",
+      "outcome": "unsupported semantics rejected with location and alternative"
+    },
+    {
       "case": "debian/nginx.conf",
       "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "debian/nginx.conf (strict)",
+      "outcome": "unsupported semantics rejected with location and alternative"
     },
     {
       "case": "wordpress/nginx.conf",
       "outcome": "both accept (Barbican explicit lenient mode)"
     },
     {
+      "case": "wordpress/nginx.conf (strict)",
+      "outcome": "unsupported semantics rejected with location and alternative"
+    },
+    {
       "case": "laravel/nginx.conf",
       "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "laravel/nginx.conf (strict)",
+      "outcome": "unsupported semantics rejected with location and alternative"
     },
     {
       "case": "fastapi/nginx.conf",
       "outcome": "both accept (Barbican explicit lenient mode)"
     },
     {
+      "case": "fastapi/nginx.conf (strict)",
+      "outcome": "unsupported semantics rejected with location and alternative"
+    },
+    {
       "case": "websocket/nginx.conf",
       "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "websocket/nginx.conf (strict)",
+      "outcome": "unsupported semantics rejected with location and alternative"
     },
     {
       "case": "stream/nginx.conf",
       "outcome": "both accept (Barbican explicit lenient mode)"
     },
     {
+      "case": "stream/nginx.conf (strict)",
+      "outcome": "unsupported semantics rejected with location and alternative"
+    },
+    {
       "case": "certbot/nginx.conf",
       "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "certbot/nginx.conf (strict)",
+      "outcome": "unsupported semantics rejected with location and alternative"
     }
   ]
 }
