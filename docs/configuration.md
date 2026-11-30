@@ -244,3 +244,10 @@ An exact or regex location can also serve a single literal file. Relative
 targets resolve under `-p`. A child location inherits the mapping unless it
 declares another alias or root. The media type follows the selected URI.
 Request directories using a trailing slash as for other static locations.
+
+Regex locations can use numbered captures (`$1` through `$9`) or named
+captures (`$name` or `${name}`) after a fixed directory prefix.
+For example, `location ~ ^/images/(.+)$ { alias /srv/photos/$1; }` looks up
+the captured filename relative to the open photos directory. Captures retain
+the original case and decoded bytes. Expanded paths have the same 8 KiB limit
+and component checks as other static paths.

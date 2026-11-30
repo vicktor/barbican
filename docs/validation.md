@@ -323,3 +323,8 @@ locations, relative and absolute targets, nested inheritance and root overrides,
 single decoding, index redirection to a different file under the same directory,
 MIME by public filename, GET, HEAD, a partial response and a missing file.
 [Alias comparison](../tests/compat/alias_http.py)
+
+A further 12 GET/HEAD responses exercise numbered and named PCRE2 captures,
+braced names, nested regex inheritance, absent optional groups, literal
+percent signs in filenames. The complete alias fixture
+compares 38 responses per server.

@@ -17,7 +17,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAX_PATH_BYTES: usize = 8192;
+/// Maximum request or expanded static path length in bytes.
+pub const MAX_PATH_BYTES: usize = 8192;
 const MAX_COMPONENTS: usize = 128;
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 const OPEN_FLAGS: OFlags = OFlags::RDONLY

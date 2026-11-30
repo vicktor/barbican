@@ -1,6 +1,6 @@
 //! Pin static roots once and resolve each request within its virtual server.
 
-use barbican_config::{StaticAlias, StaticConfig};
+use barbican_config::{AliasError, StaticAlias, StaticConfig, StaticServer};
 use barbican_static::{DocumentRoot, OpenedFile, RequestPath, StaticError};
 use hyper::{StatusCode, header::HeaderValue};
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
@@ -20,15 +20,16 @@ struct Files {
 }
 
 impl Files {
-    fn open(&self, path: &RequestPath) -> Result<OpenedFile, StaticError> {
+    fn open(&self, path: &RequestPath, server: &StaticServer) -> Result<OpenedFile, StaticError> {
         let Some(alias) = &self.alias else {
             return self.root.open_path(path, &self.index);
         };
-        let mut mapped = alias.tail.clone();
-        if let Some(len) = alias.prefix_bytes {
-            let uri = path.normalized();
-            mapped.extend_from_slice(uri.get(len..).ok_or(StaticError::InvalidPath)?);
-        }
+        let mapped = alias
+            .map(&path.normalized(), server, barbican_static::MAX_PATH_BYTES)
+            .map_err(|error| match error {
+                AliasError::TooLong | AliasError::Prefix => StaticError::InvalidPath,
+                AliasError::Regex(e) => StaticError::Io(std::io::Error::other(e)),
+            })?;
         let local = RequestPath::from_mapped(&mapped)?;
         let mut file = self.root.open_path(&local, &self.index)?;
         file.extension = path.extension();
@@ -101,7 +102,7 @@ impl Routes {
         let (server, path) = self.resolve(host, raw, scope)?;
         let id = *scope;
         let policy = &self.files[id];
-        let file = policy.open(&path);
+        let file = policy.open(&path, server);
         if path.directory() && server.has_locations() {
             // nginx verifies the index in the original root before redirecting
             // internally. The index URI may select a different root or MIME type.
@@ -118,10 +119,13 @@ impl Routes {
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
             *scope = index_id;
             let target = &self.files[index_id];
-            let file = if Arc::ptr_eq(&target.root, &policy.root) && target.alias == policy.alias {
+            let file = if Arc::ptr_eq(&target.root, &policy.root)
+                && target.alias.is_none()
+                && policy.alias.is_none()
+            {
                 original.ok_or(StatusCode::PAYLOAD_TOO_LARGE)?
             } else {
-                target.open(&indexed).map_err(status)?
+                target.open(&indexed, server).map_err(status)?
             };
             let mime = if target.alias.is_some() {
                 self.config.files()[index_id].content_type(indexed.extension().as_deref())

@@ -268,6 +268,14 @@ impl StaticServer {
     /// # Errors
     /// Returns a PCRE2 error when a match exceeds its execution budget.
     pub fn select(&self, uri: &[u8]) -> Result<usize, pcre2::Error> {
+        self.selected(uri, &mut |_| {})
+    }
+
+    pub(crate) fn selected<'a>(
+        &'a self,
+        uri: &[u8],
+        matched: &mut impl FnMut(&'a Regex),
+    ) -> Result<usize, pcre2::Error> {
         let folded;
         let literal = if cfg!(target_os = "macos") && uri.iter().any(u8::is_ascii_uppercase) {
             folded = uri.to_ascii_lowercase();
@@ -275,11 +283,16 @@ impl StaticServer {
         } else {
             uri
         };
-        Ok(self.find(literal, uri)?.0)
+        Ok(self.find(literal, uri, matched)?.0)
     }
 
     // Only an exact or regex result terminates the search in enclosing scopes.
-    fn find(&self, literal: &[u8], uri: &[u8]) -> Result<(usize, bool), pcre2::Error> {
+    fn find<'a>(
+        &'a self,
+        literal: &[u8],
+        uri: &[u8],
+        matched: &mut impl FnMut(&'a Regex),
+    ) -> Result<(usize, bool), pcre2::Error> {
         if let Some(exact) = self.exact.get(literal) {
             return Ok((exact.files, true));
         }
@@ -289,7 +302,7 @@ impl StaticServer {
             .iter()
             .find(|(p, _, _)| literal.starts_with(p))
         {
-            let selected = child.find(literal, uri)?;
+            let selected = child.find(literal, uri, matched)?;
             if selected.1 || *skip_regex {
                 return Ok(selected);
             }
@@ -297,7 +310,8 @@ impl StaticServer {
         }
         for (pattern, child) in &self.patterns {
             if pattern.is_match(uri)? {
-                return Ok((child.find(literal, uri)?.0, true));
+                matched(pattern);
+                return Ok((child.find(literal, uri, matched)?.0, true));
             }
         }
         Ok((fallback, false))

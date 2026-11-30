@@ -323,7 +323,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "alias",
-        "Literal path in a location. Replaces the matched URI prefix or the full URI for a regex. Captures and variables are unsupported.",
+        "Replaces a matched prefix or the full URI in a regex location. Numbered and named location captures can follow a fixed directory prefix.",
     ),
     (
         "pid",

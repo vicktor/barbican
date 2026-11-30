@@ -12,7 +12,7 @@ def compare(nginx, barbican, running):
         for directory in ("html", "media", "media/sub", "override/assets/own", "logs"):
             (base / directory).mkdir(parents=True)
         for name in ("html/index.html", "media/index.html", "media/raw.bin", "media/sub/a.jpg",
-                     "media/literal%20name", "override/assets/own/a.jpg", "media/other", "media/pre_item"):
+                     "media/literal%20name", "override/assets/own/a.jpg", "media/other", "media/pre_item", "media/item"):
             (base / name).write_bytes(name.encode())
         with socket.socket() as reserve:
             reserve.bind(("127.0.0.1", 0))
@@ -31,6 +31,13 @@ http {{
         location = /rename.html {{ alias media/raw.bin; }}
         location ^~ /plain {{ alias media; }}
         location /prefix_ {{ alias media/pre_; }}
+        location ~ "^/captures/(.+)\\.html$" {{ alias media/$1; }}
+        location ~ "^/named/(?<folder>sub)/(?<photo>.+)$" {{ alias media/${{folder}}/$photo; }}
+        location ~ "^/optional/(pre_)?(item)$" {{ alias media/$1$2; }}
+        location ~ "^/nest/(?<parent>sub)/" {{
+            alias media/$parent/$1;
+            location ~ "^/nest/sub/(.+)$" {{ }}
+        }}
         location ~ ^/fixed/ {{ alias "{base}/media/raw.bin"; }}
         location /index/ {{ alias media/; }}
         location = /index/index.html {{ alias media/other; }}
@@ -50,6 +57,12 @@ http {{
             ("/rename.html", "media/raw.bin", "text/html"), ("/plain/raw.bin", "media/raw.bin", "text/plain"),
             ("/prefix_item", "media/pre_item", "text/plain"),
             ("/fixed/virtual.jpg", "media/raw.bin", "image/jpeg"),
+            ("/captures/raw.bin.html", "media/raw.bin", "text/html"),
+            ("/captures/literal%2520name.html", "media/literal%20name", "text/html"),
+            ("/named/sub/a.jpg", "media/sub/a.jpg", "image/jpeg"),
+            ("/optional/item", "media/item", "text/plain"),
+            ("/optional/pre_item", "media/pre_item", "text/plain"),
+            ("/nest/sub/a.jpg", "media/sub/a.jpg", "image/jpeg"),
             ("/share/", "media/raw.bin", "text/html"), ("/index/", "media/other", "text/html"),
         ]
         for binary, name in [(nginx, "nginx"), (barbican, "barbican")]:
@@ -74,4 +87,4 @@ http {{
                     result.read()
                 finally:
                     client.close()
-    print(f"Matched {2 * len(cases) + 2} alias responses for literal prefix, exact and regex locations.")
+    print(f"Matched {2 * len(cases) + 2} alias responses for prefix, exact and regex locations, including captured paths.")

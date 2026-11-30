@@ -1,3 +1,4 @@
+use crate::StaticAlias;
 use http::HeaderValue;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -71,15 +72,6 @@ impl StaticConfig {
         };
         Ok(&self.servers[index])
     }
-}
-
-/// Path replacement relative to an open administrator-configured directory.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StaticAlias {
-    /// Matched location length in URI bytes; regex locations replace the entire URI.
-    pub prefix_bytes: Option<usize>,
-    /// Literal part of the target following the pinned directory.
-    pub tail: Vec<u8>,
 }
 
 /// Effective static settings at a server or location.
@@ -524,7 +516,13 @@ impl FileSettings {
         location: Option<&Matcher>,
     ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
-            b"root" | b"alias" => {
+            b"alias" => {
+                let (root, alias) = StaticAlias::compile(node, argument(node)?, location, prefix)?;
+                set_once(&mut self.root, root, node)?;
+                self.alias = Some(alias);
+                Ok(())
+            }
+            b"root" => {
                 let bytes = argument(node)?;
                 if bytes.is_empty() || bytes.iter().any(|b| matches!(b, 0 | b'$')) {
                     return Err(error(node, "use a nonempty literal directory path"));
@@ -539,31 +537,7 @@ impl FileSettings {
                     std::str::from_utf8(bytes)
                         .map_err(|_| error(node, "use a UTF-8 document root on this platform"))?,
                 );
-                let target = prefix.join(path);
-                if node.name.value == b"alias" {
-                    let prefix_bytes =
-                        match location.ok_or_else(|| error(node, "put alias inside a location"))? {
-                            Matcher::Prefix(key, _) | Matcher::Exact(key) => Some(key.len()),
-                            Matcher::Pattern(_) => None,
-                        };
-                    let tail = bytes.rsplit(|b| *b == b'/').next().unwrap_or_default();
-                    if matches!(tail, b"." | b"..") {
-                        return Err(error(node, "end a directory alias with a slash"));
-                    }
-                    let directory = if tail.is_empty() {
-                        target
-                    } else {
-                        target.parent().unwrap_or(prefix).to_owned()
-                    };
-                    set_once(&mut self.root, directory, node)?;
-                    self.alias = Some(StaticAlias {
-                        prefix_bytes,
-                        tail: tail.to_vec(),
-                    });
-                    Ok(())
-                } else {
-                    set_once(&mut self.root, target, node)
-                }
+                set_once(&mut self.root, prefix.join(path), node)
             }
             b"index" => {
                 let name = argument(node)?;

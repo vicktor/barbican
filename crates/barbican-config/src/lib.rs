@@ -4,6 +4,7 @@
 //! bytes and spans are retained for future marker-scoped administration edits.
 #![forbid(unsafe_code)]
 
+mod alias;
 mod ast;
 pub mod compatibility;
 mod lexer;
@@ -12,9 +13,10 @@ mod parser;
 mod routing;
 mod static_config;
 
+pub use alias::{AliasError, StaticAlias};
 pub use ast::{Argument, ConfigError, Directive, Document, Limits, Position, Source, Span};
 pub use lexer::{Token, TokenKind, lex};
 pub use loader::{LoadedConfig, load, load_with_globals};
 pub use parser::{parse, parse_with_limits};
 pub use routing::StaticServer;
-pub use static_config::{StaticAlias, StaticConfig, StaticFiles, compile_static};
+pub use static_config::{StaticConfig, StaticFiles, compile_static};
