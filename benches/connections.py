@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import AsyncExitStack
 import json
+from itertools import permutations
 import math
 import statistics
 import sys
@@ -30,7 +31,7 @@ async def request(sock, method, path, length):
         await reader.readexactly(size)
 
 
-async def trial(url, active, idle, files):
+async def trial(url, active, idle, files, galleries_per_socket=6):
     parsed = urlsplit(url)
     assert parsed.hostname == "127.0.0.1"
     async with AsyncExitStack() as cleanup:
@@ -48,7 +49,7 @@ async def trial(url, active, idle, files):
         latencies = []
 
         async def download(sock):
-            for _ in range(6):
+            for _ in range(galleries_per_socket):
                 start = time.perf_counter()
                 for path, asset in files.items():
                     await request(sock, "GET", path, asset["bytes"])
@@ -70,11 +71,22 @@ async def main():
     config = json.load(sys.stdin)
     rows = []
     names = list(config["urls"])
-    for round_no in range(4):
-        for active, idle in [(32, 0), (128, 0), (256, 0), (128, 256)]:
-            for name in names if round_no % 2 == 0 else reversed(names):
+    galleries_per_socket = 30 if config.get("long_bursts") else 6
+    if "previous" in names:
+        scenarios = [(256, 0)]
+        for name in names:
+            async with asyncio.timeout(15):
+                await trial(config["urls"][name], 256, 0, config["files"])
+        orders = list(permutations(names)) * 2
+    else:
+        scenarios = [(32, 0), (128, 0), (256, 0), (128, 256)]
+        orders = [names, names[::-1]] * 2
+    for round_no, order in enumerate(orders):
+        for active, idle in scenarios:
+            for name in order:
                 async with asyncio.timeout(15):
-                    result = await trial(config["urls"][name], active, idle, config["files"])
+                    result = await trial(config["urls"][name], active, idle, config["files"],
+                                         galleries_per_socket)
                 rows.append(dict(server=name, round=round_no, **result))
     print(json.dumps({"connections": rows}))
 

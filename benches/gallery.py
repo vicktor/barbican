@@ -13,7 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tests/compat"))
-from static_http import running
+from static_http import fetch, running
 
 
 def command(*args):
@@ -27,9 +27,16 @@ def main():
     parser.add_argument("--barbican", type=Path, default=ROOT / "target/release/barbican")
     parser.add_argument("--connections", action="store_true",
                         help="measure active and idle persistent gallery connections")
+    parser.add_argument("--compare-barbican", type=Path, metavar="OLD_BINARY",
+                        help="compare two Barbican builds and nginx with 256 active connections")
+    parser.add_argument("--long-bursts", action="store_true",
+                        help="download 30 galleries per connection in the three-server comparison")
     parser.add_argument("--nginx-workers", choices=("1", "auto"), default="1",
                         help="use the original one-worker nginx or its automatic worker count")
     opts = parser.parse_args()
+    if opts.long_bursts and not opts.compare_barbican:
+        parser.error("--long-bursts requires --compare-barbican")
+    connections = opts.connections or opts.compare_barbican is not None
     html = ROOT / "examples/static/html"
     paths = [html / "index.html", *sorted((html / "archivo").glob("*.jpg"))]
     assert len(paths) == 5
@@ -37,15 +44,23 @@ def main():
         "bytes": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()
     } for i, p in enumerate(paths)}
     meta = {"revision": command("git", "-C", ROOT, "rev-parse", "HEAD"), "os": platform.platform(),
-            "nginx": command(opts.nginx, "-v"), "chrome": command(opts.chrome, "--version"),
-            "nginx_workers": opts.nginx_workers, "node": command("node", "-v"), "rustc": command("rustc", "-V"),
+            "nginx": command(opts.nginx, "-v"),
+            "nginx_workers": opts.nginx_workers, "rustc": command("rustc", "-V"),
             "binary_sha256": hashlib.sha256(opts.barbican.read_bytes()).hexdigest()}
+    if connections:
+        meta["python"] = platform.python_version()
+    else:
+        meta.update(chrome=command(opts.chrome, "--version"), node=command("node", "-v"))
     if sys.platform == "darwin":
         for key in ("machdep.cpu.brand_string", "hw.logicalcpu", "hw.memsize"):
             meta[key] = command("sysctl", "-n", key)
     with tempfile.TemporaryDirectory(prefix="barbican-bench-") as tmp, ExitStack() as stack:
         urls = {}
-        for name, binary in [("Barbican", opts.barbican), ("nginx", opts.nginx)]:
+        servers = [("Barbican", opts.barbican), ("nginx", opts.nginx)]
+        if opts.compare_barbican:
+            servers.append(("previous", opts.compare_barbican))
+            meta["previous_binary_sha256"] = hashlib.sha256(opts.compare_barbican.read_bytes()).hexdigest()
+        for name, binary in servers:
             prefix = Path(tmp) / name
             (prefix / "logs").mkdir(parents=True)
             with socket.socket() as reserve:
@@ -59,14 +74,25 @@ def main():
             args = [str(binary.resolve()), "-p", str(prefix) + "/", "-c", "nginx.conf"]
             if name == "nginx":
                 args += ["-g", "daemon off; master_process off;" if opts.nginx_workers == "1" else "daemon off;"]
-            stack.enter_context(running(args, port, name.lower()))
+            stack.enter_context(running(args, port, "nginx" if name == "nginx" else "barbican"))
+            if opts.compare_barbican:
+                for path, asset in files.items():
+                    status, _, body = fetch(port, "GET", path)
+                    if status != 200 or hashlib.sha256(body).hexdigest() != asset["sha256"]:
+                        raise ValueError(f"{name} failed gallery preflight for {path}")
+                if name == "nginx" and opts.nginx_workers == "auto":
+                    master = (prefix / "logs/nginx.pid").read_text().strip()
+                    children = command("ps", "-axo", "ppid=,command=").splitlines()
+                    meta["nginx_workers_observed"] = sum(
+                        row.strip().split(maxsplit=1) == [master, "nginx: worker process"] for row in children)
+                    if not meta["nginx_workers_observed"]:
+                        raise ValueError("failed to identify nginx workers")
             urls[name] = f"http://127.0.0.1:{port}"
-        client_command = ([sys.executable, str(ROOT / "benches/connections.py")] if opts.connections
+        client_command = ([sys.executable, str(ROOT / "benches/connections.py")] if connections
                           else ["node", str(ROOT / "benches/gallery.mjs")])
-        if opts.connections:
-            meta["python"] = platform.python_version()
         client = subprocess.run(client_command,
                                 input=json.dumps({"urls": urls, "files": files, "chrome": str(opts.chrome),
+                                                  "long_bursts": opts.long_bursts,
                                                   "profile": str(Path(tmp) / "chrome")}),
                                 text=True, stdout=subprocess.PIPE, check=True, timeout=180)
         print(json.dumps({"metadata": meta, "assets": files, **json.loads(client.stdout)}, indent=2))

@@ -50,3 +50,21 @@ Use `--nginx-workers auto` for an additional reference with a foreground nginx
 master and its normal automatic worker count. The original benchmark defaults
 to one nginx worker. Record both when comparing a multithreaded Barbican build
 on a multicore host.
+
+### Comparing a change at 256 active connections
+
+Save the previous release executable before rebuilding. Pass its path to the
+runner along with the new release executable and the nginx reference.
+
+```sh
+python3 -B benches/gallery.py --compare-barbican /path/to/previous/barbican \
+  --barbican target/release/barbican --nginx-workers auto --nginx /path/to/nginx
+```
+
+The runner verifies all five bodies by SHA-256 on each server, counts the nginx
+workers, and warms each server with one full burst. It runs all six server
+orders twice. Each round uses 256 established connections, six galleries per
+connection, and the same sequential GETs as the original connections test.
+Pass `--long-bursts` to measure 30 galleries per socket. Compare medians of
+the 12 trial rates and p95s within the same run. The command outputs individual
+rounds, asset hashes, both Barbican binary hashes and host details as JSON.

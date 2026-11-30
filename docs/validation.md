@@ -133,3 +133,10 @@ the workspace tests, strict lint, release build and both lockfile audits.
 The [keep-alive benchmark](../benches/results/2026-11-30-m4-max-keepalive-86dffd4.md)
 isolates the initial change. The [connection load results](../benches/results/2026-11-30-m4-max-connections-b4ae741.md)
 compare the final listener with one nginx worker and with automatic workers.
+
+The [256-connection comparison](../benches/results/2026-11-30-m4-max-256-929d32c.md)
+records the macOS scheduler and file-buffer experiments, followed by 12 balanced
+rounds against the previous release build and nginx with 16 workers. For the six-
+gallery burst, revision 929d32c served 4,945 galleries/s with a 58.83 ms gallery
+p95. The same host ran all 61 workspace tests, strict Clippy, rustfmt, the release
+build and the 22-case static HTTP differential successfully.
