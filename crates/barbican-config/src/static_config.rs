@@ -73,11 +73,22 @@ impl StaticConfig {
     }
 }
 
+/// Path replacement relative to an open administrator-configured directory.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StaticAlias {
+    /// Matched location length in URI bytes; regex locations replace the entire URI.
+    pub prefix_bytes: Option<usize>,
+    /// Literal part of the target following the pinned directory.
+    pub tail: Vec<u8>,
+}
+
 /// Effective static settings at a server or location.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StaticFiles {
     /// Document root resolved against the configuration prefix.
     pub root: PathBuf,
+    /// Path mapping applied beneath the root for an alias location.
+    pub alias: Option<StaticAlias>,
     /// Filename to look up for directory requests.
     pub index: String,
     /// Response media type when the default nginx extension table has no match.
@@ -143,7 +154,7 @@ pub(crate) fn compile_optional(
     };
     let children = block(http)?;
     let mut state = CompileState::default();
-    let mut http_files = settings(children, prefix, &[b"server"], &mut state)?;
+    let mut http_files = settings(children, prefix, &[b"server"], None, &mut state)?;
     http_files
         .access_logs
         .get_or_insert_with(|| Arc::new(vec![prefix.join("logs/access.log")]));
@@ -203,6 +214,7 @@ pub(crate) fn compile_optional(
             children,
             prefix,
             &[b"listen", b"server_name", b"location"],
+            None,
             &mut state,
         )?;
         let effective = local.inherit(&http_files);
@@ -373,6 +385,7 @@ fn compile_locations(
     }
     let mut routes = StaticServer::new(files.len());
     files.push(StaticFiles {
+        alias: effective.alias.clone(),
         root: effective
             .root
             .clone()
@@ -402,7 +415,8 @@ fn compile_locations(
             .children
             .as_deref()
             .ok_or_else(|| error(child, "enclose location settings in braces"))?;
-        let local = settings(children, prefix, &[b"location"], state)?.inherit(effective);
+        let local =
+            settings(children, prefix, &[b"location"], Some(&matcher), state)?.inherit(effective);
         let scope = compile_locations(child, &local, Some(&matcher), prefix, files, state)?;
         routes.add(matcher, scope, child)?;
     }
@@ -414,6 +428,7 @@ fn settings(
     nodes: &[Directive],
     prefix: &Path,
     skip: &[&[u8]],
+    location: Option<&Matcher>,
     state: &mut CompileState,
 ) -> Result<FileSettings, ConfigError> {
     let mut files = FileSettings::default();
@@ -432,7 +447,7 @@ fn settings(
                 let table = files.types.get_or_insert_with(Arc::default);
                 add_types(node, Arc::make_mut(table), &mut state.warnings)?;
             } else {
-                files.apply(node, prefix)?;
+                files.apply(node, prefix, location)?;
             }
         }
     }
@@ -478,6 +493,7 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    alias: Option<StaticAlias>,
     root: Option<PathBuf>,
     access_logs: Option<Arc<Vec<PathBuf>>>,
     index: Option<String>,
@@ -489,6 +505,11 @@ impl FileSettings {
     fn inherit(self, parent: &Self) -> Self {
         Self {
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
+            alias: if self.root.is_some() {
+                self.alias
+            } else {
+                parent.alias.clone()
+            },
             root: self.root.or_else(|| parent.root.clone()),
             index: self.index.or_else(|| parent.index.clone()),
             default_type: self.default_type.or_else(|| parent.default_type.clone()),
@@ -496,9 +517,14 @@ impl FileSettings {
         }
     }
 
-    fn apply(&mut self, node: &Directive, prefix: &Path) -> Result<(), ConfigError> {
+    fn apply(
+        &mut self,
+        node: &Directive,
+        prefix: &Path,
+        location: Option<&Matcher>,
+    ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
-            b"root" => {
+            b"root" | b"alias" => {
                 let bytes = argument(node)?;
                 if bytes.is_empty() || bytes.iter().any(|b| matches!(b, 0 | b'$')) {
                     return Err(error(node, "use a nonempty literal directory path"));
@@ -513,7 +539,31 @@ impl FileSettings {
                     std::str::from_utf8(bytes)
                         .map_err(|_| error(node, "use a UTF-8 document root on this platform"))?,
                 );
-                set_once(&mut self.root, prefix.join(path), node)
+                let target = prefix.join(path);
+                if node.name.value == b"alias" {
+                    let prefix_bytes =
+                        match location.ok_or_else(|| error(node, "put alias inside a location"))? {
+                            Matcher::Prefix(key, _) | Matcher::Exact(key) => Some(key.len()),
+                            Matcher::Pattern(_) => None,
+                        };
+                    let tail = bytes.rsplit(|b| *b == b'/').next().unwrap_or_default();
+                    if matches!(tail, b"." | b"..") {
+                        return Err(error(node, "end a directory alias with a slash"));
+                    }
+                    let directory = if tail.is_empty() {
+                        target
+                    } else {
+                        target.parent().unwrap_or(prefix).to_owned()
+                    };
+                    set_once(&mut self.root, directory, node)?;
+                    self.alias = Some(StaticAlias {
+                        prefix_bytes,
+                        tail: tail.to_vec(),
+                    });
+                    Ok(())
+                } else {
+                    set_once(&mut self.root, target, node)
+                }
             }
             b"index" => {
                 let name = argument(node)?;

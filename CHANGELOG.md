@@ -39,6 +39,8 @@
 
 ### Phase 2 (in progress)
 
+- Serve literal alias paths beneath pinned directories in static locations.
+
 - Bind a loopback socket and permanently drop to an explicit Linux service
   account before opening content, logs or PID files.
 

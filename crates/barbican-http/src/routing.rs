@@ -1,6 +1,6 @@
 //! Pin static roots once and resolve each request within its virtual server.
 
-use barbican_config::StaticConfig;
+use barbican_config::{StaticAlias, StaticConfig};
 use barbican_static::{DocumentRoot, OpenedFile, RequestPath, StaticError};
 use hyper::{StatusCode, header::HeaderValue};
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
@@ -16,6 +16,24 @@ pub(super) struct Routes {
 struct Files {
     root: Arc<DocumentRoot>,
     index: String,
+    alias: Option<StaticAlias>,
+}
+
+impl Files {
+    fn open(&self, path: &RequestPath) -> Result<OpenedFile, StaticError> {
+        let Some(alias) = &self.alias else {
+            return self.root.open_path(path, &self.index);
+        };
+        let mut mapped = alias.tail.clone();
+        if let Some(len) = alias.prefix_bytes {
+            let uri = path.normalized();
+            mapped.extend_from_slice(uri.get(len..).ok_or(StaticError::InvalidPath)?);
+        }
+        let local = RequestPath::from_mapped(&mapped)?;
+        let mut file = self.root.open_path(&local, &self.index)?;
+        file.extension = path.extension();
+        Ok(file)
+    }
 }
 
 impl Routes {
@@ -33,6 +51,7 @@ impl Routes {
             files.push(Files {
                 root,
                 index: policy.index.clone(),
+                alias: policy.alias.clone(),
             });
         }
         Ok(Self {
@@ -82,7 +101,7 @@ impl Routes {
         let (server, path) = self.resolve(host, raw, scope)?;
         let id = *scope;
         let policy = &self.files[id];
-        let file = policy.root.open_path(&path, &policy.index);
+        let file = policy.open(&path);
         if path.directory() && server.has_locations() {
             // nginx verifies the index in the original root before redirecting
             // internally. The index URI may select a different root or MIME type.
@@ -99,15 +118,16 @@ impl Routes {
                 .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
             *scope = index_id;
             let target = &self.files[index_id];
-            let file = if Arc::ptr_eq(&target.root, &policy.root) {
+            let file = if Arc::ptr_eq(&target.root, &policy.root) && target.alias == policy.alias {
                 original.ok_or(StatusCode::PAYLOAD_TOO_LARGE)?
             } else {
-                target
-                    .root
-                    .open_path(&indexed, &target.index)
-                    .map_err(status)?
+                target.open(&indexed).map_err(status)?
             };
-            let mime = self.config.files()[index_id].content_type(file.extension.as_deref());
+            let mime = if target.alias.is_some() {
+                self.config.files()[index_id].content_type(indexed.extension().as_deref())
+            } else {
+                self.config.files()[index_id].content_type(file.extension.as_deref())
+            };
             return Ok((file, mime));
         }
         let file = file.map_err(status)?;

@@ -314,6 +314,44 @@ impl RequestPath {
         path
     }
 
+    /// Rebuild a relative lookup after a location replaced part of the decoded URI.
+    /// Percent signs in this path are already literal filename bytes.
+    ///
+    /// # Errors
+    /// Returns an error if the mapped path exceeds the normal bounds or escapes the root.
+    pub fn from_mapped(bytes: &[u8]) -> Result<Self, StaticError> {
+        if bytes.len() > MAX_PATH_BYTES {
+            return Err(StaticError::InvalidPath);
+        }
+        let mut components = Vec::new();
+        for part in bytes.split(|&byte| byte == b'/') {
+            if part.is_empty() || part == b"." {
+                continue;
+            }
+            if part == b".." {
+                return Err(StaticError::Forbidden);
+            }
+            if components.len() >= MAX_COMPONENTS || part.iter().copied().any(invalid_byte) {
+                return Err(StaticError::InvalidPath);
+            }
+            components.push(part.to_vec());
+        }
+        Ok(Self {
+            components,
+            directory: bytes.is_empty() || bytes.ends_with(b"/") || bytes.ends_with(b"/."),
+        })
+    }
+
+    /// The public URI filename determines the media type even if an alias renames it.
+    #[must_use]
+    pub fn extension(&self) -> Option<String> {
+        let name = OsStr::from_bytes(self.components.last()?);
+        Path::new(name)
+            .extension()?
+            .to_str()
+            .map(str::to_ascii_lowercase)
+    }
+
     /// Select a previously validated local index as the internal redirect target.
     ///
     /// # Errors

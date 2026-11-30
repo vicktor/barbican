@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 
+from alias_http import compare as compare_alias
 from access_log import compare as compare_access_log
 from mime_http import compare as compare_mime
 from shutdown import compare as compare_shutdown
@@ -221,3 +222,4 @@ if __name__ == "__main__":
     compare_reopen(opts.nginx, opts.barbican, running)
     compare_shutdown(opts.nginx, opts.barbican, running)
     compare_reload(opts.nginx, opts.barbican, running)
+    compare_alias(opts.nginx, opts.barbican, running)

@@ -28,8 +28,8 @@ Graceful reload preserves in-flight downloads, replaces a listener and retains
 the active configuration on parse, log-open and bind errors in nginx comparisons.
 The systemd units support readiness, supervised reloads and optional socket
 activation with an unprivileged service account. The Linux root-start path drops to the configured account before serving.
-Remaining static directives include alias, try_files, return, error_page and
-error_log.
+Literal alias mappings now have differential coverage. Capture-based aliases,
+try_files, return, error_page and error_log remain in phase 2.
 The phase remains open through differential validation and Debian performance
 checks. See [executed verification](validation.md).
 

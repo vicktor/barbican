@@ -10,7 +10,7 @@ Startup always validates the complete serving configuration.
 | --- | --- | --- |
 | `access_log` | Supported within the stated scope | Static regular file paths, combined format (also the default), multiple destinations and off in http, server and location. The final location selects the destinations. |
 | `add_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `alias` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `alias` | Supported within the stated scope | Literal path in a location. Replaces the matched URI prefix or the full URI for a regex. Captures and variables are unsupported. |
 | `allow` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `auth_basic` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `auth_basic_user_file` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

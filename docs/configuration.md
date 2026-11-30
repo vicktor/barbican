@@ -234,3 +234,13 @@ changes require a restart. An already unprivileged process warns when ignoring
 `user`, as nginx does. The packaged dynamic-user service requires no `user`
 directive. Privileged port availability for direct unprivileged binds follows
 the host's kernel policy.
+
+### Static aliases
+
+Inside a location, `alias` replaces its matched prefix. For example,
+`location /photos/ { alias /srv/gallery/; }` serves `/photos/one.jpg` from
+`/srv/gallery/one.jpg`. Preserve the trailing slash on both directory paths.
+An exact or regex location can also serve a single literal file. Relative
+targets resolve under `-p`. A child location inherits the mapping unless it
+declares another alias or root. The media type follows the selected URI.
+Request directories using a trailing slash as for other static locations.

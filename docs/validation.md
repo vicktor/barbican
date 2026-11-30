@@ -314,3 +314,12 @@ Barbican also had no permitted, effective, inheritable or ambient capabilities
 and had set no-new-privileges. Root, missing identities and missing explicit
 account configuration failed before PID publication.
 [Identity comparison](../tests/service/credentials.py)
+
+## Static aliases
+
+The literal-path comparison checks 26 responses from each daemon. It covers
+prefix replacement (including partial filename prefixes), exact and regex
+locations, relative and absolute targets, nested inheritance and root overrides,
+single decoding, index redirection to a different file under the same directory,
+MIME by public filename, GET, HEAD, a partial response and a missing file.
+[Alias comparison](../tests/compat/alias_http.py)

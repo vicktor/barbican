@@ -52,3 +52,5 @@ log directory on a single keep-alive connection.
 
 `reload.py` tests old and new content across a successful HUP and checks
 observable rollback after parse, resource-open and listener-bind failures.
+
+`alias_http.py` compares URI-to-file replacement, nested locations, and MIME types after index redirects.
