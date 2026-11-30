@@ -228,3 +228,21 @@ across hosts and nested locations, empty tables, duplicate mappings across
 blocks, case folding, index redirection, conditional GET, HEAD and byte ranges.
 Both strict configuration checks warned about the duplicate extension.
 [Executable comparison](../tests/compat/mime_http.py)
+
+## Combined access logs
+
+The macOS arm64 release and nginx 1.28.0 served identical requests from the same
+config and port in turn. Both ran in Europe/Madrid within one real clock second.
+The comparison checked four complete files, including pre-existing contents and
+14 new lines, byte for byte. It also checked the local timestamp independently.
+The cases cover the default destination, explicit and implicit combined format,
+multiple logs, host and location inheritance, suppression, index redirects,
+query bytes, Basic usernames, absent/empty/repeated headers and hexadecimal
+escaping. The same keep-alive socket carried 200, 206, 304 and HEAD 404 responses.
+
+The separate GET 404 produced 0 body bytes in Barbican and 153 in nginx.
+Each count agreed with the HTTP payload received. Representation differences
+can therefore produce different combined records. An interrupted-write unit
+case checks the byte counter across header fragments and partial body data.
+The harness also checks both strict config checkers against unavailable log
+paths. [Executable comparison](../tests/compat/access_log.py)

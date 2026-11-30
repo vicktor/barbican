@@ -8,7 +8,7 @@ A Rust web server and reverse proxy targeting nginx configuration compatibility 
 Debian 13 (x86_64/aarch64), with macOS supported for development.
 
 **Pre-alpha.** Barbican serves static HTML over HTTP/1 on a single loopback
-listener. This first phase 2 slice runs on macOS and Linux as an unprivileged user.
+listener. Phase 2 is in progress. The server runs unprivileged on macOS and Linux.
 
 ## Try it locally
 
@@ -35,6 +35,31 @@ media types, received bytes and timings for the page, images, HEAD and a missing
 To request only the first 32 bytes of the running example, use
 `curl -i -H 'Range: bytes=0-31' http://127.0.0.1:18081/`.
 The response carries status 206 and a Content-Range header.
+
+## Phase 2 progress
+
+| Implemented | Verified behavior |
+| --- | --- |
+| Static HTTP/1 and keep-alive | Bounded concurrent reads and responses, GET and HEAD, fresh file reads |
+| Virtual hosts, locations and MIME tables | Host and path selection, index redirects and configured media types compared with nginx |
+| Ranges and cache validation | Single and multipart ranges, ETag and date preconditions |
+| Combined access logs | Inherited destinations, per-location overrides, multiple files and `off` |
+
+The example writes to `examples/static/logs/access.log`. To inspect a request
+while it serves the gallery, use the following commands.
+
+```sh
+curl -s -o /dev/null 'http://127.0.0.1:18081/?view=gallery'
+tail -n 1 examples/static/logs/access.log
+```
+
+With identical requests and configuration, 14 combined records matched nginx
+1.28.0 byte for byte, including local timestamps. A separate missing-file GET
+logged 0 body bytes for Barbican and 153 for nginx, matching the bodies each
+server sent. See the [access log configuration](docs/configuration.md#combined-access-logging)
+and [verification results](docs/validation.md#combined-access-logs).
+Signal handling, log reopening, graceful reload and systemd integration remain
+in phase 2. The [roadmap](docs/roadmap.md) tracks the release gates.
 
 ## Build and verify
 

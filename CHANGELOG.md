@@ -57,3 +57,5 @@
   exact and nested prefix locations, ordered PCRE2 patterns and index redirects.
 - Load nginx MIME tables at HTTP, server and location scope, including empty
   overrides and mappings used by index redirects and byte-range responses.
+- Write file-based combined access logs with the original request, local time,
+  escaped fields and measured body bytes, observing the final location's policy.

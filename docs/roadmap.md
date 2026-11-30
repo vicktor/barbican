@@ -18,6 +18,15 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 | 8 | Debian packaging, SBOM, reproducibility, migration docs, benchmarks | Measured release gates on both Linux architectures |
 | Later | HTTP/3, caching, proxy-wasm, reverse tunnel, active health checks, additional DNS providers and wizard | Separate ADRs and acceptance tests |
 
+### Phase 2 implementation status
+
+Static serving, persistent connections, name and location selection, configured
+MIME tables, ranges, conditional requests and file-based combined access logging
+have executable comparisons against nginx. Next come PID and signal handling,
+including log reopening, then graceful reload, systemd and privilege handling.
+The phase remains open through differential validation and Debian performance
+checks. See [executed verification](validation.md).
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

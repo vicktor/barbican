@@ -170,3 +170,26 @@ location /downloads/ {
     default_type application/octet-stream;
 }
 ```
+
+## Combined access logging
+
+HTTP servers default to `access_log logs/access.log combined;`. Paths are
+relative to the `-p` prefix unless absolute. The parent directory must exist
+and be writable as needed. Strict `-t` and startup open the declared files
+for appending, creating missing files. Destinations must be regular files
+with a non-symlink final component.
+
+```nginx
+access_log logs/site.log combined;
+access_log logs/second-copy.log;
+location /health/ { access_log off; }
+```
+
+These declarations belong inside a server. An HTTP, server or location block
+inherits its parent's destinations until it declares its own. Multiple paths
+at one level each receive a copy. `off` suppresses logging at that level.
+Directory index redirects log in the final location and preserve the original
+request line. Requests rejected before HTTP routing use the default server.
+This release supports the built-in combined format and literal file paths.
+Custom formats, syslog, buffering, conditional logging and log reopening
+remain pending.
