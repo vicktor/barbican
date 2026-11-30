@@ -185,3 +185,14 @@ cache and nginx had 16 observed workers.
 | 32 | 5,205 | 4,982 | 4,537 |
 | 128 | 3,639 | 3,526 | 3,526 |
 | 256 | 3,329 | 3,244 | 3,232 |
+
+### Ordinary GETs after optimizing queued reads
+
+On the same M4 Max, e46189a improved six-gallery burst throughput over e279ffa
+by 4.1%, 4.3% and 3.3% at 32, 128 and 256 active connections. In the same rounds
+it beat nginx 1.28.0 with 16 workers by 14.4%, 11.1% and 3.8%. With 30 galleries
+per socket the respective leads over nginx were 14.9%, 9.5% and 5.0%. The
+median round-level gallery p95 also fell at all three loads in both matrices.
+The release passed the same 112 range/conditional and 22 static HTTP cases.
+The [benchmark report](../benches/results/2026-11-30-m4-max-ordinary-e46189a.md)
+includes the interleaved comparison, per-stage timings and a distinct-path control.
