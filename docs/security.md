@@ -1,7 +1,14 @@
 # Initial threat model
 
 This is a design and acceptance checklist, not a claim that future defenses exist.
-Current surface: local CLI arguments and configuration input. There is no listener.
+Current surface: local CLI arguments, configuration input, a loopback HTTP/1
+listener and files beneath the configured document root. The development server
+requires an unprivileged account and a port of at least 1024. It limits headers
+to 8 KiB and 64 fields, allows 32 connections and eight simultaneous filesystem
+reads, and caps each file at 1 MiB. Header reading has a five-second deadline
+and response handling has a 15-second deadline. The static reader opens path
+components relative to the retained root descriptor and refuses symlinks in
+request paths. Use a document root whose contents are intended for local clients.
 
 ## Assets and trust boundaries
 

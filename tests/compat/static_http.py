@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Serve the same files and configuration through nginx and Barbican over loopback."""
+import argparse
+from contextlib import contextmanager
+from http.client import HTTPConnection
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLE = ROOT / "examples/static"
+INDEX = (EXAMPLE / "html/index.html").read_bytes()
+BINARY = bytes(range(256))
+CASES = [
+    ("GET", "/", INDEX, "text/html"),
+    ("GET", "/index.html?version=1", INDEX, "text/html"),
+    ("HEAD", "/index.html", INDEX, "text/html"),
+    ("GET", "/nested/", BINARY, "text/html"),
+    ("GET", "/page.HTML", INDEX, "text/html"),
+    ("GET", "/photo.jpg", BINARY, "image/jpeg"),
+    ("GET", "/icon.gif", BINARY, "image/gif"),
+    ("GET", "/notes%20file.dat", BINARY, "application/octet-stream"),
+    ("HEAD", "/notes%20file.dat", BINARY, "application/octet-stream"),
+    ("GET", "/empty", b"", "application/octet-stream"),
+]
+
+
+def fetch(port, method, path):
+    conn = HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        conn.request(method, path)
+        response = conn.getresponse()
+        return response.status, response.headers, response.read()
+    finally:
+        conn.close()
+
+
+@contextmanager
+def running(args, port, expected_server):
+    with tempfile.TemporaryFile() as log:
+        proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    log.seek(0)
+                    raise RuntimeError(f"{args[0]} exited during startup: {log.read()!r}")
+                try:
+                    status, headers, _ = fetch(port, "HEAD", "/")
+                except (ConnectionRefusedError, ConnectionResetError):
+                    time.sleep(0.025)
+                    continue
+                assert status == 200 and headers["Server"].lower().startswith(expected_server), headers
+                break
+            else:
+                raise RuntimeError(f"{args[0]} failed to become ready")
+            yield
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+
+
+def compare(nginx, barbican):
+    with tempfile.TemporaryDirectory(prefix="barbican-static-") as temp:
+        prefix = Path(temp)
+        html = prefix / "html"
+        (html / "nested").mkdir(parents=True)
+        (prefix / "logs").mkdir()
+        for name, content in {
+            "index.html": INDEX, "nested/index.html": BINARY, "page.HTML": INDEX,
+            "photo.jpg": BINARY, "icon.gif": BINARY, "notes file.dat": BINARY, "empty": b"",
+        }.items():
+            (html / name).write_bytes(content)
+        with socket.socket() as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            port = reservation.getsockname()[1]
+        conf = prefix / "nginx.conf"
+        example = (EXAMPLE / "nginx.conf").read_text().replace(":18081;", f":{port};")
+        for directory, files in [
+            ("inherited", {"home.dat": b"http index", "check.dat": b"http root"}),
+            ("overridden", {"custom.bin": b"server index", "check.dat": b"server root"}),
+        ]:
+            (prefix / directory).mkdir()
+            for name, content in files.items():
+                (prefix / directory / name).write_bytes(content)
+        listen = f"listen 127.0.0.1:{port};"
+        inherited = "root inherited; index home.dat; default_type application/x-inherited;"
+        overridden = "root overridden; index custom.bin; default_type application/x-overridden;"
+        scenarios = [
+            (example, CASES),
+            (
+                f"events {{}} http {{ server {{ {listen} }} {inherited} }}",
+                [
+                    ("GET", "/", b"http index", "application/x-inherited"),
+                    ("GET", "/check.dat", b"http root", "application/x-inherited"),
+                ],
+            ),
+            (
+                f"events {{}} http {{ {inherited} server {{ {listen} {overridden} }} }}",
+                [
+                    ("GET", "/", b"server index", "application/x-overridden"),
+                    ("GET", "/check.dat", b"server root", "application/x-overridden"),
+                ],
+            ),
+            (
+                f"events {{}} http {{ server {{ {listen} root html; }} }}",
+                [
+                    ("GET", "/", INDEX, "text/html"),
+                    ("GET", "/notes%20file.dat", BINARY, "text/plain"),
+                ],
+            ),
+        ]
+        common = ["-p", str(prefix) + "/", "-c", str(conf)]
+        for config_text, cases in scenarios:
+            conf.write_text(config_text)
+            for binary, extra, server in [(nginx, ["-g", "daemon off; master_process off;"], "nginx"),
+                                          (barbican, [], "barbican")]:
+                subprocess.run([binary, "-t", *common], check=True, capture_output=True, timeout=10)
+                with running([binary, *common, *extra], port, server):
+                    for method, path, content, content_type in cases:
+                        status, headers, body = fetch(port, method, path)
+                        assert status == 200, (server, method, path, status)
+                        assert headers["Content-Type"] == content_type, (server, path, headers)
+                        assert int(headers["Content-Length"]) == len(content), (server, path, headers)
+                        assert body == (b"" if method == "HEAD" else content), (server, method, path)
+                    if config_text == example:
+                        assert fetch(port, "GET", "/missing.html")[0] == 404
+                        (html / "index.html").write_bytes(b"changed on disk\n")
+                        assert fetch(port, "GET", "/")[2] == b"changed on disk\n"
+                        (html / "index.html").write_bytes(INDEX)
+        print(f"Passed {sum(len(cases) for _, cases in scenarios) + 2} static HTTP cases "
+              f"across {len(scenarios)} configurations on both nginx and Barbican.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--nginx", required=True)
+    parser.add_argument("--barbican", default=str(ROOT / "target/debug/barbican"))
+    opts = parser.parse_args()
+    compare(opts.nginx, opts.barbican)

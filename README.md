@@ -7,9 +7,24 @@
 A Rust web server and reverse proxy targeting nginx configuration compatibility on
 Debian 13 (x86_64/aarch64), with macOS supported for development.
 
-**Pre-alpha: configuration parsing works; this is not a functioning web server.**
-No nginx runtime directive is currently claimed compatible. No performance results
-are available. The CLI fails rather than pretending to serve traffic.
+**Pre-alpha.** Barbican serves static HTML over HTTP/1 on a single loopback
+listener. This first phase 2 slice runs on macOS and Linux as an unprivileged user.
+
+## Try it locally
+
+From the repository root, validate the example and start the foreground server.
+
+```sh
+cargo build --locked --bin barbican
+./target/debug/barbican -t -p "$PWD/examples/static" -c nginx.conf
+./target/debug/barbican -p "$PWD/examples/static" -c nginx.conf
+```
+
+Open [the local site](http://127.0.0.1:18081/) or run
+`curl -i http://127.0.0.1:18081/` in a second terminal. The response carries
+`Server: Barbican`. Edit [index.html](examples/static/html/index.html) and
+refresh to see the change. Press Ctrl-C in the server terminal to stop it.
+The [example configuration](examples/static/nginx.conf) also works with nginx.
 
 ## Build and verify
 
@@ -42,9 +57,10 @@ expands literal/glob includes with cycle/resource checks, and offers -t/-T,
 -c/-p/-g, -v/-V and -q. Includes are relative to the main configuration directory,
 as nginx resolves them. -T preserves raw file contents, including non-UTF-8 bytes.
 
-Strict -t rejects unimplemented semantics. Explicit barbican_compat lenient
-emits warnings and checks syntax/loading only. There is no server, ACME client,
-control socket or administration behavior yet; those commands fail clearly.
+Strict -t validates the supported static configuration and rejects unimplemented
+semantics. Explicit barbican_compat lenient checks syntax and loading with
+warnings. Startup always requires a supported configuration. TLS, proxying,
+reload and the administration CLI are scheduled for later work.
 See [parser scope and limits](docs/configuration.md), [phase 1 status](docs/phase-1-status.md)
 and [executed verification](docs/validation.md). No 100% compatibility claim is made.
 
@@ -56,10 +72,9 @@ and [executed verification](docs/validation.md). No 100% compatibility claim is 
 - [Compatibility matrix](docs/compat-matrix.md)
 - [Dependency review](docs/dependencies.md)
 
-Security takes precedence over compatibility; both take precedence over speed.
-Runtime crates deliberately have no public implementation yet. Empty crates reserve
-module boundaries; they do not return fake success. Future dependencies are not
-linked until the corresponding implementation needs them.
+Security takes precedence over compatibility and speed. The static implementation
+buffers files up to 1 MiB and accepts GET and HEAD. Ranges, conditional requests,
+virtual hosts, locations and performance benchmarks remain open in phase 2.
 
 Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 Package names are local only (`publish = false`); crates.io publication is undecided.

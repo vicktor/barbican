@@ -49,13 +49,14 @@ An include is processed when its header is complete, before the next directive
 in the same source is read.
 -q hides successful summaries but preserves warnings/notices. -v/-V, -h/--help
 are available. The CLI uses exit 0 for a completed check and exit 1 for errors.
--s recognizes reload/stop/quit/reopen but fails without sending signals. All
-future administration commands fail without changes. No server can start.
+-s recognizes reload/stop/quit/reopen and reports that these operations are
+pending. Administration commands are scheduled for later phases.
 
-Strict is the default. All serving semantics fail with source and an alternative.
+Strict is the default. Serving directives outside the implemented static
+scope fail with their source and an alternative.
 barbican_compat lenient at top level, including through -g, downgrades unsupported
 semantics to warnings, not syntax errors, I/O failures or malformed policy. A
-notice explicitly says this is a syntax/loading check. worker_processes and
+notice identifies syntax/loading-only checks. worker_processes and
 worker_connections check context, argument count, duplicates and integer range
 before emitting ignored notices. A malformed header is located at the semicolon
 or opening brace, including when it appears on another line.
@@ -79,3 +80,20 @@ after loading the expanded tree, so a syntax error can precede an earlier
 unsupported directive in the diagnostic output. Barbican also limits resource
 use and omits secret-bearing argument previews in diagnostics. These limits apply
 to this configuration checker and its demonstrated corpus.
+
+## First static server
+
+The [runnable example](../examples/static/nginx.conf) uses an empty `events`
+block and one `http` block containing one `server`. Specify a numeric loopback
+address and a port of at least 1024. Set a literal `root` in the HTTP or server
+context. Relative roots resolve under the command-line prefix. `index` accepts
+one literal filename and defaults to `index.html`. `default_type` supplies the
+media type for unknown extensions and defaults to `text/plain`. Both settings
+can be inherited from `http`. The built-in nginx extension table covers HTML,
+GIF and JPG. A GET reads the current regular file. A HEAD returns its headers.
+
+Start the foreground process as an unprivileged user. Each connection handles
+one request. A directory URL ending in a slash resolves the configured index.
+Use the trailing slash when requesting a directory. Requests below the configured
+root refuse symlinks. Files larger than 1 MiB return 413. The daemon applies
+strict configuration checks even when the operator used lenient mode for `-t`.

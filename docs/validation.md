@@ -102,3 +102,22 @@ Hosted [cross-platform CI](https://github.com/vicktor/barbican/actions/runs/4645
 and [fuzz smoke](https://github.com/vicktor/barbican/actions/runs/46451108129)
 passed. Linux ran 94 differential checks, including a raw, non-UTF-8 matched
 filename. GitHub retried the macOS job after a runner capacity cancellation.
+
+## First native static HTTP slice (2026-11-30)
+
+On macOS arm64, the example passed strict `barbican -t`. The normal foreground
+command bound 127.0.0.1:18081 and returned HTTP 200, `Server: Barbican`,
+`Content-Type: text/html` and the example's exact 603 bytes. A separate nginx
+listener on port 18080 returned the same bytes.
+
+The [static differential](../tests/compat/static_http.py) passed 18 HTTP cases
+across four configurations on both nginx 1.28.0 and Barbican. Checks include
+GET and HEAD, missing files, re-reading edited content, built-in and fallback
+media types, and inherited and overridden roots and index names. The macOS
+configuration differential still passed all 93 checks.
+
+Pinned Rust 1.100.1 and MSRV 1.98.1 each passed 61 workspace tests on macOS.
+Both formatting checks, strict Clippy, both lockfile audits/license checks and
+the release build passed. Host and location selection, full MIME tables, ranges,
+conditional requests, access logging, reload, systemd and performance comparison
+remain open for phase 2.

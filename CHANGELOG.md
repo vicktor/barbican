@@ -36,3 +36,10 @@
   strict result for each configuration, as confirmed by the owner.
 - Pass the agreed corpus and source-location gates and complete a 3,601-second
   parser fuzz campaign. See docs/phase-1-status.md.
+
+### Phase 2 (in progress)
+
+- Serve local static files with Tokio and Hyper through the normal CLI.
+- Add strict compilation of the single-server loopback configuration, safe
+  descriptor-relative file reads, GET/HEAD, index files and basic MIME types.
+- Include a runnable local HTML example and an HTTP differential against nginx.

@@ -9,7 +9,7 @@ python3 tests/compat/config_syntax.py --nginx /path/to/nginx
 
 The harness requires a real nginx with HTTP TLS and built-in stream/ssl_preread,
 plus the openssl command for an ephemeral test certificate. It never starts a
-server. Both tools receive identical files; Barbican additionally gets the
+server during the configuration checks. Both tools receive identical files; Barbican additionally gets the
 explicit lenient policy through -g. No runtime directive is marked compatible
 on this evidence. Errors must have equal filenames and line numbers, not merely
 both fail. Include -T output must match byte for byte. Failed infrastructure or
@@ -20,3 +20,9 @@ Linux CI builds a checksum-pinned nginx 1.28.0 with
 do not deploy it. Barbican does not link OpenSSL. These are original test cases,
 not copied nginx-tests cases. Add multiple nginx versions, more malformed input,
 libc-glob edges and full semantic differentials before claiming compatibility.
+
+For the first phase 2 static slice, run `python3 tests/compat/static_http.py
+--nginx /path/to/nginx` from the repository root as an unprivileged user. This
+harness starts each server in turn on the same temporary loopback port and
+serves the same document root with the same site configuration. It checks GET
+and HEAD, content types, status codes, lengths, exact bytes and edits on disk.
