@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./barbican.png" alt="Barbican logo" width="240">
+</p>
+
 # Barbican
 
 A Rust web server and reverse proxy targeting nginx configuration compatibility on
