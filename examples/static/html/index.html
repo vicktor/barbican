@@ -1,19 +1,181 @@
 <!doctype html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Barbican · Prueba local</title>
-  <style>
-    :root { color-scheme: light dark; font: 1.125rem/1.6 system-ui, sans-serif; }
-    main { max-width: 36rem; margin: 15vh auto; padding: 0 1.25rem; }
-    h1 { line-height: 1.15; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f4f0">
+<title>Órbita — Archivo lunar de Barbican</title>
+<style>
+:root { --paper:#f5f4f0; --ink:#20231f; --muted:#575c54; --line:#cecec5; --orange:#ff713b; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace; font:16px/1.5 Inter,"Helvetica Neue",Arial,sans-serif; color:var(--ink); background:var(--paper); }
+* { box-sizing:border-box; }
+body { margin:0; }
+header,main,footer { max-width:1440px; margin:auto; padding-inline:clamp(18px,5vw,80px); }
+header { display:flex; min-height:83px; align-items:center; gap:22px; }
+.brand { display:inline-flex; align-items:center; gap:9px; font-size:25px; font-weight:800; letter-spacing:-1.5px; text-decoration:none; }
+.moon { width:29px; aspect-ratio:1; border-radius:50%; background:repeating-linear-gradient(-36deg,var(--ink) 0 3px,transparent 3px 5px); }
+nav { margin-left:auto; display:flex; align-items:center; gap:clamp(12px,3vw,38px); }
+a { color:inherit; }
+nav a { font-size:14px; text-decoration:none; font-weight:600; }
+nav a:hover,footer a:hover { text-decoration:underline; }
+.local { font:11px var(--mono); padding:5px 9px; border:1px solid var(--line); border-radius:20px; }
+.local::before { content:""; display:inline-block; width:6px; height:6px; background:#51835c; border-radius:50%; margin-right:6px; }
+button { font:inherit; cursor:pointer; color:inherit; }
+button:focus-visible,a:focus-visible { outline:3px solid #e66530; outline-offset:3px; }
+.hero { position:relative; isolation:isolate; overflow:hidden; border-radius:5px; color:#faf9f5; background:#101210; min-height:clamp(430px,36vw,510px); display:flex; align-items:center; }
+.hero-photo { position:absolute; z-index:-2; inset:0 0 0 auto; height:100%; width:67%; object-fit:cover; object-position:50% 0%; }
+.hero::before { content:""; position:absolute; z-index:-1; inset:0; background:linear-gradient(90deg,#101210 8%,#101210fc 30%,#101210db 40%,#10121022 65%,transparent 82%),linear-gradient(0deg,#08090788,transparent 22%); }
+.hero-copy { padding:52px clamp(22px,4.6vw,70px) 90px; }
+.kicker,.tag,.frame,.number,th { font:11px/1.5 var(--mono); letter-spacing:.075em; text-transform:uppercase; }
+.kicker { color:#ff905c; }
+.kicker::before { content:""; display:inline-block; width:23px; height:2px; margin:0 10px 3px 0; background:currentColor; }
+h1 { margin:15px 0 13px; font-size:clamp(60px,6.8vw,103px); font-weight:650; line-height:.91; letter-spacing:-.075em; }
+.hero-copy p { max-width:31ch; color:#dadcd5; margin:20px 0 24px; }
+.action { text-decoration:none; display:inline-flex; gap:20px; align-items:center; border:0; border-radius:3px; background:var(--orange); color:#1c1c19; font-size:14px; font-weight:700; padding:11px 17px; }
+.action:hover { background:#ff895b; }
+.hero-bottom { position:absolute; inset:auto 20px 18px clamp(22px,4.6vw,70px); display:flex; align-items:center; gap:10px; }
+.frame { color:#e4e4dd; margin-right:auto; }
+.round { background:#101210ad; color:white; border:1px solid #ffffff73; border-radius:50%; width:35px; height:35px; }
+.round:hover { background:#454641; }
+section { scroll-margin-top:20px; }
+#coleccion,#pruebas { margin-top:clamp(38px,5vw,70px); }
+.section-head { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:15px; margin-bottom:20px; }
+h2 { margin:0; font-size:clamp(33px,3vw,48px); line-height:1.07; letter-spacing:-.058em; }
+.filters { display:flex; gap:5px; flex-wrap:wrap; }
+.filters button { background:transparent; border:1px solid var(--line); border-radius:20px; padding:5px 12px; font-size:13px; }
+.filters button[aria-pressed=true] { background:var(--ink); color:white; border-color:var(--ink); }
+.grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(12px,1.7vw,26px); }
+.card { display:block; width:100%; text-align:left; border:0; background:transparent; padding:0; }
+[hidden] { display:none !important; }
+.thumb { display:block; position:relative; aspect-ratio:1.42; overflow:hidden; background:#252621; border-radius:3px; }
+.thumb img { width:100%; height:100%; object-fit:cover; transition:transform .24s; }
+.card:first-child img { object-position:center top; }
+.card:hover img { transform:scale(1.035); }
+.number { position:absolute; background:#141611c9; color:white; bottom:8px; left:8px; padding:2px 6px; border-radius:2px; }
+.tag { color:var(--muted); margin:12px 0 3px; display:block; font-size:10px; }
+.card strong { font-size:clamp(16px,1.4vw,22px); letter-spacing:-.035em; }
+#pruebas { padding:27px clamp(15px,3vw,40px); background:#e9e9e2; border-top:2px solid var(--ink); }
+#pruebas p { color:var(--muted); }
+#pruebas h2 { font-size:30px; }
+.scroll { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; text-align:left; font:12px var(--mono); }
+th,td { border-bottom:1px solid #cacdc3; padding:10px 7px; }
+footer { margin:34px auto; font-size:12px; color:var(--muted); display:flex; justify-content:space-between; gap:16px; }
+dialog { background:var(--paper); color:var(--ink); border:0; border-radius:5px; padding:16px; max-width:min(90vw,680px); max-height:92dvh; }
+dialog::backdrop { background:#121410da; }
+dialog img { display:block; max-width:100%; max-height:57vh; margin:auto; object-fit:contain; }
+dialog h2 { font-size:28px; }
+dialog button { float:right; margin:0 0 10px 12px; border:1px solid var(--line); border-radius:15px; background:white; }
+dialog p { margin:.6em 0; }
+@media(max-width:800px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) { header { min-height:64px; gap:8px; } .local { display:none; } nav a { font-size:12px; } .hero { align-items:end; min-height:490px; } .hero-photo { width:100%; height:75%; object-position:50% 29%; } .hero::before { background:linear-gradient(0deg,#101210 3%,#101210e8 34%,#10121067 55%,transparent 76%); } .hero-copy { padding:0 22px 70px; } .hero-copy p { margin:12px 0 16px; } .frame { font-size:9px; } }
+@media(prefers-reduced-motion:reduce) { .thumb img { transition:none; } }
+</style>
 </head>
 <body>
-  <main>
-    <h1>Hola desde localhost.</h1>
-    <p>Estás viendo <code>index.html</code>, leído del disco. Puedes editar el archivo y recargar esta página para ver el cambio.</p>
-  </main>
+<header>
+  <a class="brand" href="./" aria-label="Órbita, inicio"><span class="moon" aria-hidden="true"></span>Órbita</a>
+  <nav aria-label="Principal"><a href="#coleccion">Colección</a><a href="#pruebas">Pruebas HTTP</a></nav>
+  <span class="local">Servidor local</span>
+</header>
+<main>
+  <section class="hero" aria-labelledby="titulo">
+    <img class="hero-photo" id="hero-photo" src="archivo/as11-40-5903.jpg" alt="Buzz Aldrin con el visor dorado sobre la superficie lunar">
+    <div class="hero-copy"><span class="kicker">Misión Apolo 11 · 1969</span>
+      <h1 id="titulo">Archivo<br>lunar.</h1><p>Cuatro fotografías originales de la misión que llevó a los primeros astronautas a la superficie lunar.</p>
+      <a class="action" href="#coleccion">Explorar colección <span aria-hidden="true">↘</span></a>
+    </div>
+    <div class="hero-bottom"><span class="frame" id="frame" aria-live="polite">01 / 04 · AS11-40-5903</span>
+      <button class="round" id="prev" aria-label="Fotografía anterior">←</button><button class="round" id="next" aria-label="Fotografía siguiente">→</button>
+    </div>
+  </section>
+  <section id="coleccion"><div class="section-head"><h2>La colección</h2><div class="filters" aria-label="Filtrar fotografías">
+    <button aria-pressed="true">Todas</button><button aria-pressed="false">Tripulación</button><button aria-pressed="false">Superficie</button><button aria-pressed="false">Equipo</button>
+  </div></div><div class="grid" id="cards"></div></section>
+  <section id="pruebas"><div class="section-head"><h2>Pruebas HTTP</h2><button class="action" id="run">Ejecutar pruebas <span aria-hidden="true">↗</span></button></div>
+    <p>Comprueba la descarga del HTML y los JPEG, una petición HEAD y la respuesta de una ruta inexistente.</p>
+    <div class="scroll"><table><thead><tr><th>Método</th><th>Recurso</th><th>Estado</th><th>Tipo</th><th>Bytes recibidos</th><th>Tiempo</th></tr></thead><tbody id="results"></tbody></table></div>
+    <p id="summary" role="status">Pendiente de ejecución.</p>
+  </section>
+</main>
+<footer><span>Órbita / Archivo lunar</span><span>Fotografía: NASA · Apolo 11</span></footer>
+<dialog id="detail" aria-labelledby="detail-title"><button id="close">Cerrar ×</button><img id="detail-photo" alt=""><p class="tag" id="detail-id"></p><h2 id="detail-title"></h2><p id="caption"></p><a id="source">Ficha original de la NASA ↗</a></dialog>
+<script>
+const photos = [
+  { id:'5903', title:'El visor de Aldrin', group:'Tripulación', alt:'Buzz Aldrin con el visor dorado sobre la superficie lunar', caption:'Neil Armstrong fotografió a Buzz Aldrin junto a una pata del módulo lunar Eagle.' },
+  { id:'5878', title:'Una huella en el regolito', group:'Superficie', alt:'Detalle de la huella de una bota en el polvo lunar', caption:'La cámara de 70 mm registró el relieve de una pisada en el suelo lunar.' },
+  { id:'5927', title:'El módulo Eagle', group:'Equipo', alt:'El módulo lunar Eagle en el lugar del alunizaje', caption:'Aldrin prepara el despliegue de los instrumentos científicos desde el módulo lunar.' },
+  { id:'5875', title:'La bandera desplegada', group:'Tripulación', alt:'Aldrin posa junto a la bandera con el módulo lunar a su izquierda', caption:'Aldrin posa junto a la bandera durante la actividad extravehicular del Apolo 11.' }
+];
+const byId = id => document.getElementById(id);
+const file = photo => 'archivo/as11-40-' + photo.id + '.jpg';
+const number = n => String(n).padStart(2,'0');
+let heroIndex = 0;
+function moveHero(step) {
+  heroIndex = (heroIndex + step + photos.length) % photos.length;
+  const photo = photos[heroIndex];
+  byId('hero-photo').src = file(photo);
+  byId('hero-photo').alt = photo.alt;
+  byId('frame').textContent = number(heroIndex+1) + ' / 04 · AS11-40-' + photo.id;
+}
+byId('prev').onclick = () => moveHero(-1);
+byId('next').onclick = () => moveHero(1);
+function showPhoto(photo) {
+  byId('detail-photo').src = file(photo);
+  byId('detail-photo').alt = photo.alt;
+  byId('detail-title').textContent = photo.title;
+  byId('detail-id').textContent = 'NASA / AS11-40-' + photo.id;
+  byId('caption').textContent = photo.caption;
+  byId('source').href = 'https://images.nasa.gov/details/as11-40-' + photo.id;
+  byId('detail').showModal();
+}
+byId('close').onclick = () => byId('detail').close();
+photos.forEach((photo,i) => {
+  const card = document.createElement('button');
+  card.className = 'card';
+  card.dataset.group = photo.group;
+  card.innerHTML = '<span class="thumb"><img alt=""><span class="number"></span></span><span class="tag"></span><strong></strong>';
+  card.querySelector('img').src = file(photo);
+  card.querySelector('.number').textContent = number(i+1);
+  card.querySelector('.tag').textContent = photo.group;
+  card.querySelector('strong').textContent = photo.title;
+  card.onclick = () => showPhoto(photo);
+  byId('cards').append(card);
+});
+document.querySelectorAll('.filters button').forEach(button => {
+  button.onclick = () => {
+    document.querySelectorAll('.filters button').forEach(b => b.setAttribute('aria-pressed',String(b === button)));
+    document.querySelectorAll('.card').forEach(card => {
+      card.hidden = button.textContent !== 'Todas' && button.textContent !== card.dataset.group;
+    });
+  };
+});
+const probes = [
+  ['GET','./',200,'text/html'], ...photos.map(p => ['GET',file(p),200,'image/jpeg']),
+  ['HEAD',file(photos[0]),200,'image/jpeg'], ['GET','archivo/ausente.jpg',404,null]
+];
+byId('run').onclick = async () => {
+  const button = byId('run');
+  button.disabled = true;
+  byId('summary').textContent = 'Comprobando recursos…';
+  byId('results').replaceChildren();
+  const outcomes = await Promise.all(probes.map(async ([method,url,expected,mime]) => {
+    const row = byId('results').insertRow();
+    const start = performance.now();
+    let passed = false, fields;
+    try {
+      const response = await fetch(url,{ method, cache:'no-store', signal:AbortSignal.timeout(8000) });
+      const size = (await response.arrayBuffer()).byteLength;
+      const type = (response.headers.get('content-type') || '').split(';')[0];
+      passed = response.status === expected && (!mime || type === mime)
+        && (method === 'HEAD' ? size === 0 && Number(response.headers.get('content-length')) > 0 : expected !== 200 || size > 0);
+      fields = [method,url,response.status + (passed ? ' ✓' : ' ✕'),type || '—',size,Math.round(performance.now()-start)+' ms'];
+    } catch { fields = [method,url,'Error','—','—','—']; }
+    fields.forEach(value => row.insertCell().textContent = value);
+    return passed;
+  }));
+  byId('summary').textContent = outcomes.filter(Boolean).length + ' de ' + probes.length + ' comprobaciones correctas.';
+  button.disabled = false;
+};
+</script>
 </body>
 </html>

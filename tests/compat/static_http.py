@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Serve the same files and configuration through nginx and Barbican over loopback."""
 import argparse
+import shutil
 from contextlib import contextmanager
 from http.client import HTTPConnection
 from pathlib import Path
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "examples/static"
 INDEX = (EXAMPLE / "html/index.html").read_bytes()
 BINARY = bytes(range(256))
+PHOTO_PATHS = sorted((EXAMPLE / "html/archivo").glob("*.jpg"))
 CASES = [
     ("GET", "/", INDEX, "text/html"),
     ("GET", "/index.html?version=1", INDEX, "text/html"),
@@ -24,6 +26,7 @@ CASES = [
     ("GET", "/notes%20file.dat", BINARY, "application/octet-stream"),
     ("HEAD", "/notes%20file.dat", BINARY, "application/octet-stream"),
     ("GET", "/empty", b"", "application/octet-stream"),
+    *(("GET", "/archivo/" + photo.name, photo.read_bytes(), "image/jpeg") for photo in PHOTO_PATHS),
 ]
 
 
@@ -72,6 +75,7 @@ def compare(nginx, barbican):
         prefix = Path(temp)
         html = prefix / "html"
         (html / "nested").mkdir(parents=True)
+        shutil.copytree(EXAMPLE / "html/archivo", html / "archivo")
         (prefix / "logs").mkdir()
         for name, content in {
             "index.html": INDEX, "nested/index.html": BINARY, "page.HTML": INDEX,

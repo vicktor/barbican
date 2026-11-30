@@ -25,6 +25,9 @@ Open [the local site](http://127.0.0.1:18081/) or run
 `Server: Barbican`. Edit [index.html](examples/static/html/index.html) and
 refresh to see the change. Press Ctrl-C in the server terminal to stop it.
 The [example configuration](examples/static/nginx.conf) also works with nginx.
+The gallery serves four NASA Apollo 11 photographs from the local document root.
+Open **Pruebas HTTP** and select **Ejecutar pruebas** to inspect live status codes,
+media types, received bytes and timings for the page, images, HEAD and a missing file.
 
 ## Build and verify
 
