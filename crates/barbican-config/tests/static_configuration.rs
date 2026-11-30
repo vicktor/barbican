@@ -19,7 +19,7 @@ fn single_static_server_compiles_with_nginx_defaults() {
     );
     let prefix = Path::new("/srv/demo");
     let config = compile_static(&nodes, prefix).unwrap();
-    assert_eq!(config.files()[0].root, prefix.join("html"));
+    assert_eq!(config.files()[0].root, Some(prefix.join("html")));
     assert_eq!(config.listen.to_string(), "127.0.0.1:18081");
     assert_eq!(config.files()[0].index, "index.html");
     assert_eq!(config.files()[0].default_type, "text/plain");
@@ -44,7 +44,10 @@ fn http_defaults_are_independently_inherited_or_overridden() {
     }",
     );
     let config = compile_static(&nodes, prefix).unwrap();
-    assert_eq!(config.files()[0].root, Path::new("/srv/www"));
+    assert_eq!(
+        config.files()[0].root.as_deref(),
+        Some(Path::new("/srv/www"))
+    );
     assert_eq!(config.files()[0].index, "home.htm");
     assert_eq!(config.files()[0].default_type, "text/html");
     let nodes = directives(
@@ -54,7 +57,7 @@ fn http_defaults_are_independently_inherited_or_overridden() {
     }",
     );
     let config = compile_static(&nodes, prefix).unwrap();
-    assert_eq!(config.files()[0].root, prefix.join("local"));
+    assert_eq!(config.files()[0].root, Some(prefix.join("local")));
     assert_eq!(config.files()[0].index, "about.html");
     assert_eq!(config.files()[0].default_type, "application/octet-stream");
 }
@@ -134,6 +137,12 @@ fn unsupported_or_ambiguous_routes_fail_at_the_directive() {
     for declaration in [
         "location /outer { location @internal {} }",
         "location @internal { location /child {} }",
+        "return;",
+        "return /local;",
+        "return 600;",
+        "return 200 a b;",
+        "return 200 $unknown;",
+        "return 200 ok; return invalid;",
         "try_files /only;",
         "try_files /file =404; try_files /another =410;",
         "try_files /$unsupported =404;",

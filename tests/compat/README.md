@@ -56,3 +56,5 @@ observable rollback after parse, resource-open and listener-bind failures.
 `alias_http.py` compares URI-to-file replacement, nested locations, and MIME types after index redirects.
 
 `try_files.py` compares ordered filesystem probes, query handling, named and URI fallbacks and redirect loops.
+
+`return_http.py` compares rewrite-phase responses, internal routing, conditional requests and 444 closes.

@@ -91,7 +91,7 @@ Startup always validates the complete serving configuration.
 | `proxy_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `quic` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `real_ip_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `return` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `return` | Supported within the stated scope | Unconditional server/location responses, redirect URLs and connection close (444). Supports request URI, host, scheme, query and method variables on bodyless requests. |
 | `rewrite` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `root` | Supported within the stated scope | One explicit literal document root in http, server or location. Relative paths use the -p prefix. |
 | `scgi_param` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

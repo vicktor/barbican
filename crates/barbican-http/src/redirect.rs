@@ -1,18 +1,14 @@
 //! Directory redirects use the effective URI and the validated request authority.
 use super::{StaticResponse, empty};
-use http_body_util::Full;
 use hyper::{
     Method, StatusCode,
-    body::Bytes,
-    header::{CONTENT_LENGTH, CONTENT_TYPE, HeaderValue, LOCATION},
+    header::{HeaderValue, LOCATION},
     http::uri::Authority,
 };
 use std::net::SocketAddr;
 
 #[derive(Clone)]
-struct LocalLocation(Vec<u8>);
-
-const MOVED: &[u8] = b"<html>\r\n<head><title>301 Moved Permanently</title></head>\r\n<body>\r\n<center><h1>301 Moved Permanently</h1></center>\r\n<hr><center>Barbican</center>\r\n</body>\r\n</html>\r\n";
+pub(super) struct LocalLocation(pub(super) Vec<u8>);
 
 pub(super) fn directory(path: &[u8], query: Option<&str>, method: &Method) -> StaticResponse {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
@@ -33,17 +29,8 @@ pub(super) fn directory(path: &[u8], query: Option<&str>, method: &Method) -> St
         location.push(b'?');
         location.extend_from_slice(args.as_bytes());
     }
-    let mut response = empty(StatusCode::MOVED_PERMANENTLY);
+    let mut response = super::returned::special(StatusCode::MOVED_PERMANENTLY, method);
     response.extensions_mut().insert(LocalLocation(location));
-    response
-        .headers_mut()
-        .insert(CONTENT_TYPE, HeaderValue::from_static("text/html"));
-    response
-        .headers_mut()
-        .insert(CONTENT_LENGTH, HeaderValue::from(MOVED.len()));
-    if method != Method::HEAD {
-        *response.body_mut() = Full::new(Bytes::from_static(MOVED));
-    }
     response
 }
 

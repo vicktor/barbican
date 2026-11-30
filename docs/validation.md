@@ -344,3 +344,18 @@ query replacement and clearing, missing files, explicit statuses, a redirect
 cycle and a ranged download. The fixture checks error status, successful file
 bytes and headers, and redirect destinations.
 [Executable comparison](../tests/compat/try_files.py)
+
+## Terminal rewrite responses
+
+On macOS arm64, release Barbican and nginx 1.28.0 handled 53 requests with the
+same configuration. The comparison covers generated and custom error bodies,
+GET and HEAD, bodyless POST, redirects, variables before and after internal
+routing, an HTTP/1.0 request without Host, and conditional GETs. In both
+servers, GET and HEAD with `return 444;` closed the socket before a response
+and logged status 444 with zero body bytes.
+
+The fixture compares status, destination, media type, entity length and bytes,
+normalizing the product signature in generated HTML. For explicit `return
+304;`, both send an empty body and the configured media type. nginx includes
+`Content-Length: 0` and Barbican's HTTP encoder omits that header on GET.
+[Executable comparison](../tests/compat/return_http.py)

@@ -105,30 +105,13 @@ fn file_body(
 }
 
 fn failure(status: StatusCode, method: &Method) -> Response<Full<Bytes>> {
-    let title = if status == StatusCode::PRECONDITION_FAILED {
-        "412 Precondition Failed"
-    } else {
-        "416 Requested Range Not Satisfiable"
-    };
-    let html = format!(
-        "<html>\r\n<head><title>{title}</title></head>\r\n<body>\r\n<center><h1>{title}</h1></center>\r\n<hr><center>Barbican</center>\r\n</body>\r\n</html>\r\n"
-    );
-    let mut response = empty(status);
+    let mut response = super::returned::special(status, method);
     if status == StatusCode::RANGE_NOT_SATISFIABLE {
         response
             .extensions_mut()
             .insert(hyper::ext::ReasonPhrase::from_static(
                 b"Requested Range Not Satisfiable",
             ));
-    }
-    response
-        .headers_mut()
-        .insert(CONTENT_TYPE, HeaderValue::from_static("text/html"));
-    response
-        .headers_mut()
-        .insert(CONTENT_LENGTH, html.len().into());
-    if method != Method::HEAD {
-        *response.body_mut() = Full::new(html.into());
     }
     response
 }

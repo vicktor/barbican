@@ -7,12 +7,12 @@ mod pending;
 mod ranges;
 mod redirect;
 mod representation;
+mod returned;
 mod routing;
 mod systemd;
 mod try_files;
 
 use std::{
-    convert::Infallible,
     io,
     net::IpAddr,
     sync::{
@@ -220,13 +220,17 @@ async fn serve_connection(
         let reuse = AtomicBool::new(false);
         let scope = AtomicUsize::new(site.logs.default);
         let mut sent = access::Sent::default();
+        let silent_close = AtomicBool::new(false);
         let service = service_fn(|request| async {
-            let response =
-                handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS).await?;
+            let response = handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS).await;
             if let Some(id) = response.extensions().get::<LogScope>() {
                 scope.store(id.0, Ordering::Relaxed);
             }
-            Ok::<_, Infallible>(response)
+            if response.status().as_u16() == 444 {
+                silent_close.store(true, Ordering::Relaxed);
+                return Err(io::Error::other("connection closed by return 444"));
+            }
+            Ok::<_, io::Error>(response)
         });
         let meter = access::Meter {
             inner: &mut stream,
@@ -242,7 +246,9 @@ async fn serve_connection(
             Ok::<_, io::Error>(())
         };
         let result = timeout(RESPONSE_TIMEOUT, send_response).await;
-        let status = if sent.status != 0 {
+        let status = if silent_close.load(Ordering::Relaxed) {
+            444
+        } else if sent.status != 0 {
             sent.status
         } else if result.is_err() {
             408
@@ -342,8 +348,8 @@ async fn handle(
     site: Arc<Site>,
     reuse: &AtomicBool,
     within_budget: bool,
-) -> Result<Response<Full<Bytes>>, Infallible> {
-    let mut response = match validate_request(&request) {
+) -> StaticResponse {
+    let mut response = match validate_request(&request, site.routes.has_returns) {
         Ok(authority) => {
             let tokens = request
                 .headers()
@@ -397,11 +403,11 @@ async fn handle(
             .headers_mut()
             .insert(CONNECTION, HeaderValue::from_static("close"));
     }
-    Ok(response)
+    response
 }
 
 fn normalized_host(routes: &Routes, authority: Option<&Authority>) -> String {
-    if routes.multiple_servers() {
+    if routes.needs_host() {
         authority
             .map_or("", Authority::host)
             .trim_end_matches('.')
@@ -435,12 +441,15 @@ fn request_authority(request: &Request<Incoming>) -> Result<Option<Authority>, S
     Ok(authority)
 }
 
-fn validate_request(request: &Request<Incoming>) -> Result<Option<Authority>, StatusCode> {
+fn validate_request(
+    request: &Request<Incoming>,
+    has_returns: bool,
+) -> Result<Option<Authority>, StatusCode> {
     if representation::repeated_condition(request.headers()) {
         return Err(StatusCode::BAD_REQUEST);
     }
     let authority = request_authority(request)?;
-    if !matches!(*request.method(), Method::GET | Method::HEAD) {
+    if !has_returns && !matches!(*request.method(), Method::GET | Method::HEAD) {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
     if request
@@ -467,10 +476,7 @@ async fn serve_file(
     if parts.method == Method::GET && !representation::has_range_or_condition(&parts.headers) {
         // Origin-form paths start with '/', and a validated authority cannot contain '/'.
         let path = parts.uri.path_and_query().map_or("/", |pq| pq.as_str());
-        let key = site
-            .routes
-            .multiple_servers()
-            .then(|| format!("{host}{path}"));
+        let key = site.routes.needs_host().then(|| format!("{host}{path}"));
         let group = site.pending.join(key.as_deref().unwrap_or(path));
         return group
             .get_or_init(|| read_response(parts, site, host, Some((Arc::clone(&group), key))))
@@ -500,20 +506,24 @@ async fn read_response(
             );
         }
         let mut scope = site.logs.default;
-        let mut response =
-            match site
-                .routes
-                .lookup(&host, parts.uri.path(), parts.uri.query(), &mut scope)
-            {
-                Ok(routing::Target::Directory(path, query)) => {
-                    redirect::directory(&path, Some(&query), &parts.method)
-                }
-                Ok(routing::Target::File(file, mime)) => {
-                    representation::respond(&parts.headers, &parts.method, file, mime)
-                        .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
-                }
-                Err(status) => empty(status),
-            };
+        let mut response = match site.routes.lookup(&host, &parts, &mut scope) {
+            Ok(routing::Target::Return(response)) => response,
+            Ok(routing::Target::Directory(path, query)) => {
+                redirect::directory(&path, Some(&query), &parts.method)
+            }
+            Ok(routing::Target::File(file, mime)) => {
+                representation::respond(&parts.headers, &parts.method, file, mime)
+                    .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
+            }
+            Err(StatusCode::METHOD_NOT_ALLOWED) => {
+                let mut response = empty(StatusCode::METHOD_NOT_ALLOWED);
+                response
+                    .headers_mut()
+                    .insert(ALLOW, HeaderValue::from_static("GET, HEAD"));
+                response
+            }
+            Err(status) => empty(status),
+        };
         if site.logs.file_count() != 0 {
             response.extensions_mut().insert(LogScope(scope));
         }

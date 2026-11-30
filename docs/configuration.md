@@ -273,3 +273,23 @@ a supported variable. Use one to 128 candidates. Each expanded path is limited
 to 8 KiB. Supported final status codes are 200–599 excluding nginx's internal
 444 and 494–499 codes. Other variables, including FastCGI variables, require
 their respective runtime features.
+
+### Terminal responses and redirects
+
+Use `return 200 "ready";` to send a body, `return 404;` to use the generated
+error response, or `return 301 https://$host$request_uri;` to redirect.
+A URL on its own implies 302. A redirect starting with a slash uses the
+request host and listener port. `return 444;` closes the connection and logs
+zero response bytes.
+
+The first return in a server runs before location selection. Within a location
+it precedes file probes. An internal URI, named or index redirect can select
+a location with its own return. A server with an unconditional return can omit
+its root. File-serving scopes still require a configured root.
+
+Expressions accept `$host`, `$scheme`, `$request_method`, `$request_uri`,
+`$uri` / `$document_uri` and `$args` / `$query_string`. The original request
+URI retains its escaping and query through internal redirects. Expansion is
+limited to 128 fragments and 64 KiB. Supported numeric statuses are 200–599
+excluding nginx internal codes 494–499. The static listener accepts bodyless
+requests. Generated HTML identifies Barbican in the footer.

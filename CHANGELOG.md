@@ -39,6 +39,8 @@
 
 ### Phase 2 (in progress)
 
+- Serve unconditional `return` responses and redirects and log silent 444 closes.
+
 - Resolve `try_files` candidates and fallback statuses, URIs and named locations.
 
 - Redirect slashless directories to their public URI with a trailing slash.

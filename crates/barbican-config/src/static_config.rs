@@ -78,7 +78,9 @@ impl StaticConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StaticFiles {
     /// Document root resolved against the configuration prefix.
-    pub root: PathBuf,
+    pub root: Option<PathBuf>,
+    /// Terminal rewrite action declared in this scope.
+    pub return_rule: Option<crate::ReturnRule>,
     /// Probes local to this scope. Child locations have their own policy.
     pub try_files: Option<crate::TryFiles>,
     /// Path mapping applied beneath the root for an alias location.
@@ -161,7 +163,7 @@ pub(crate) fn compile_optional(
     for node in children.iter().filter(|n| n.name.value == b"server") {
         let children = block(node)?;
         let mut address = None;
-        let mut explicit_names = false;
+        let mut primary_name = None;
         for child in children {
             match child.name.value.as_slice() {
                 b"listen" => {
@@ -181,16 +183,7 @@ pub(crate) fn compile_optional(
                     }
                 }
                 b"server_name" => {
-                    if child.children.is_some() || child.arguments.is_empty() {
-                        return Err(error(
-                            child,
-                            "provide at least one hostname followed by a semicolon",
-                        ));
-                    }
-                    explicit_names = true;
-                    for name in &child.arguments {
-                        names.add(child, &name.value, servers.len())?;
-                    }
+                    register_names(child, &mut names, servers.len(), &mut primary_name)?;
                 }
                 _ => {}
             }
@@ -201,7 +194,7 @@ pub(crate) fn compile_optional(
                 "add listen with an explicit loopback address and nonzero port",
             ));
         }
-        if !explicit_names {
+        if primary_name.is_none() {
             names.implicit_empty(servers.len());
         }
         let local = settings(
@@ -212,9 +205,17 @@ pub(crate) fn compile_optional(
             &mut state,
         )?;
         let effective = local.inherit(&http_files);
-        servers.push(compile_locations(
-            node, &effective, None, prefix, &mut files, &mut state,
-        )?);
+        let mut routes = compile_locations(
+            node,
+            &effective,
+            None,
+            prefix,
+            &mut files,
+            &mut state,
+            effective.return_rule.is_some(),
+        )?;
+        routes.primary_name = primary_name.unwrap_or_default();
+        servers.push(routes);
     }
     let implicit_log = prefix.join("logs/access.log");
     if files
@@ -238,6 +239,32 @@ pub(crate) fn compile_optional(
         warnings: state.warnings,
         log_paths: state.log_paths,
     }))
+}
+
+fn register_names(
+    child: &Directive,
+    names: &mut Names,
+    index: usize,
+    primary_name: &mut Option<Vec<u8>>,
+) -> Result<(), ConfigError> {
+    if child.children.is_some() || child.arguments.is_empty() {
+        return Err(error(
+            child,
+            "provide at least one hostname followed by a semicolon",
+        ));
+    }
+    primary_name.get_or_insert_with(|| {
+        let name = &child.arguments[0].value;
+        if name.starts_with(b"~") {
+            name.clone()
+        } else {
+            name.strip_prefix(b".").unwrap_or(name).to_ascii_lowercase()
+        }
+    });
+    for name in &child.arguments {
+        names.add(child, &name.value, index)?;
+    }
+    Ok(())
 }
 
 fn daemon_user(nodes: &[Directive]) -> Result<Option<(String, String)>, ConfigError> {
@@ -370,6 +397,7 @@ fn compile_locations(
     prefix: &Path,
     files: &mut Vec<StaticFiles>,
     state: &mut CompileState,
+    server_returns: bool,
 ) -> Result<StaticServer, ConfigError> {
     if files.len() >= 1024 {
         return Err(error(
@@ -378,13 +406,22 @@ fn compile_locations(
         ));
     }
     let mut routes = StaticServer::new(files.len());
+    let terminal = server_returns || effective.return_rule.is_some();
+    if !terminal && effective.root.is_none() {
+        return Err(error(
+            node,
+            "set an explicit document root in http or server",
+        ));
+    }
     files.push(StaticFiles {
+        return_rule: effective.return_rule.clone(),
         try_files: effective.try_files.clone(),
         alias: effective.alias.clone(),
-        root: effective
-            .root
-            .clone()
-            .ok_or_else(|| error(node, "set an explicit document root in http or server"))?,
+        root: if terminal {
+            None
+        } else {
+            effective.root.clone()
+        },
         index: effective
             .index
             .clone()
@@ -412,7 +449,15 @@ fn compile_locations(
             .ok_or_else(|| error(child, "enclose location settings in braces"))?;
         let local =
             settings(children, prefix, &[b"location"], Some(&matcher), state)?.inherit(effective);
-        let scope = compile_locations(child, &local, Some(&matcher), prefix, files, state)?;
+        let scope = compile_locations(
+            child,
+            &local,
+            Some(&matcher),
+            prefix,
+            files,
+            state,
+            server_returns,
+        )?;
         routes.add(matcher, scope, child)?;
     }
     routes.finish();
@@ -430,7 +475,14 @@ fn settings(
     let mut logging_off = false;
     for node in nodes {
         if !skip.contains(&node.name.value.as_slice()) {
-            if node.name.value == b"try_files" {
+            if node.name.value == b"return" {
+                if skip.contains(&b"server".as_slice()) {
+                    return Err(wrong_context(node));
+                }
+                files
+                    .return_rule
+                    .get_or_insert(crate::ReturnRule::compile(node)?);
+            } else if node.name.value == b"try_files" {
                 if skip.contains(&b"server".as_slice()) {
                     return Err(wrong_context(node));
                 }
@@ -493,6 +545,7 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    return_rule: Option<crate::ReturnRule>,
     try_files: Option<crate::TryFiles>,
     alias: Option<StaticAlias>,
     root: Option<PathBuf>,
@@ -507,6 +560,7 @@ impl FileSettings {
         Self {
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
             try_files: self.try_files,
+            return_rule: self.return_rule,
             alias: if self.root.is_some() {
                 self.alias
             } else {

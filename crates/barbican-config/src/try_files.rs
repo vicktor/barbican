@@ -30,10 +30,14 @@ enum Piece {
     Bytes(Vec<u8>),
     Uri,
     Args,
+    Host,
+    Original,
+    Scheme,
+    Method,
 }
 
 impl PathExpression {
-    fn parse(node: &Directive, mut bytes: &[u8]) -> Result<Self, ConfigError> {
+    pub(crate) fn parse(node: &Directive, mut bytes: &[u8]) -> Result<Self, ConfigError> {
         let mut pieces = Vec::new();
         if bytes.contains(&0) {
             return Err(error(node, "use a path without NUL"));
@@ -42,7 +46,7 @@ impl PathExpression {
             if pieces.len() >= 128 {
                 return Err(error(
                     node,
-                    "use at most 128 fragments per try_files argument",
+                    "use at most 128 fragments per directive argument",
                 ));
             }
             if bytes[0] != b'$' {
@@ -63,6 +67,16 @@ impl PathExpression {
             pieces.push(match &bytes[..end] {
                 b"uri" | b"document_uri" => Piece::Uri,
                 b"args" | b"query_string" => Piece::Args,
+                b"host" if node.name.value == b"return" => Piece::Host,
+                b"scheme" if node.name.value == b"return" => Piece::Scheme,
+                b"request_uri" if node.name.value == b"return" => Piece::Original,
+                b"request_method" if node.name.value == b"return" => Piece::Method,
+                _ if node.name.value == b"return" => {
+                    return Err(error(
+                        node,
+                        "use $host, $scheme, $request_uri, $uri, $args or $request_method",
+                    ));
+                }
                 _ => {
                     return Err(error(
                         node,
@@ -89,12 +103,30 @@ impl PathExpression {
     /// Expand within the caller's path-size budget.
     #[must_use]
     pub fn expand(&self, uri: &[u8], args: &[u8], limit: usize) -> Option<Vec<u8>> {
+        self.expand_request(uri, args, b"", b"", b"", limit)
+    }
+
+    /// Expand a return value with both original and internally redirected request data.
+    #[must_use]
+    pub fn expand_request(
+        &self,
+        uri: &[u8],
+        args: &[u8],
+        host: &[u8],
+        original: &[u8],
+        method: &[u8],
+        limit: usize,
+    ) -> Option<Vec<u8>> {
         let mut result = Vec::new();
         for piece in &self.0 {
             let bytes = match piece {
                 Piece::Bytes(b) => b.as_slice(),
                 Piece::Uri => uri,
                 Piece::Args => args,
+                Piece::Host => host,
+                Piece::Scheme => b"http",
+                Piece::Original => original,
+                Piece::Method => method,
             };
             if bytes.len() > limit - result.len() {
                 return None;

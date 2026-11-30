@@ -10,8 +10,10 @@ pub mod compatibility;
 mod lexer;
 mod loader;
 mod parser;
+mod return_rule;
 mod routing;
 mod static_config;
+pub use return_rule::ReturnRule;
 mod try_files;
 pub use try_files::{Fallback, PathExpression, TryFiles};
 

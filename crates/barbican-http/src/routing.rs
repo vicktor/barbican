@@ -9,13 +9,15 @@ use super::ServeError;
 
 pub(super) struct Routes {
     config: StaticConfig,
-    files: Vec<Files>,
+    files: Vec<Option<Files>>,
+    pub(super) has_returns: bool,
     pub(super) root_count: usize,
 }
 
 pub(super) enum Target {
     File(OpenedFile, HeaderValue),
     Directory(Vec<u8>, String),
+    Return(super::StaticResponse),
 }
 
 pub(super) struct Files {
@@ -50,20 +52,25 @@ impl Routes {
         let mut roots = HashMap::<PathBuf, Arc<DocumentRoot>>::new();
         let mut files = Vec::new();
         for policy in config.files() {
-            let root = match roots.entry(policy.root.clone()) {
+            let Some(path) = &policy.root else {
+                files.push(None);
+                continue;
+            };
+            let root = match roots.entry(path.clone()) {
                 std::collections::hash_map::Entry::Occupied(e) => Arc::clone(e.get()),
                 std::collections::hash_map::Entry::Vacant(e) => {
                     let root = Arc::new(DocumentRoot::open(e.key())?);
                     Arc::clone(e.insert(root))
                 }
             };
-            files.push(Files {
+            files.push(Some(Files {
                 root,
                 index: policy.index.clone(),
                 alias: policy.alias.clone(),
-            });
+            }));
         }
         Ok(Self {
+            has_returns: config.files().iter().any(|f| f.return_rule.is_some()),
             config,
             files,
             root_count: roots.len(),
@@ -78,8 +85,8 @@ impl Routes {
         self.config.send_buffer
     }
 
-    pub(super) fn multiple_servers(&self) -> bool {
-        self.config.multiple_servers()
+    pub(super) fn needs_host(&self) -> bool {
+        self.has_returns || self.config.multiple_servers()
     }
 
     pub(super) fn resolve(
@@ -94,13 +101,14 @@ impl Routes {
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         *scope = server.files;
         let path = RequestPath::parse(raw).map_err(status)?;
-        let id = if server.has_locations() {
-            server
-                .select(&path.normalized())
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-        } else {
-            server.files
-        };
+        let id =
+            if server.has_locations() && self.config.files()[server.files].return_rule.is_none() {
+                server
+                    .select(&path.normalized())
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            } else {
+                server.files
+            };
         *scope = id;
         Ok((server, path))
     }
@@ -108,18 +116,32 @@ impl Routes {
     pub(super) fn lookup(
         &self,
         host: &str,
-        raw: &str,
-        args: Option<&str>,
+        parts: &hyper::http::request::Parts,
         scope: &mut usize,
     ) -> Result<Target, StatusCode> {
         use super::try_files::{Choice, choose};
         use std::borrow::Cow;
-        let (server, mut path) = self.resolve(host, raw, scope)?;
-        let mut query = Cow::Borrowed(args.unwrap_or_default());
+        let (server, mut path) = self.resolve(host, parts.uri.path(), scope)?;
+        let mut query = Cow::Borrowed(parts.uri.query().unwrap_or_default());
         for _ in 0..=10 {
             let id = *scope;
-            let policy = &self.files[id];
             let config = &self.config.files()[id];
+            if let Some(rule) = &config.return_rule {
+                let authority = if host.is_empty() {
+                    &server.primary_name
+                } else {
+                    host.as_bytes()
+                };
+                let mime = config.content_type(path.extension().as_deref());
+                return super::returned::evaluate(rule, authority, &path, &query, parts, mime)
+                    .map(Target::Return);
+            }
+            if !matches!(parts.method, hyper::Method::GET | hyper::Method::HEAD) {
+                return Err(StatusCode::METHOD_NOT_ALLOWED);
+            }
+            let policy = self.files[id]
+                .as_ref()
+                .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
             let file = if let Some(rule) = &config.try_files {
                 match choose(rule, policy, &path, &query, server)? {
                     Choice::File(file) => {
@@ -166,10 +188,14 @@ impl Routes {
                     .select(&path.normalized())
                     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
                 *scope = target_id;
-                let target = &self.files[target_id];
-                if self.config.files()[target_id].try_files.is_some() {
+                if self.config.files()[target_id].try_files.is_some()
+                    || self.config.files()[target_id].return_rule.is_some()
+                {
                     continue;
                 }
+                let target = self.files[target_id]
+                    .as_ref()
+                    .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
                 let file = if Arc::ptr_eq(&target.root, &policy.root)
                     && target.alias.is_none()
                     && policy.alias.is_none()

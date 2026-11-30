@@ -213,6 +213,8 @@ impl Matcher {
 /// Root or nested set of locations and the file policy inherited at this level.
 #[derive(Clone, Debug)]
 pub struct StaticServer {
+    /// First configured server name, used by $host for requests without an authority.
+    pub primary_name: Vec<u8>,
     /// Index into the listener's table of effective file settings.
     pub files: usize,
     exact: HashMap<Vec<u8>, Self>,
@@ -225,6 +227,7 @@ impl StaticServer {
     pub(crate) fn new(files: usize) -> Self {
         Self {
             files,
+            primary_name: Vec::new(),
             exact: HashMap::new(),
             named: HashMap::new(),
             prefixes: Vec::new(),
