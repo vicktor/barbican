@@ -65,7 +65,8 @@ a static library. On musl set `PCRE2_SYS_STATIC=0` to use that discovery path.
 [Upstream security history](https://github.com/PCRE2Project/pcre2/blob/main/SECURITY.md)
 
 On a host with an older development package, build the checksum-pinned 10.49
-archive with a C compiler and make before running Cargo. CI uses the same script.
+archive with a C compiler and make before running Cargo. The build retries a
+failed release download with a fresh redirect and verifies the archive digest. CI uses the same script.
 
 ```sh
 sh scripts/build-routing-pcre2.sh "$PWD/target/routing-pcre2"
