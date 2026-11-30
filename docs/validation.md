@@ -477,3 +477,30 @@ without response errors. Both failed the 90% throughput threshold.
 [Benchmark run](https://github.com/vicktor/barbican/actions/runs/46535570690) ·
 [amd64 trials](../benches/results/2026-12-01-debian13-yield-amd64.json) ·
 [arm64 trials](../benches/results/2026-12-01-debian13-yield-arm64.json)
+
+### Published release binary on a second runner
+
+The main-branch run of `ad4eabf` produced these medians. Each cell gives
+Barbican's rate as a percentage of the nginx rate on that same runner.
+
+| Host and workload | 32 active | 128 active | 256 active |
+| --- | ---: | ---: | ---: |
+| amd64 gallery | 99.8% | 97.0% | 101.0% |
+| amd64 1 KiB | 92.5% | 101.5% | 100.6% |
+| arm64 gallery | 105.3% | 98.3% | 97.0% |
+| arm64 1 KiB | 56.4% | 58.6% | 59.8% |
+
+All 144 timed trials completed; the 1 KiB throughput gate passed on amd64 and
+failed on arm64. The amd64 Barbican and nginx executable digests matched their
+respective digests from the candidate run. Both runners exposed four CPUs.
+The first amd64 host reported an AWS kernel and the second an Azure kernel.
+At 32 connections nginx delivered 210,486 versus 109,394 requests/s across
+those hosts; Barbican delivered 159,541 versus 101,204. The difference in
+relative throughput between those two runs cannot establish a software gain.
+The arm64 release retains the baseline scheduling behavior. The regular CI
+passed on all three platforms, including the Linux system-manager check.
+
+[Native benchmark](https://github.com/vicktor/barbican/actions/runs/46536614935) ·
+[amd64 trials](../benches/results/2026-12-01-debian13-ad4eabf-amd64.json) ·
+[arm64 trials](../benches/results/2026-12-01-debian13-ad4eabf-arm64.json) ·
+[Main CI](https://github.com/vicktor/barbican/actions/runs/46536508082)

@@ -32,9 +32,9 @@ Literal and capture-based aliases have differential coverage. Terminal `return` 
 overrides and bounded recursion. `error_log` has differential coverage for file and stderr routing, severity thresholds, internal redirects and rotation. File and directory
 probes, status fallbacks, URI redirects and named locations have `try_files` comparisons.
 The [Debian comparison](validation.md#debian-static-performance) is published.
-The 1 KiB HTTP/1.1 workload reached 76–79% of nginx on native amd64 and
-56–59% on native arm64 in CI. The 90% target remains open before proceeding
-to the proxy phase.
+The 1 KiB HTTP/1.1 workload met the 90% target on one native amd64 runner;
+the same binaries reached 76–79% on another. The release reached 56–60% on
+arm64. The cross-architecture throughput target remains open before the proxy phase.
 
 ## Release requirements
 

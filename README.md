@@ -40,10 +40,10 @@ The response carries status 206 and a Content-Range header.
 
 The [Debian static benchmark](benches/README.md#debian-static-http-comparison)
 measures complete galleries and the 1 KiB HTTP/1.1 release workload against
-nginx at 32, 128 and 256 active connections. The first native Debian CI runs
-reached 95–107% of nginx on the gallery and 56–71% on the 1 KiB workload.
-Letting ready Linux x86-64 GETs join a pending disk read raised 1 KiB throughput
-to 76–79% of nginx there. The target is 90%. [Measured results](docs/validation.md#debian-static-performance)
+nginx at 32, 128 and 256 active connections. In the published release build, the 1 KiB workload
+reached 92–102% of nginx on one amd64 runner and 76–79% with the same binaries
+on another. It reached 56–60% on arm64. The target is 90% on both architectures.
+[Measured results](docs/validation.md#published-release-binary-on-a-second-runner)
 
 | Implemented | Verified behavior |
 | --- | --- |
