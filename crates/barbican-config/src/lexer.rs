@@ -29,46 +29,26 @@ pub enum TokenKind {
 /// # Errors
 /// Returns a located lexical error or a resource-limit error.
 pub fn lex(path: &Path, bytes: &[u8]) -> Result<Vec<Token>, ConfigError> {
-    tokenize(path, bytes, Limits::default()).map(|(tokens, _)| tokens)
-}
-
-pub(crate) fn tokenize(
-    path: &Path,
-    bytes: &[u8],
-    limits: Limits,
-) -> Result<(Vec<Token>, Span), ConfigError> {
-    let mut lexer = Lexer {
-        bytes,
-        file: Arc::new(path.to_path_buf()),
-        pos: Position {
-            offset: 0,
-            line: 1,
-            column: 1,
-        },
-        after_quote: false,
-        limits,
-    };
-    if bytes.len() > limits.file_bytes {
-        return Err(lexer.error("configuration file byte limit exceeded"));
-    }
+    let mut lexer = Lexer::new(path, bytes, Limits::default(), false)?;
     let mut tokens = Vec::new();
-    while let Some(token) = lexer.next()? {
-        if tokens.len() >= limits.tokens {
-            return Err(ConfigError::new(
-                "configuration token limit exceeded",
-                token.span,
-            ));
-        }
+    while let Some(token) = lexer.next_token()? {
         tokens.push(token);
     }
-    Ok((tokens, lexer.span(lexer.pos)))
+    Ok(tokens)
 }
 
-struct Lexer<'a> {
+pub(crate) struct Lexer<'a> {
     bytes: &'a [u8],
     file: Arc<std::path::PathBuf>,
     pos: Position,
+    // nginx retains the current parameter when refilling its configuration buffer.
+    retained: Position,
+    buffer_end: usize,
+    open_quote: Option<u8>,
     after_quote: bool,
+    word_space: bool,
+    token_count: usize,
+    command_line: bool,
     limits: Limits,
 }
 
@@ -76,9 +56,70 @@ fn whitespace(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\r' | b'\n')
 }
 
-impl Lexer<'_> {
-    fn peek(&self) -> Option<u8> {
-        self.bytes.get(self.pos.offset).copied()
+impl<'a> Lexer<'a> {
+    pub(crate) fn new(
+        path: &Path,
+        bytes: &'a [u8],
+        limits: Limits,
+        command_line: bool,
+    ) -> Result<Self, ConfigError> {
+        let pos = Position {
+            offset: 0,
+            line: 1,
+            column: 1,
+        };
+        let lexer = Self {
+            bytes,
+            file: Arc::new(path.to_path_buf()),
+            pos,
+            retained: pos,
+            buffer_end: limits.token_bytes,
+            open_quote: None,
+            after_quote: false,
+            word_space: false,
+            token_count: 0,
+            command_line,
+            limits,
+        };
+        if bytes.len() > limits.file_bytes {
+            return Err(lexer.error("configuration file byte limit exceeded"));
+        }
+        Ok(lexer)
+    }
+
+    fn peek(&mut self) -> Result<Option<u8>, ConfigError> {
+        let Some(&byte) = self.bytes.get(self.pos.offset) else {
+            return Ok(None);
+        };
+        if self.pos.offset == self.buffer_end {
+            let next_end = self.retained.offset.saturating_add(self.limits.token_bytes);
+            if next_end == self.buffer_end {
+                let message = self.open_quote.map_or_else(
+                    || "too long parameter".to_owned(),
+                    |q| {
+                        format!(
+                            "too long parameter, probably missing terminating \"{}\" character",
+                            char::from(q)
+                        )
+                    },
+                );
+                return Err(ConfigError::new(message, self.span(self.retained)));
+            }
+            self.buffer_end = next_end;
+        }
+        Ok(Some(byte))
+    }
+
+    pub(crate) fn unfinished_word(&self) -> ConfigError {
+        self.error(if self.command_line {
+            "unexpected end of parameter, expecting \";\""
+        } else {
+            "unexpected end of file, expecting \";\" or \"}\""
+        })
+    }
+
+    pub(crate) fn position_span(&self) -> Span {
+        self.span(self.pos)
     }
 
     fn advance(&mut self, byte: u8) {
@@ -103,49 +144,81 @@ impl Lexer<'_> {
         ConfigError::new(message, self.span(self.pos))
     }
 
-    fn next(&mut self) -> Result<Option<Token>, ConfigError> {
+    pub(crate) fn next_token(&mut self) -> Result<Option<Token>, ConfigError> {
         if self.after_quote {
-            if let Some(byte) = self.peek()
+            if let Some(byte) = self.peek()?
                 && !whitespace(byte)
                 && !matches!(byte, b';' | b'{' | b')')
             {
-                return Err(self.error(format!("unexpected \"{}\"", byte.escape_ascii())));
+                let symbol = if byte.is_ascii_graphic() {
+                    char::from(byte).to_string()
+                } else {
+                    byte.escape_ascii().to_string()
+                };
+                return Err(self.error(format!("unexpected \"{symbol}\"")));
             }
+            self.word_space = true;
             self.after_quote = false;
         }
+        if self.word_space {
+            if let Some(byte) = self.peek()?
+                && whitespace(byte)
+            {
+                // The delimiter completes the previous word before the next word starts.
+                self.advance(byte);
+            }
+            self.word_space = false;
+        }
         loop {
-            match self.peek() {
-                Some(byte) if whitespace(byte) => self.advance(byte),
+            match self.peek()? {
+                Some(byte) if whitespace(byte) => {
+                    self.retained = self.pos;
+                    self.advance(byte);
+                }
                 Some(b'#') => {
-                    while let Some(byte) = self.peek() {
-                        self.advance(byte);
+                    self.retained = self.pos;
+                    while let Some(byte) = self.peek()? {
                         if byte == b'\n' {
+                            self.retained = self.pos;
+                            self.advance(byte);
                             break;
                         }
+                        self.advance(byte);
                     }
                 }
                 _ => break,
             }
         }
-        let Some(byte) = self.peek() else {
+        let Some(byte) = self.peek()? else {
             return Ok(None);
         };
         let start = self.pos;
+        self.retained = start;
         let kind = match byte {
             b';' => {
                 self.advance(byte);
+                self.retained = self.pos;
                 TokenKind::Semicolon
             }
             b'{' => {
                 self.advance(byte);
+                self.retained = self.pos;
                 TokenKind::Open
             }
             b'}' => {
                 self.advance(byte);
+                self.retained = self.pos;
                 TokenKind::Close
             }
             _ => TokenKind::Word(self.word()?),
         };
+        if self.token_count >= self.limits.tokens {
+            return Err(ConfigError::new(
+                "configuration token limit exceeded",
+                self.span(start),
+            ));
+        }
+        self.token_count += 1;
         Ok(Some(Token {
             kind,
             span: self.span(start),
@@ -153,33 +226,30 @@ impl Lexer<'_> {
     }
 
     fn word(&mut self) -> Result<Vec<u8>, ConfigError> {
-        let start = self.pos;
-        let quote = self.peek().filter(|b| matches!(b, b'\'' | b'"'));
+        let quote = self.peek()?.filter(|b| matches!(b, b'\'' | b'"'));
         if let Some(byte) = quote {
             self.advance(byte);
+            self.retained = self.pos;
         }
+        self.open_quote = quote;
         let mut value = Vec::new();
         let mut variable = false;
         loop {
-            if self.pos.offset - start.offset > self.limits.token_bytes {
-                return Err(ConfigError::new(
-                    "configuration token byte limit exceeded",
-                    self.span(start),
-                ));
-            }
-            let Some(byte) = self.peek() else {
+            let Some(byte) = self.peek()? else {
                 if quote.is_some() {
-                    return Err(self.error("unexpected end of file, expecting \";\" or \"}\""));
+                    return Err(self.unfinished_word());
                 }
                 break;
             };
             if quote == Some(byte) {
                 self.advance(byte);
+                self.open_quote = None;
                 self.after_quote = true;
                 break;
             }
             if quote.is_none() && (whitespace(byte) || byte == b';' || (byte == b'{' && !variable))
             {
+                self.word_space = whitespace(byte);
                 break;
             }
             self.advance(byte);
@@ -191,18 +261,12 @@ impl Lexer<'_> {
                 variable = byte == b'$' || (byte == b'{' && variable);
             }
         }
-        if self.pos.offset - start.offset > self.limits.token_bytes {
-            return Err(ConfigError::new(
-                "configuration token byte limit exceeded",
-                self.span(start),
-            ));
-        }
         Ok(value)
     }
 
     fn escape(&mut self, value: &mut Vec<u8>) -> Result<(), ConfigError> {
-        let Some(byte) = self.peek() else {
-            return Err(self.error("unexpected end of file, expecting \";\" or \"}\""));
+        let Some(byte) = self.peek()? else {
+            return Err(self.unfinished_word());
         };
         self.advance(byte);
         match byte {

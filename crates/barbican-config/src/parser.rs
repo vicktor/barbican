@@ -1,6 +1,9 @@
 use std::{path::Path, sync::Arc};
 
-use crate::{Argument, ConfigError, Directive, Document, Limits, Source, Span, Token, TokenKind};
+use crate::{
+    Argument, ConfigError, Directive, Document, Limits, Source, Span, Token, TokenKind,
+    lexer::Lexer,
+};
 
 /// Parse nginx syntax without interpreting directives or reading includes.
 ///
@@ -19,13 +22,7 @@ pub fn parse_with_limits(
     bytes: &[u8],
     limits: Limits,
 ) -> Result<Document, ConfigError> {
-    let (tokens, eof) = crate::lexer::tokenize(path, bytes, limits)?;
-    let mut parser = Parser {
-        tokens: tokens.into_iter().peekable(),
-        eof,
-        max_depth: limits.nesting.min(128),
-    };
-    let (directives, _) = parser.block(0)?;
+    let directives = parse_directives(path, bytes, limits, false, |_, _| Ok(None))?;
     Ok(Document {
         source: Source {
             path: Arc::new(path.to_path_buf()),
@@ -35,83 +32,91 @@ pub fn parse_with_limits(
     })
 }
 
-struct Parser {
-    tokens: std::iter::Peekable<std::vec::IntoIter<Token>>,
-    eof: Span,
-    max_depth: usize,
-}
+/// Call the loader at each header before inspecting subsequent syntax. A simple
+/// include can supply replacement directives; other headers return `None`.
+pub(crate) fn parse_directives(
+    path: &Path,
+    bytes: &[u8],
+    limits: Limits,
+    command_line: bool,
+    mut on_header: impl FnMut(&Directive, usize) -> Result<Option<Vec<Directive>>, ConfigError>,
+) -> Result<Vec<Directive>, ConfigError> {
+    let mut lexer = Lexer::new(path, bytes, limits, command_line)?;
+    let mut current = Vec::new();
+    let mut blocks: Vec<(Directive, Vec<Directive>)> = Vec::new();
+    while let Some(token) = lexer.next_token()? {
+        if token.kind == TokenKind::Close {
+            let Some((mut block, parent)) = blocks.pop() else {
+                return Err(unexpected(&token));
+            };
+            block.span.end = token.span.end;
+            block.children = Some(std::mem::replace(&mut current, parent));
+            current.push(block);
+            continue;
+        }
 
-impl Parser {
-    fn block(&mut self, depth: usize) -> Result<(Vec<Directive>, Span), ConfigError> {
-        let mut directives = Vec::new();
-        loop {
-            match self.tokens.peek() {
-                None if depth == 0 => return Ok((directives, self.eof.clone())),
-                None => {
-                    return Err(ConfigError::new(
-                        "unexpected end of file, expecting \"}\"",
-                        self.eof.clone(),
-                    ));
-                }
-                Some(Token {
-                    kind: TokenKind::Close,
-                    ..
-                }) if depth > 0 => {
-                    if let Some(token) = self.tokens.next() {
-                        return Ok((directives, token.span));
-                    }
-                }
-                _ => directives.push(self.directive(depth)?),
+        let node = read_header(&mut lexer, token)?;
+        if command_line && node.children.is_some() {
+            return Err(ConfigError::new(
+                "block directives are not supported in -g option",
+                node.header_terminator,
+            ));
+        }
+        let expansion = on_header(&node, blocks.len())?;
+        if node.children.is_some() {
+            if blocks.len() >= limits.nesting.min(128) {
+                return Err(ConfigError::new(
+                    "configuration nesting limit exceeded",
+                    node.header_terminator,
+                ));
             }
+            blocks.push((node, std::mem::take(&mut current)));
+        } else if let Some(expanded) = expansion {
+            current.extend(expanded);
+        } else {
+            current.push(node);
         }
     }
+    if blocks.is_empty() {
+        Ok(current)
+    } else {
+        Err(ConfigError::new(
+            "unexpected end of file, expecting \"}\"",
+            lexer.position_span(),
+        ))
+    }
+}
 
-    fn directive(&mut self, depth: usize) -> Result<Directive, ConfigError> {
-        let Some(first) = self.tokens.next() else {
-            return Err(ConfigError::new("expected directive", self.eof.clone()));
+fn read_header(lexer: &mut Lexer<'_>, first: Token) -> Result<Directive, ConfigError> {
+    let TokenKind::Word(value) = first.kind else {
+        return Err(unexpected(&first));
+    };
+    let name = Argument {
+        value,
+        span: first.span.clone(),
+    };
+    let mut arguments = Vec::new();
+    loop {
+        let Some(token) = lexer.next_token()? else {
+            return Err(lexer.unfinished_word());
         };
-        let TokenKind::Word(value) = first.kind else {
-            return Err(unexpected(&first));
-        };
-        let name = Argument {
-            value,
-            span: first.span.clone(),
-        };
-        let mut arguments = Vec::new();
-        loop {
-            let Some(token) = self.tokens.next() else {
-                return Err(ConfigError::new(
-                    "unexpected end of file, expecting \";\" or \"}\"",
-                    self.eof.clone(),
-                ));
-            };
-            match token.kind {
-                TokenKind::Word(value) => arguments.push(Argument {
-                    value,
-                    span: token.span,
-                }),
-                TokenKind::Close => return Err(unexpected(&token)),
-                TokenKind::Semicolon | TokenKind::Open => {
-                    let (children, end) = if token.kind == TokenKind::Open {
-                        if depth >= self.max_depth {
-                            return Err(ConfigError::new(
-                                "configuration nesting limit exceeded",
-                                token.span,
-                            ));
-                        }
-                        let (children, end) = self.block(depth + 1)?;
-                        (Some(children), end.end)
-                    } else {
-                        (None, token.span.end)
-                    };
-                    let span = Span { end, ..first.span };
-                    return Ok(Directive {
-                        name,
-                        arguments,
-                        children,
-                        span,
-                    });
-                }
+        match token.kind {
+            TokenKind::Word(value) => arguments.push(Argument {
+                value,
+                span: token.span,
+            }),
+            TokenKind::Close => return Err(unexpected(&token)),
+            TokenKind::Semicolon | TokenKind::Open => {
+                return Ok(Directive {
+                    name,
+                    arguments,
+                    children: (token.kind == TokenKind::Open).then(Vec::new),
+                    span: Span {
+                        end: token.span.end,
+                        ..first.span
+                    },
+                    header_terminator: token.span,
+                });
             }
         }
     }

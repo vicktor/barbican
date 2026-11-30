@@ -96,20 +96,21 @@ pub fn validate(nodes: &[Directive]) -> Result<Vec<Diagnostic>, ConfigError> {
         }
     }
     let mut diagnostics = Vec::new();
-    visit(nodes, b"", mode.unwrap_or(false), &mut diagnostics)?;
+    visit(nodes, None, mode.unwrap_or(false), &mut diagnostics)?;
     Ok(diagnostics)
 }
 
 fn visit(
     nodes: &[Directive],
-    parent: &[u8],
+    parent: Option<&[u8]>,
     lenient: bool,
     output: &mut Vec<Diagnostic>,
 ) -> Result<(), ConfigError> {
+    let mut worker_setting_seen = false;
     for node in nodes {
         let name = node.name.value.as_slice();
         if name == b"barbican_compat" {
-            if !parent.is_empty() {
+            if parent.is_some() {
                 return Err(ConfigError::new(
                     "barbican_compat is only allowed at top level",
                     node.span.clone(),
@@ -119,7 +120,8 @@ fn visit(
         }
         let ignored = matches!(name, b"worker_processes" | b"worker_connections");
         let message = if ignored {
-            validate_worker_setting(node, parent)?;
+            validate_worker_setting(node, parent, worker_setting_seen)?;
+            worker_setting_seen = true;
             "accepted but ignored; does not configure workers or enforce a connection limit"
                 .to_owned()
         } else if name == b"load_module"
@@ -153,35 +155,53 @@ fn visit(
             // These blocks contain arbitrary data keys, not directive names.
             // Their semantics are rejected above; do not mislabel rows unknown.
             if !matches!(name, b"map" | b"geo" | b"types") {
-                visit(children, name, lenient, output)?;
+                visit(children, Some(name), lenient, output)?;
             }
         }
     }
     Ok(())
 }
 
-fn validate_worker_setting(node: &Directive, parent: &[u8]) -> Result<(), ConfigError> {
+fn validate_worker_setting(
+    node: &Directive,
+    parent: Option<&[u8]>,
+    seen: bool,
+) -> Result<(), ConfigError> {
     let is_processes = node.name.value == b"worker_processes";
-    let allowed = if is_processes {
-        parent.is_empty()
+    let (name, allowed) = if is_processes {
+        ("worker_processes", parent.is_none())
     } else {
-        parent == b"events"
+        ("worker_connections", parent == Some(b"events"))
     };
-    let valid = node.arguments.first().is_some_and(|arg| {
-        (is_processes && arg.value == b"auto")
-            || (arg.value.iter().all(u8::is_ascii_digit)
-                && std::str::from_utf8(&arg.value)
-                    .ok()
-                    .and_then(|s| s.parse::<u32>().ok())
-                    .is_some_and(|n| n > 0))
-    });
-    if !allowed || node.children.is_some() || node.arguments.len() != 1 || !valid {
-        return Err(ConfigError::new(
-            "invalid worker setting context, shape or value",
-            node.span.clone(),
-        ));
+    let error = |message| ConfigError::new(message, node.header_terminator.clone());
+    if !allowed {
+        return Err(error(format!("\"{name}\" directive is not allowed here")));
     }
-    Ok(())
+    if node.children.is_some() {
+        return Err(error(format!(
+            "directive \"{name}\" is not terminated by \";\""
+        )));
+    }
+    let [argument] = node.arguments.as_slice() else {
+        return Err(error(format!(
+            "invalid number of arguments in \"{name}\" directive"
+        )));
+    };
+    if seen {
+        return Err(error(format!("\"{name}\" directive is duplicate")));
+    }
+    if is_processes && argument.value == b"auto" {
+        return Ok(());
+    }
+    let number = std::str::from_utf8(&argument.value)
+        .ok()
+        .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|s| s.parse::<isize>().ok());
+    match number {
+        Some(0) if !is_processes => Err(error("worker_connections must be at least 1".to_owned())),
+        Some(_) => Ok(()),
+        None => Err(error(format!("\"{name}\" directive invalid value"))),
+    }
 }
 
 /// Render deterministic Markdown; CI checks this against the committed file.

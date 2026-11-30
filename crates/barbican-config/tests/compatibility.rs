@@ -39,12 +39,49 @@ fn workers_emit_notices_and_validate_values_and_context() {
     );
     for input in [
         "worker_processes nope;",
-        "worker_processes 0;",
+        "worker_processes -1;",
+        "worker_processes +1;",
+        "worker_processes 9223372036854775808;",
+        "events { worker_connections 0; }",
         "worker_connections 10;",
         "events { worker_processes 2; }",
     ] {
         let doc = parse(Path::new("bad.conf"), input.as_bytes()).unwrap();
         assert!(compatibility::validate(&doc.directives).is_err());
+    }
+}
+
+#[test]
+fn worker_header_errors_point_to_the_terminator_and_do_not_echo_values() {
+    for (input, line, reason) in [
+        ("worker_processes\n1 2;", 2, "invalid number of arguments"),
+        (
+            "worker_processes 0;\nworker_processes 1;",
+            2,
+            "is duplicate",
+        ),
+        ("worker_processes 1\n{\n}", 2, "is not terminated"),
+        (
+            "events { worker_connections 2; worker_connections\n2; }",
+            2,
+            "is duplicate",
+        ),
+        ("worker_processes private-value;", 1, "invalid value"),
+        ("'' { worker_processes 2; }", 1, "is not allowed here"),
+    ] {
+        let doc = parse(Path::new("workers.conf"), input.as_bytes()).unwrap();
+        let error = compatibility::validate(&doc.directives).unwrap_err();
+        assert_eq!(error.span.start.line, line);
+        assert!(error.message.contains(reason), "{error}");
+        assert!(!error.message.contains("private-value"));
+    }
+    for value in ["0", "4294967296", "9223372036854775807"] {
+        let input = format!("worker_processes {value};");
+        let doc = parse(Path::new("workers.conf"), input.as_bytes()).unwrap();
+        assert_eq!(
+            compatibility::validate(&doc.directives).unwrap()[0].severity,
+            Severity::Notice
+        );
     }
 }
 

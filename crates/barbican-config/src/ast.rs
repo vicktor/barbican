@@ -80,6 +80,8 @@ pub struct Directive {
     pub arguments: Vec<Argument>,
     /// None for a semicolon directive; Some (possibly empty) for a block.
     pub children: Option<Vec<Self>>,
+    /// Semicolon or opening brace ending the header, used by nginx diagnostics.
+    pub header_terminator: Span,
     /// Whole directive, including its terminator or closing brace.
     pub span: Span,
 }
@@ -100,7 +102,7 @@ pub struct Limits {
     pub file_bytes: usize,
     /// Maximum bytes across all include reads, counting repeated reads.
     pub total_bytes: usize,
-    /// Maximum original bytes in a word.
+    /// Configuration buffer size for scanning a word or comment between refills.
     pub token_bytes: usize,
     /// Maximum lexical tokens per file.
     pub tokens: usize,
@@ -108,6 +110,8 @@ pub struct Limits {
     pub nesting: usize,
     /// Maximum active include depth; always capped at 32.
     pub include_depth: usize,
+    /// Maximum directory entries examined by glob expansion across the whole load.
+    pub glob_entries: usize,
     /// Maximum file reads, including repeated includes.
     pub files: usize,
     /// Maximum expanded directives across all files, counting repeated includes.
@@ -124,6 +128,7 @@ impl Default for Limits {
             nesting: 128,
             include_depth: 32,
             files: 1024,
+            glob_entries: 100_000,
             directives: 100_000,
         }
     }

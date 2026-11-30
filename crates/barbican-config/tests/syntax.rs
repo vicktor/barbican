@@ -106,6 +106,8 @@ fn reports_syntax_error_file_line_and_column() {
         ("a 'b'x;", 1, 6, "unexpected \"x\""),
         ("a \"b\"#x;", 1, 6, "unexpected \"#\""),
         ("a b }", 1, 5, "unexpected \"}\""),
+        (";\nenv 'unfinished", 1, 1, "unexpected \";\""),
+        ("}\nenv \\", 1, 1, "unexpected \"}\""),
     ] {
         let error = parse(Path::new("bad.conf"), input.as_bytes()).unwrap_err();
         assert_eq!(error.span.file.as_path(), Path::new("bad.conf"));
@@ -116,6 +118,34 @@ fn reports_syntax_error_file_line_and_column() {
         );
         assert!(error.message.contains(fragment), "{error}");
     }
+}
+
+#[test]
+fn header_terminators_retain_separate_spans_from_nested_contents() {
+    let bytes = b"events\n { worker_connections 8\n;\n }";
+    let doc = parse(Path::new("multiline.conf"), bytes).unwrap();
+    let events = &doc.directives[0];
+    let worker = &events.children.as_ref().unwrap()[0];
+    for (directive, expected_line, delimiter) in [(events, 2, b'{'), (worker, 3, b';')] {
+        let header_end = &directive.header_terminator;
+        assert_eq!(header_end.start.line, expected_line);
+        assert_eq!(
+            &bytes[header_end.start.offset..header_end.end.offset],
+            &[delimiter]
+        );
+    }
+    assert_eq!(events.span.end.line, 4);
+}
+
+#[test]
+fn nginx_buffer_counts_raw_escaped_bytes_and_resets_after_a_word() {
+    let file = Path::new("limit.conf");
+    let word = br"\?".repeat(2047);
+    let words = [b"env ".as_slice(), &word, b"x; env ", &word, b"x;"].concat();
+    assert!(parse(file, &words).is_ok());
+    let over = [b"env ".as_slice(), &word, b"xx;"].concat();
+    let error = parse(file, &over).unwrap_err();
+    assert_eq!(error.message, "too long parameter");
 }
 
 #[test]
