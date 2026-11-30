@@ -49,8 +49,8 @@ An include is processed when its header is complete, before the next directive
 in the same source is read.
 -q hides successful summaries but preserves warnings/notices. -v/-V, -h/--help
 are available. The CLI uses exit 0 for a completed check and exit 1 for errors.
--s recognizes reload/stop/quit/reopen and reports that these operations are
-pending. Administration commands are scheduled for later phases.
+`-s reopen` sends SIGUSR1 to the running server. The reload, stop and quit
+commands are pending. Administration commands are scheduled for later phases.
 
 Strict is the default. Serving directives outside the implemented static
 scope fail with their source and an alternative.
@@ -191,5 +191,21 @@ at one level each receive a copy. `off` suppresses logging at that level.
 Directory index redirects log in the final location and preserve the original
 request line. Requests rejected before HTTP routing use the default server.
 This release supports the built-in combined format and literal file paths.
-Custom formats, syslog, buffering, conditional logging and log reopening
-remain pending.
+Custom formats, syslog, buffering and conditional logging remain pending.
+
+### PID file and log rotation
+
+Use one main-context `pid run/barbican.pid;` directive to select the PID file.
+Relative paths resolve against `-p`. The default is `logs/nginx.pid`. Create the
+parent directory first and keep it under the service account's control. Use a
+separate prefix or PID path when running nginx and Barbican on the same host.
+For a supported static configuration, `-t` can create an empty PID file and
+preserves the contents of an existing one. Startup writes the foreground
+process ID, and shutdown via TERM or Ctrl-C removes its PID file.
+
+Rename the active log, then run `barbican -p PREFIX -c CONFIG -s reopen` with
+the same configuration and global PID setting as at startup. The command returns
+after delivering SIGUSR1. The server opens each configured file for append,
+creating it if necessary. If a destination cannot reopen, its requests keep
+going to the previous file descriptor. Restore the directory or permissions and
+run the command again. Existing HTTP connections stay open throughout.

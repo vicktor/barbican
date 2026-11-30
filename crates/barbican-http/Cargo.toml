@@ -12,6 +12,7 @@ description = "Barbican: HTTP serving, virtual hosts, locations, rewrites and re
 workspace = true
 
 [dependencies]
+barbican-control = { path = "../barbican-control", version = "0.1.0-dev" }
 barbican-log = { path = "../barbican-log", version = "0.1.0-dev" }
 barbican-config = { path = "../barbican-config", version = "0.1.0-dev" }
 barbican-static = { path = "../barbican-static", version = "0.1.0-dev" }
@@ -20,7 +21,7 @@ http-body-util = "0.1.5"
 hyper = { version = "1.13.0", features = ["http1", "server"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["io-util", "net", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1.54.1", features = ["io-util", "net", "macros", "signal", "rt-multi-thread", "sync", "time"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]

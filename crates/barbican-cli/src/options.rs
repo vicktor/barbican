@@ -93,7 +93,9 @@ impl Options {
                 if !matches!(signal, "reload" | "stop" | "quit" | "reopen") {
                     return Err(format!("invalid signal: {signal}"));
                 }
-                self.action = Action::Signal(signal.into());
+                if !matches!(self.action, Action::Test { .. }) {
+                    self.action = Action::Signal(signal.into());
+                }
             }
             _ => return Err("unsupported option value".into()),
         }

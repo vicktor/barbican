@@ -7,7 +7,8 @@ use std::{
     fs::File,
     io::{self, IoSlice, Write},
     net::IpAddr,
-    path::PathBuf,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
     pin::Pin,
     sync::{Arc, Mutex},
     task::{Context, Poll},
@@ -16,6 +17,7 @@ use std::{
 use tokio::io::AsyncWrite;
 
 pub(super) struct AccessLogs {
+    pid_path: PathBuf,
     files: HashMap<PathBuf, Mutex<File>>,
     scopes: Vec<Arc<Vec<PathBuf>>>,
     pub(super) default: usize,
@@ -25,29 +27,7 @@ impl AccessLogs {
     pub(super) fn open(config: &StaticConfig) -> io::Result<Self> {
         let mut files = HashMap::new();
         for path in config.log_paths() {
-            let fd = open(
-                path,
-                OFlags::WRONLY
-                    | OFlags::CREATE
-                    | OFlags::APPEND
-                    | OFlags::CLOEXEC
-                    | OFlags::NONBLOCK
-                    | OFlags::NOFOLLOW,
-                Mode::from_bits_truncate(0o644),
-            )
-            .map_err(|e| {
-                io::Error::new(
-                    io::Error::from(e).kind(),
-                    format!("opening access log {}: {e}", path.display()),
-                )
-            })?;
-            let file = File::from(fd);
-            if !file.metadata()?.is_file() {
-                return Err(io::Error::other(format!(
-                    "access log {} must be a regular file",
-                    path.display()
-                )));
-            }
+            let file = open_log(path, &config.pid_path)?;
             files.insert(path.to_owned(), Mutex::new(file));
         }
         let scopes = config
@@ -56,10 +36,26 @@ impl AccessLogs {
             .map(|f| Arc::clone(&f.access_logs))
             .collect();
         Ok(Self {
+            pid_path: config.pid_path.clone(),
             files,
             scopes,
             default: config.default_files(),
         })
+    }
+
+    pub(super) fn reopen(&self) {
+        for (path, slot) in &self.files {
+            match open_log(path, &self.pid_path) {
+                Ok(new) => {
+                    *slot
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = new;
+                }
+                Err(error) => {
+                    tracing::error!(path = %path.display(), %error, "reopening access log; retaining previous file");
+                }
+            }
+        }
     }
 
     pub(super) fn file_count(&self) -> usize {
@@ -102,6 +98,43 @@ impl AccessLogs {
             tracing::error!(%error, "access log worker failed");
         }
     }
+}
+
+fn open_log(path: &Path, pid_path: &Path) -> io::Result<File> {
+    let fd = open(
+        path,
+        OFlags::WRONLY
+            | OFlags::CREATE
+            | OFlags::APPEND
+            | OFlags::CLOEXEC
+            | OFlags::NONBLOCK
+            | OFlags::NOFOLLOW,
+        Mode::from_bits_truncate(0o644),
+    )
+    .map_err(|e| {
+        io::Error::new(
+            io::Error::from(e).kind(),
+            format!("opening access log {}: {e}", path.display()),
+        )
+    })?;
+    let file = File::from(fd);
+    let meta = file.metadata()?;
+    match pid_path.metadata() {
+        Ok(pid) if pid.dev() == meta.dev() && pid.ino() == meta.ino() => {
+            return Err(io::Error::other(
+                "pid and access_log refer to the same file",
+            ));
+        }
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    if !meta.is_file() {
+        return Err(io::Error::other(format!(
+            "access log {} must be a regular file",
+            path.display()
+        )));
+    }
+    Ok(file)
 }
 
 #[derive(Default)]

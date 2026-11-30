@@ -93,6 +93,7 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
         tracing::warn!(source = %warning.span, "{}", warning.message);
     }
     let listen = config.listen;
+    let pid_path = config.pid_path.clone();
     let site = Arc::new(Site {
         logs: Arc::new(access::AccessLogs::open(&config)?),
         pending: pending::PendingGets::default(),
@@ -113,51 +114,78 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
         .max_blocking_threads(MAX_FILE_READS)
         .build()?;
     runtime.block_on(async move {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut reopen = signal(SignalKind::user_defined1())?;
+        let mut terminate = signal(SignalKind::terminate())?;
+        let mut interrupt = signal(SignalKind::interrupt())?;
         let listener = TcpListener::bind(listen).await?;
+        let _pid = barbican_control::PidFile::publish(pid_path.clone()).map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("PID file {}: {error}", pid_path.display()),
+            )
+        })?;
+        let logs = Arc::clone(&site.logs);
+        tokio::spawn(async move {
+            while reopen.recv().await.is_some() {
+                let logs = Arc::clone(&logs);
+                if let Err(error) = tokio::task::spawn_blocking(move || logs.reopen()).await {
+                    tracing::error!(%error, "access log reopen worker failed");
+                }
+            }
+        });
         tracing::info!(address = %listen, "static HTTP listener ready");
-        let connections = Arc::new(Semaphore::new(connection_limit(
-            site.routes.root_count + site.logs.file_count(),
-        )));
-        loop {
-            let permit = Arc::clone(&connections)
-                .acquire_owned()
-                .await
-                .map_err(io::Error::other)?;
-            let (stream, peer) = match listener.accept().await {
-                Ok(pair) => pair,
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        io::ErrorKind::Interrupted
-                            | io::ErrorKind::ConnectionAborted
-                            | io::ErrorKind::ConnectionReset
-                    ) =>
-                {
-                    continue;
-                }
-                Err(e)
-                    if matches!(
-                        rustix::io::Errno::from_io_error(&e),
-                        Some(
-                            rustix::io::Errno::MFILE
-                                | rustix::io::Errno::NFILE
-                                | rustix::io::Errno::NOBUFS
-                                | rustix::io::Errno::NOMEM
-                        )
-                    ) =>
-                {
-                    tokio::time::sleep(Duration::from_millis(100)).await;
-                    continue;
-                }
-                Err(e) => return Err(e.into()),
-            };
-            let site = Arc::clone(&site);
-            tokio::spawn(async move {
-                let _connection = permit;
-                serve_connection(stream, site, peer.ip()).await;
-            });
+        tokio::select! {
+            result = accept_connections(listener, site) => result,
+            _ = terminate.recv() => Ok(()),
+            _ = interrupt.recv() => Ok(()),
         }
     })
+}
+
+async fn accept_connections(listener: TcpListener, site: Arc<Site>) -> Result<(), ServeError> {
+    let connections = Arc::new(Semaphore::new(connection_limit(
+        site.routes.root_count + site.logs.file_count(),
+    )));
+    loop {
+        let permit = Arc::clone(&connections)
+            .acquire_owned()
+            .await
+            .map_err(io::Error::other)?;
+        let (stream, peer) = match listener.accept().await {
+            Ok(pair) => pair,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::Interrupted
+                        | io::ErrorKind::ConnectionAborted
+                        | io::ErrorKind::ConnectionReset
+                ) =>
+            {
+                continue;
+            }
+            Err(e)
+                if matches!(
+                    rustix::io::Errno::from_io_error(&e),
+                    Some(
+                        rustix::io::Errno::MFILE
+                            | rustix::io::Errno::NFILE
+                            | rustix::io::Errno::NOBUFS
+                            | rustix::io::Errno::NOMEM
+                    )
+                ) =>
+            {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let site = Arc::clone(&site);
+        tokio::spawn(async move {
+            let _connection = permit;
+            serve_connection(stream, site, peer.ip()).await;
+        });
+    }
 }
 
 fn connection_limit(roots: usize) -> usize {

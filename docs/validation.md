@@ -246,3 +246,18 @@ can therefore produce different combined records. An interrupted-write unit
 case checks the byte counter across header fragments and partial body data.
 The harness also checks both strict config checkers against unavailable log
 paths. [Executable comparison](../tests/compat/access_log.py)
+
+## PID files and access log rotation
+
+On macOS arm64, Barbican and nginx 1.28.0 each served the same configuration
+and requests with a default PID path, a prefix-relative path, and an absolute
+path set with `-g`. Each PID file identified the live foreground process.
+A configuration test preserved the running PID, and TERM removed it at shutdown.
+
+For each configuration the client held one HTTP/1.1 connection open, renamed
+both logs, and sent a marked GET that still appeared in both archived files.
+After `-s reopen`, one log switched to the new file while the destination with
+a missing directory kept accepting records in the old file. A second reopen
+after restoring the directory appended to a prepopulated replacement.
+The final request appeared exactly once in both active files, and both
+archives kept their previous bytes. [Executable comparison](../tests/compat/reopen.py)

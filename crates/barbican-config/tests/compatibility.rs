@@ -133,6 +133,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "index",
             "listen",
             "location",
+            "pid",
             "root",
             "server",
             "server_name",

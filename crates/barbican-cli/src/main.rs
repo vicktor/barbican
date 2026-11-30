@@ -35,7 +35,7 @@ fn run() -> Result<(), String> {
         }
         Action::Help => {
             println!(
-                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-v|-V|-h]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
+                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s reopen] [-v|-V|-h]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
             );
             Ok(())
         }
@@ -50,6 +50,13 @@ fn run() -> Result<(), String> {
                 .try_init()
                 .map_err(|e| e.to_string())?;
             barbican_http::serve(config).map_err(|e| e.to_string())
+        }
+        Action::Signal(ref signal) if signal == "reopen" => {
+            let loaded = load_config(&options)?;
+            let config = barbican_config::compile_static(&loaded.directives, &options.prefix)
+                .map_err(|e| e.to_string())?;
+            barbican_control::reopen(&config.pid_path)
+                .map_err(|e| format!("reopen via {}: {e}", config.pid_path.display()))
         }
         Action::Signal(ref signal) => Err(format!(
             "signal operation {signal} is not implemented; no signal was sent"
@@ -117,6 +124,8 @@ fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
         return Err("unsupported directive semantics; use nginx until the required features are implemented".into());
     }
     if let Some(compiled) = &validation.static_config {
+        barbican_control::check_pid(&compiled.pid_path)
+            .map_err(|e| format!("PID file {}: {e}", compiled.pid_path.display()))?;
         barbican_http::check_access_logs(compiled).map_err(|e| e.to_string())?;
     } else {
         eprintln!("barbican: [notice] syntax/loading check only");

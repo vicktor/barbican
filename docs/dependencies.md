@@ -82,3 +82,9 @@ host's timezone and daylight-saving transitions, and `base64` 0.22.1 for the
 Basic username field. Both crates offer the MIT or Apache-2.0 license. The
 decoder accepts nginx's unpadded input and the formatter emits only the
 username. Workspace and fuzz dependency checks use their committed lockfiles.
+
+Unix signal handling enables Tokio's `signal` feature and uses `select!` to
+stop the accept loop on shutdown. This adds `signal-hook-registry` 1.4.8
+(MIT OR Apache-2.0) and Tokio's `tokio-macros` 2.7.2 (MIT) to the locked
+workspace graph. The control crate uses the existing rustix dependency for
+Unix file flags, process checks and signal delivery.

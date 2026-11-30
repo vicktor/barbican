@@ -13,6 +13,8 @@ use crate::{ConfigError, Directive, ast::initial_span, compatibility};
 /// A compiled listener shared by name-based virtual servers.
 #[derive(Debug, Clone)]
 pub struct StaticConfig {
+    /// PID file resolved against the configuration prefix.
+    pub pid_path: PathBuf,
     /// Explicit unprivileged loopback socket.
     pub listen: SocketAddr,
     names: Names,
@@ -130,6 +132,7 @@ pub(crate) fn compile_optional(
     nodes: &[Directive],
     prefix: &Path,
 ) -> Result<Option<StaticConfig>, ConfigError> {
+    let pid_path = pid_path(nodes, prefix)?;
     let Some(http) = http_block(nodes)? else {
         return Ok(None);
     };
@@ -205,7 +208,11 @@ pub(crate) fn compile_optional(
     {
         state.log_paths.insert(implicit_log);
     }
+    if state.log_paths.contains(&pid_path) {
+        return Err(error(http, "choose different files for pid and access_log"));
+    }
     Ok(Some(StaticConfig {
+        pid_path,
         listen: listen.ok_or_else(|| error(http, "add a server block inside http"))?,
         default: default.unwrap_or(0),
         servers,
@@ -216,12 +223,34 @@ pub(crate) fn compile_optional(
     }))
 }
 
+fn pid_path(nodes: &[Directive], prefix: &Path) -> Result<PathBuf, ConfigError> {
+    let mut path = None;
+    for node in nodes.iter().filter(|n| n.name.value == b"pid") {
+        let bytes = argument(node)?;
+        if bytes.is_empty() || bytes.contains(&0) || bytes.contains(&b'$') {
+            return Err(error(node, "use one literal PID file path"));
+        }
+        #[cfg(unix)]
+        let name = {
+            use std::os::unix::ffi::OsStrExt;
+            Path::new(std::ffi::OsStr::from_bytes(bytes))
+        };
+        #[cfg(not(unix))]
+        let name = Path::new(
+            std::str::from_utf8(bytes)
+                .map_err(|_| error(node, "use a UTF-8 PID file path on this platform"))?,
+        );
+        set_once(&mut path, prefix.join(name), node)?;
+    }
+    Ok(path.unwrap_or_else(|| prefix.join("logs/nginx.pid")))
+}
+
 fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
     let mut http = None;
     let mut events = None;
     for node in nodes {
         match node.name.value.as_slice() {
-            b"barbican_compat" | b"worker_processes" => {}
+            b"barbican_compat" | b"worker_processes" | b"pid" => {}
             b"http" => set_once(&mut http, node, node)?,
             b"events" => {
                 set_once(&mut events, node, node)?;

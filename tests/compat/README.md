@@ -41,3 +41,7 @@ one persistent connection, and fetches identical paths concurrently across hosts
 The static HTTP command also compares combined access logs byte for byte.
 Both processes run in the same time zone and clock second. The fixture checks
 append behavior, destinations, escaping and transmitted body lengths.
+
+The same command runs `reopen.py`, comparing PID publication and cleanup,
+two log destinations across rename and SIGUSR1, and recovery from a missing
+log directory on a single keep-alive connection.

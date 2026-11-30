@@ -21,9 +21,10 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 ### Phase 2 implementation status
 
 Static serving, persistent connections, name and location selection, configured
-MIME tables, ranges, conditional requests and file-based combined access logging
-have executable comparisons against nginx. Next come PID and signal handling,
-including log reopening, then graceful reload, systemd and privilege handling.
+MIME tables, ranges, conditional requests, combined access logging, PID files
+and log rotation via `-s reopen` have executable comparisons against nginx.
+The remaining process work includes fast and graceful shutdown commands,
+graceful reload, systemd integration and privilege handling.
 The phase remains open through differential validation and Debian performance
 checks. See [executed verification](validation.md).
 

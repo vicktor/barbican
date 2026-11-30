@@ -44,6 +44,7 @@ The response carries status 206 and a Content-Range header.
 | Virtual hosts, locations and MIME tables | Host and path selection, index redirects and configured media types compared with nginx |
 | Ranges and cache validation | Single and multipart ranges, ETag and date preconditions |
 | Combined access logs | Inherited destinations, per-location overrides, multiple files and `off` |
+| PID and log rotation | Default and configured PID paths, `-s reopen` and uninterrupted keep-alive during rotation |
 
 The example writes to `examples/static/logs/access.log`. To inspect a request
 while it serves the gallery, use the following commands.
@@ -58,8 +59,14 @@ With identical requests and configuration, 14 combined records matched nginx
 logged 0 body bytes for Barbican and 153 for nginx, matching the bodies each
 server sent. See the [access log configuration](docs/configuration.md#combined-access-logging)
 and [verification results](docs/validation.md#combined-access-logs).
-Signal handling, log reopening, graceful reload and systemd integration remain
-in phase 2. The [roadmap](docs/roadmap.md) tracks the release gates.
+After renaming the log, run the following command from the repository root
+while the server is running. Subsequent requests go to the reopened path.
+
+```sh
+./target/debug/barbican -p "$PWD/examples/static" -c nginx.conf -s reopen
+```
+
+Graceful reload, shutdown commands and systemd integration remain in phase 2. The [roadmap](docs/roadmap.md) tracks the release gates.
 
 ## Build and verify
 

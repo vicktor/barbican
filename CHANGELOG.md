@@ -39,6 +39,9 @@
 
 ### Phase 2 (in progress)
 
+- Support main-context `pid` and `-s reopen` (SIGUSR1). Reopen access logs for
+  append during rotation and retain the previous file if a destination fails.
+
 - Reuse HTTP/1 connections for up to 1,000 validated requests, with a 15-second
   idle timeout and bounded response and filesystem concurrency.
 - Compare the gallery on persistent connections with single-worker and

@@ -217,3 +217,27 @@ fn rejects_unsupported_access_log_forms_at_their_source() {
         assert!(err.message.contains("access_log off"), "{err}");
     }
 }
+
+#[test]
+fn rejects_duplicate_misplaced_and_nonliteral_pid_directives() {
+    for text in [
+        "pid first; pid next; events {}",
+        "pid; events {}",
+        "pid a b; events {}",
+        "pid a {} events {}",
+        "pid '$name'; events {}",
+        "events { pid wrong; }",
+        "events {} http { pid wrong; server { listen 127.0.0.1:18081; root .; } }",
+        "pid logs/access.log; events {} http { server { listen 127.0.0.1:18081; root .; } }",
+    ] {
+        let checked =
+            compatibility::validate_for_test(&directives(text), Path::new("/prefix")).unwrap();
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|d| d.severity == compatibility::Severity::Error),
+            "{text}"
+        );
+    }
+}

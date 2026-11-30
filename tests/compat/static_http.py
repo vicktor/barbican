@@ -12,6 +12,7 @@ import time
 
 from access_log import compare as compare_access_log
 from mime_http import compare as compare_mime
+from reopen import compare as compare_reopen
 from routing_http import compare as compare_routing
 from conditional_http import collect as conditional_cases
 
@@ -64,7 +65,7 @@ def running(args, port, expected_server):
                 break
             else:
                 raise RuntimeError(f"{args[0]} failed to become ready")
-            yield
+            yield proc
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -215,3 +216,4 @@ if __name__ == "__main__":
     compare_routing(opts.nginx, opts.barbican, running)
     compare_mime(opts.nginx, opts.barbican, running)
     compare_access_log(opts.nginx, opts.barbican, running)
+    compare_reopen(opts.nginx, opts.barbican, running)
