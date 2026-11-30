@@ -6,7 +6,7 @@ loader and CLI. They are syntax/loading fixtures, not claims of working hosting.
 | Case | Provenance and adaptation |
 | --- | --- |
 | nginx-org | Official nginx/pkg-oss Debian package config; includes/logs/PID made portable, user omitted; original retained |
-| debian | Debian 13 source package 1.26.3-3+deb13u11; original default vhost and PHP snippet retained, relative include layout and local log/PID paths |
+| debian | Debian 13 source package 1.26.3-3+deb13u11; original default vhost and PHP snippet retained, relative include layout, local log/PID paths and unprivileged test ports |
 | wordpress | Barbican-authored representative WordPress/PHP-FPM configuration with Debian's actual PHP snippet |
 | laravel | Barbican-authored representative Laravel public-root/front-controller configuration |
 | fastapi | Barbican-authored FastAPI/gunicorn Unix upstream configuration |
@@ -29,7 +29,7 @@ Upstream sources:
 - https://laravel.com/docs/deployment#nginx
 - https://docs.gunicorn.org/en/stable/deploy.html
 
-Only filesystem paths and user/log fixture settings are normalized in the two
+Filesystem paths, user/log settings and privileged listener ports are normalized in the two
 portable distribution cases. Original files retain all bytes. The certbot case
 requires temporary test certificates for reference nginx -t; the differential
 harness creates these. Imported production Certbot installations and renewal

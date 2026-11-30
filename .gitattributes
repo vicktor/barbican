@@ -1,0 +1,3 @@
+# Preserve exact parser inputs on checkouts with core.autocrlf.
+fuzz/corpus/** -text
+tests/configs/originals/** -text
