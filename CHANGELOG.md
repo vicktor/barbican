@@ -39,6 +39,9 @@
 
 ### Phase 2 (in progress)
 
+- Publish native Debian amd64 and arm64 gallery and 1 KiB throughput trials.
+  The sustained 1 KiB comparison remains below the 90% nginx target.
+
 - Route daemon and static request error logs by scope and severity. Reopen
   regular-file error destinations on USR1 and send packaged service notices to the journal.
 

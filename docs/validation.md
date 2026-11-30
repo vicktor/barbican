@@ -390,3 +390,57 @@ archived bytes unchanged. The comparison checks severity, client request and
 destination. Diagnostic text, PIDs and timestamps are implementation-specific.
 Barbican omits the original query and authorization header from request diagnostics.
 [Executable comparison](../tests/compat/error_log.py)
+
+
+## Debian static performance
+
+The native Debian 13 CI comparison used four logical CPUs and four nginx
+workers on each architecture. A second native arm64 run used two vCPUs and
+two nginx workers in a Linux VM on the development Mac. Both servers shared
+each host with the client. The release executable's SHA-256 matched between
+the arm64 VM and the arm64 CI runner. nginx was 1.28.0 in all three runs.
+
+Each cell gives the median rate for Barbican / nginx and Barbican's percentage
+of nginx. Six rounds alternated server order after warm-up. The gallery unit
+is one HTML response plus four images. The 1 KiB unit is one HTTP/1.1 GET.
+Asset digests matched before measurement. wrk's response callback checked
+the status and all 1,024 bytes for every completed request.
+
+| Host | Workload | 32 active | 128 active | 256 active |
+| --- | --- | ---: | ---: | ---: |
+| ci-amd64 | gallery (galleries/s) | 2,744 / 2,764 (99.3%) | 2,205 / 2,126 (103.7%) | 1,961 / 2,059 (95.2%) |
+| ci-amd64 | 1KiB (requests/s) | 147,715 / 212,429 (69.5%) | 154,839 / 218,507 (70.9%) | 153,509 / 222,549 (69.0%) |
+| ci-arm64 | gallery (galleries/s) | 2,244 / 2,104 (106.7%) | 1,699 / 1,734 (97.9%) | 1,835 / 1,849 (99.3%) |
+| ci-arm64 | 1KiB (requests/s) | 91,155 / 161,356 (56.5%) | 102,991 / 177,827 (57.9%) | 105,181 / 177,512 (59.3%) |
+| local-arm64 | gallery (galleries/s) | 4,891 / 6,387 (76.6%) | 4,445 / 5,576 (79.7%) | 5,135 / 5,598 (91.7%) |
+| local-arm64 | 1KiB (requests/s) | 219,969 / 291,871 (75.4%) | 206,585 / 308,298 (67.0%) | 192,365 / 307,125 (62.6%) |
+
+The 1 KiB release target is 90% of nginx. Both CI jobs completed the workloads,
+uploaded their raw data and failed the throughput check at all three counts.
+Phase 2 performance work remains open. The raw artifacts include per-trial
+rates and latency, the median and range, server/client CPU seconds, connection
+errors and the observed CPU and worker counts.
+
+[CI run](https://github.com/vicktor/barbican/actions/runs/46534043024) ·
+[amd64 trials](../benches/results/2026-12-01-debian13-ci-amd64.json) ·
+[arm64 trials](../benches/results/2026-12-01-debian13-ci-arm64.json) ·
+[arm64 VM trials](../benches/results/2026-12-01-debian13-local-arm64.json)
+
+On the two-vCPU VM, four alternating trials compared the same binary with one
+Tokio I/O worker and the normal two. At 256 connections, one worker improved
+median gallery throughput from 4,832 to 5,317 galleries/s, while 1 KiB throughput
+fell from 215,878 to 166,267 requests/s. In a separate comparison, raising the
+response admission limit from 32 to 64 yielded 218,113 versus 226,073 requests/s
+at that concurrency. Neither setting improved sustained small-file throughput.
+A sequential in-memory Hyper measurement serving the same 1 KiB response
+200,000 times per trial measured about 357 ns/request with a new HTTP connection
+per request and 253 ns/request with connection reuse. This isolates parser and
+writer setup and excludes file access, socket I/O and task scheduling.
+
+A separate 12-second CPU profile on the local arm64 VM used a release build
+with symbols and frame pointers. At 32 and 256 connections, respectively,
+the server accumulated 3,379 and 3,428 samples. The response flush stack
+accounted for 27.0% and 26.4% of samples, including the write stack at 19.9%
+and 19.4%. Blocking task submission appeared in 8.3% and 9.6%.
+These inclusive shares overlap and measure sampled CPU time. The client
+verified all 2,824,745 and 2,602,263 responses in the two runs.

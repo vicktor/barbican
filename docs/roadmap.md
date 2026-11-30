@@ -31,8 +31,10 @@ activation with an unprivileged service account. The Linux root-start path drops
 Literal and capture-based aliases have differential coverage. Terminal `return` responses cover bodies, redirects and 444. Custom error pages cover local and named targets, external redirects, status
 overrides and bounded recursion. `error_log` has differential coverage for file and stderr routing, severity thresholds, internal redirects and rotation. File and directory
 probes, status fallbacks, URI redirects and named locations have `try_files` comparisons.
-The phase remains open through differential validation and Debian performance
-checks. The [native Debian benchmark](../benches/README.md#debian-static-http-comparison) records each architecture and workload separately. See [executed verification](validation.md).
+The [Debian comparison](validation.md#debian-static-performance) is published.
+The 1 KiB HTTP/1.1 workload reached 69–71% of nginx on native amd64 and
+56–59% on native arm64 in CI. The 90% target remains open before proceeding
+to the proxy phase.
 
 ## Release requirements
 
