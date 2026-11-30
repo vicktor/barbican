@@ -53,3 +53,21 @@ directly for HTTP-date formatting and parsing. Hyper already brings this
 version into the locked dependency graph. Its license is MIT OR Apache-2.0
 and it has no runtime dependencies. Formatting is guarded to its supported
 four-digit year range.
+
+## Routing
+
+Routing uses the safe API of `pcre2` 0.2.11 and `pcre2-sys` 0.2.10 (MIT
+option for both). The native 8-bit PCRE2 library uses BSD-3-Clause with the
+PCRE2 exception. The build checks for PCRE2 10.49 or newer using pkg-config
+0.3.34 (MIT or Apache-2.0). The bindings' bundled 10.46 predates upstream
+security fixes. System library discovery is required, including when linking
+a static library. On musl set `PCRE2_SYS_STATIC=0` to use that discovery path.
+[Upstream security history](https://github.com/PCRE2Project/pcre2/blob/main/SECURITY.md)
+
+On a host with an older development package, build the checksum-pinned 10.49
+archive with a C compiler and make before running Cargo. CI uses the same script.
+
+```sh
+sh scripts/build-routing-pcre2.sh "$PWD/target/routing-pcre2"
+export PKG_CONFIG_PATH="$PWD/target/routing-pcre2/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+```

@@ -1,0 +1,11 @@
+name: Prepare PCRE2 for routing
+description: Use an up-to-date system library or build the pinned release locally
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        if ! pkg-config --atleast-version=10.49 libpcre2-8; then
+          sh scripts/build-routing-pcre2.sh "$RUNNER_TEMP/routing-pcre2"
+          echo "PKG_CONFIG_PATH=$RUNNER_TEMP/routing-pcre2/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+        fi

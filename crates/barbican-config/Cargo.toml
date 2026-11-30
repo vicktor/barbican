@@ -12,7 +12,11 @@ description = "Barbican: nginx configuration syntax, loading, validation and com
 workspace = true
 
 [dependencies]
+pcre2 = "0.2.11"
 thiserror = "2.0.21"
 
 [dev-dependencies]
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+
+[build-dependencies]
+pkg-config = "0.3.34"
