@@ -551,6 +551,12 @@ async fn read_response(
     host: String,
     group: Option<(Arc<tokio::sync::OnceCell<StaticResponse>>, Option<String>)>,
 ) -> StaticResponse {
+    // Let runnable Linux connections join this GET before submitting its disk read.
+    // The blocking worker still seals the group before its first filesystem lookup.
+    #[cfg(target_os = "linux")]
+    if group.is_some() {
+        tokio::task::yield_now().await;
+    }
     let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
         return empty(StatusCode::SERVICE_UNAVAILABLE);
     };
