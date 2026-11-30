@@ -14,9 +14,23 @@ type Group = OnceCell<StaticResponse>;
 #[derive(Default)]
 pub(super) struct PendingGets {
     groups: Mutex<HashMap<String, Weak<Group>>>,
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    reading: Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>,
 }
 
 impl PendingGets {
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    pub(super) fn read_gate(&self, path: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(gate) = reading.get(path).and_then(Weak::upgrade) {
+            return gate;
+        }
+        reading.retain(|_, gate| gate.strong_count() != 0);
+        let gate = Arc::new(tokio::sync::Mutex::new(()));
+        reading.insert(path.to_owned(), Arc::downgrade(&gate));
+        gate
+    }
+
     pub(super) fn join(&self, path: &str) -> Arc<Group> {
         let mut groups = self.groups.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(group) = groups.get(path).and_then(Weak::upgrade) {
@@ -44,6 +58,18 @@ impl PendingGets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    #[test]
+    fn busy_reads_share_a_gate_only_for_the_same_key() {
+        let pending = PendingGets::default();
+        let busy = pending.read_gate("/first");
+        assert!(Arc::ptr_eq(&busy, &pending.read_gate("/first")));
+        assert!(!Arc::ptr_eq(&busy, &pending.read_gate("/second")));
+        drop(busy);
+        let _next = pending.read_gate("/third");
+        assert_eq!(pending.reading.lock().unwrap().len(), 1);
+    }
 
     #[test]
     fn late_requests_get_a_new_read_even_while_an_earlier_reply_is_live() {

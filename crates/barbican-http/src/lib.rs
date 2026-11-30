@@ -557,12 +557,27 @@ async fn read_response(
     if group.is_some() {
         tokio::task::yield_now().await;
     }
+    // Let requests accumulate for the next fresh read while this key is busy.
+    // Acquire the per-key gate first so other paths can use the disk permits.
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    let turn = if let Some((_, key)) = &group
+        && site.responses.available_permits() <= MAX_RESPONSES - 3
+    {
+        let path = key
+            .as_deref()
+            .unwrap_or_else(|| parts.uri.path_and_query().map_or("/", |pq| pq.as_str()));
+        Some(site.pending.read_gate(path).lock_owned().await)
+    } else {
+        None
+    };
     let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
         return empty(StatusCode::SERVICE_UNAVAILABLE);
     };
     tokio::task::spawn_blocking(move || {
         // Keep the permit through the last positional read, including cancellation.
         let _read = permit;
+        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+        let _turn = turn;
         if let Some((group, key)) = group {
             site.pending.seal(
                 key.as_deref()
