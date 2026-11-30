@@ -38,6 +38,10 @@ The response carries status 206 and a Content-Range header.
 
 ## Phase 2 progress
 
+The [Debian static benchmark](benches/README.md#debian-static-http-comparison)
+measures complete galleries and the 1 KiB HTTP/1.1 release workload against
+nginx at 32, 128 and 256 active connections.
+
 | Implemented | Verified behavior |
 | --- | --- |
 | Static HTTP/1 and keep-alive | Bounded concurrent reads and responses, GET and HEAD, fresh file reads |

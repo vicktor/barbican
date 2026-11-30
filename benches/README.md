@@ -73,3 +73,33 @@ Pass `--compare-active 32 128 256` to run a previous/current/nginx comparison
 at all three connection counts. Each count gets a warm-up and 12 consecutive
 rounds. A 35-second pause between counts lets ephemeral ports age on the
 reference Mac. The single-count comparison still defaults to 256 connections.
+
+## Debian static HTTP comparison
+
+The manual **Debian static benchmark** workflow builds the release executable
+and nginx 1.28.0 in Debian 13 on native x86-64 and arm64 GitHub runners. To
+repeat it on a Linux host or Linux VM, run from a clean checkout:
+
+```sh
+docker build --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" \
+  -f benches/debian/Dockerfile -t barbican-debian-bench .
+docker run --rm --network none barbican-debian-bench > results.json
+```
+
+Both servers run unprivileged on loopback with access logging off. nginx uses
+automatic workers, and the report counts live workers. The client verifies
+the SHA-256 of all five gallery assets and the 1 KiB document before timing.
+At 32, 128 and 256 active connections it warms each server, then runs six
+rounds, alternating which server runs first. The gallery client downloads six
+complete galleries per socket and checks every status and length. The 1 KiB
+client uses two wrk threads for five seconds and checks every status and body.
+An incomplete response or socket error invalidates the run.
+
+Raw JSON includes individual rates, p95 latencies, median and range, asset
+and binary digests, CPU affinity, quota, kernel and userspace versions. CPU
+seconds cover each client invocation, including connection setup, and sum
+the nginx master and workers for the nginx measurement. The
+workflow uploads the measurements before checking the release throughput
+target of 90% of nginx on the 1 KiB workload at each sampled concurrency.
+Gallery rates use complete galleries per second. Clients share CPU with both
+servers. Use `--smoke` after the image name for a short harness check.

@@ -1,0 +1,41 @@
+name: Debian static benchmark
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build native Debian 13 release and nginx reference
+        run: docker build --build-arg SOURCE_REVISION="$GITHUB_SHA" -f benches/debian/Dockerfile -t barbican-debian-bench .
+      - name: Measure validated responses over loopback
+        run: docker run --rm --network none barbican-debian-bench > results.json
+      - name: Retain every trial
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: static-debian-${{ matrix.arch }}
+          path: results.json
+          if-no-files-found: error
+      - name: Check the 1 KiB throughput target
+        run: |
+          python3 - <<'PY'
+          import json
+          import sys
+          with open("results.json") as source:
+              data = json.load(source)
+          rows = data["summary"]
+          for row in rows:
+              print(f'{row["workload"]} {row["active"]} connections: {row["ratio"]:.1%} of nginx')
+          sys.exit(any(row["ratio"] < 0.90 for row in rows if row["workload"] == "1KiB"))
+          PY

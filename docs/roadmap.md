@@ -32,7 +32,7 @@ Literal and capture-based aliases have differential coverage. Terminal `return` 
 overrides and bounded recursion. `error_log` has differential coverage for file and stderr routing, severity thresholds, internal redirects and rotation. File and directory
 probes, status fallbacks, URI redirects and named locations have `try_files` comparisons.
 The phase remains open through differential validation and Debian performance
-checks. See [executed verification](validation.md).
+checks. The [native Debian benchmark](../benches/README.md#debian-static-http-comparison) records each architecture and workload separately. See [executed verification](validation.md).
 
 ## Release requirements
 
