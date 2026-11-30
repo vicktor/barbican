@@ -79,6 +79,7 @@ while the server is running. Subsequent requests go to the reopened path.
 
 Use `-s quit` to finish active downloads before exiting, or `-s stop` for
 immediate shutdown. Both commands close the listener and idle keep-alive sockets.
+See the [in-flight download measurements](docs/validation.md#fast-and-graceful-shutdown).
 Use `-s reload` to apply edited configuration and includes while existing
 downloads finish. If loading fails, the current generation stays in service.
 Linux service supervision uses systemd readiness and reload notifications.

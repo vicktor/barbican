@@ -273,6 +273,10 @@ With `quit`, the listener and an idle keep-alive socket closed while the
 download was still active. Both processes delivered all 1,048,576 bytes in order
 and removed their PID file. [Download and signal harness](../tests/compat/shutdown.py)
 
+In the 2026-12-01 macOS arm64 release rerun, the client received 343,586 bytes
+from Barbican and 376,572 from nginx after fast shutdown. Both graceful runs
+delivered all 1,048,576 bytes. The rotation and reload comparisons also passed.
+
 ## Configuration reload
 
 The macOS arm64 release and nginx 1.28.0 accepted an edited include on HUP.
@@ -303,6 +307,9 @@ readiness HEAD to be logged before sending requests over a separate connection.
 The GitHub Linux system-manager job passed direct startup, socket activation,
 two generations of HTTP responses, reload failure reporting and dynamic-user
 checks with journal output explicit for the activated unit.
+The fixture now stages its executable in a temporary directory under `/opt`.
+The runner had rejected execution from `/run` during unit verification. The
+unit files and PID still use `/run`. [Linux rerun](https://github.com/vicktor/barbican/actions/runs/46535977639)
 
 ## Linux privilege drop
 
