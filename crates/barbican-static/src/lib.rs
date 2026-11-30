@@ -230,6 +230,36 @@ impl DocumentRoot {
         Ok(FileType::from_raw_mode(info.st_mode) == FileType::RegularFile)
     }
 
+    /// Select the first existing regular file or directory from an ordered index list.
+    ///
+    /// # Errors
+    /// Reports an invalid index, an inaccessible directory or an unsafe file type.
+    /// An existing directory without any matching index reports forbidden.
+    pub fn select_index<'a>(
+        &self,
+        path: &RequestPath,
+        names: &'a [String],
+    ) -> Result<&'a str, StaticError> {
+        let directory = self.walk(&path.components)?;
+        let parent = directory.as_ref().unwrap_or(&self.directory);
+        for name in names {
+            let info = match statat(
+                parent,
+                OsStr::from_bytes(index_name(name)?),
+                AtFlags::SYMLINK_NOFOLLOW,
+            ) {
+                Ok(info) => info,
+                Err(Errno::NOENT) => continue,
+                Err(error) => return Err(lookup_error(error)),
+            };
+            return match FileType::from_raw_mode(info.st_mode) {
+                FileType::RegularFile | FileType::Directory => Ok(name),
+                _ => Err(StaticError::Forbidden),
+            };
+        }
+        Err(StaticError::Forbidden)
+    }
+
     /// Check a directory candidate without looking for its index.
     ///
     /// # Errors

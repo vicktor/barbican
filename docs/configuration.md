@@ -94,7 +94,11 @@ The [runnable example](../examples/static/nginx.conf) uses an empty `events`
 block and one `http` block containing one `server`. Specify a numeric loopback
 address and a port of at least 1024. Set a literal `root` in the HTTP or server
 context. Relative roots resolve under the command-line prefix. `index` accepts
-one literal filename and defaults to `index.html`. `default_type` supplies the
+up to 128 ordered literal ASCII filenames per scope and defaults to `index.html`.
+For example, `index home.html index.htm;` tries `home.html` first. Repeated
+`index` declarations append locally, and a child declaration replaces the
+inherited list. Selecting a later candidate preserves the query string when
+Barbican looks up the location for the selected URI. `default_type` supplies the
 media type for unknown extensions and defaults to `text/plain`. Both settings
 can be inherited from `http`. Without a configured `types` table, the built-in
 extensions are `html`, `gif` and `jpg`. A GET reads the current regular file. A HEAD returns its headers.

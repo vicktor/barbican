@@ -387,7 +387,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "index",
-        "One literal ASCII filename in http, server or location, inherited unless replaced. Defaults to index.html.",
+        "Up to 128 ordered literal ASCII filenames per scope. Repeated directives append; a child list overrides its parent. Defaults to index.html.",
     ),
     (
         "default_type",

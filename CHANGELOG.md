@@ -39,6 +39,7 @@
 
 ### Phase 2 (in progress)
 
+- Serve ordered literal directory indexes and reselect the matching location.
 - Apply explicit TCP listen backlogs at startup and on live reload.
 - Improved concurrent full static GET throughput on Linux x86-64 by giving ready
   clients one scheduling turn to share a pending disk read before lookup.

@@ -50,6 +50,16 @@ impl Files {
         let Some(alias) = &self.alias else {
             return self.root.open_path(path, &self.index);
         };
+        let local = Self::map_alias(alias, path, server)?;
+        let mut file = self.root.open_path(&local, &self.index)?;
+        file.extension = path.extension();
+        Ok(file)
+    }
+    fn map_alias(
+        alias: &StaticAlias,
+        path: &RequestPath,
+        server: &StaticServer,
+    ) -> Result<RequestPath, StaticError> {
         let mapped = alias
             .map(&path.normalized(), server, barbican_static::MAX_PATH_BYTES)
             .map_err(|error| match error {
@@ -60,9 +70,7 @@ impl Files {
         if !path.directory() {
             local.require_file();
         }
-        let mut file = self.root.open_path(&local, &self.index)?;
-        file.extension = path.extension();
-        Ok(file)
+        Ok(local)
     }
 }
 
@@ -161,7 +169,7 @@ impl Routes {
             let policy = self.files[id]
                 .as_ref()
                 .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-            let file = if let Some(rule) = &config.try_files {
+            let local = if let Some(rule) = &config.try_files {
                 match choose(rule, policy, path, &route.query, server, |p, e| {
                     issues.lookup(config, id, p, e)
                 })? {
@@ -174,7 +182,7 @@ impl Routes {
                         if !path.directory() {
                             return Ok(Target::directory(path, &route.query));
                         }
-                        policy.root.open_path(&local, &policy.index)
+                        Some(local)
                     }
                     Choice::Named(next) => {
                         route.scope = next;
@@ -193,45 +201,40 @@ impl Routes {
                     }
                 }
             } else {
+                None
+            };
+            if path.directory()
+                && (config.index_names().len() > 1
+                    || server.has_locations()
+                    || config.try_files.is_some()
+                    || !config.error_pages.is_empty())
+            {
+                let mapped;
+                let directory = if let Some(candidate) = &local {
+                    candidate
+                } else if let Some(alias) = &policy.alias {
+                    mapped = Files::map_alias(alias, path, server).map_err(status)?;
+                    &mapped
+                } else {
+                    &*path
+                };
+                let name = policy
+                    .root
+                    .select_index(directory, config.index_names())
+                    .map_err(|error| issues.lookup(config, id, path, error))?;
+                path.append_index(name).map_err(status)?;
+                route.scope = server
+                    .select(&path.normalized())
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                continue;
+            }
+            let file = if let Some(local) = local {
+                policy.root.open_path(&local, &policy.index)
+            } else {
                 policy.open(path, server)
             };
             if matches!(file, Err(StaticError::Directory)) {
                 return Ok(Target::directory(path, &route.query));
-            }
-            if path.directory()
-                && (server.has_locations()
-                    || config.try_files.is_some()
-                    || !config.error_pages.is_empty())
-            {
-                let original = match file {
-                    Ok(opened) => Some(opened),
-                    Err(StaticError::TooLarge) => None,
-                    Err(error) => return Err(issues.lookup(config, id, path, error)),
-                };
-                path.append_index(&policy.index).map_err(status)?;
-                let target_id = server
-                    .select(&path.normalized())
-                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-                route.scope = target_id;
-                if self.config.files()[target_id].try_files.is_some()
-                    || self.config.files()[target_id].return_rule.is_some()
-                {
-                    continue;
-                }
-                let target = self.files[target_id]
-                    .as_ref()
-                    .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-                let file = if Arc::ptr_eq(&target.root, &policy.root)
-                    && target.alias.is_none()
-                    && policy.alias.is_none()
-                {
-                    original.ok_or(StatusCode::PAYLOAD_TOO_LARGE)?
-                } else {
-                    target.open(path, server).map_err(|e| {
-                        issues.lookup(&self.config.files()[target_id], target_id, path, e)
-                    })?
-                };
-                return Ok(Target::file(file, &self.config.files()[target_id]));
             }
             let file = file.map_err(|e| issues.lookup(config, id, path, e))?;
             return Ok(Target::file(file, config));

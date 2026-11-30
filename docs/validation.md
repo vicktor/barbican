@@ -277,6 +277,15 @@ In the 2026-12-01 macOS arm64 release rerun, the client received 343,586 bytes
 from Barbican and 376,572 from nginx after fast shutdown. Both graceful runs
 delivered all 1,048,576 bytes. The rotation and reload comparisons also passed.
 
+## Ordered directory indexes
+
+The macOS and Debian arm64 differentials checked 20 GET and HEAD responses
+for ordered candidates, repeated directives, inheritance, aliases, directory
+probes, MIME selection, missing indexes and internal redirects with arguments.
+After deleting the first candidate, both servers selected the next file on the
+existing connection. An index that named a directory produced the same slash
+redirect in the multi-index fixture. [Executable comparison](../tests/compat/index_http.py)
+
 ## TCP listen backlog
 
 nginx 1.28.0 and Barbican accepted socket options on one declaration of a

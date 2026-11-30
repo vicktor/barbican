@@ -35,6 +35,17 @@ fn single_static_server_compiles_with_nginx_defaults() {
 }
 
 #[test]
+fn repeated_index_directives_share_one_probe_limit() {
+    let names = " x".repeat(127);
+    for (extra, valid) in [("", true), (" y", false)] {
+        let nodes = directives(&format!(
+            "events {{}} http {{ root html; server {{ listen 127.0.0.1:8080; index first; index{names}{extra}; }} }}"
+        ));
+        assert_eq!(compile_static(&nodes, Path::new(".")).is_ok(), valid);
+    }
+}
+
+#[test]
 fn http_defaults_are_independently_inherited_or_overridden() {
     let prefix = Path::new("/srv/demo");
     let nodes = directives(
@@ -77,7 +88,7 @@ fn incomplete_or_unsupported_settings_cannot_start_even_in_lenient_mode() {
         "root docs; listen 127.0.0.1:18081; listen 127.0.0.1:18082;",
         "root $host; listen 127.0.0.1:18081;",
         "root docs; root other; listen 127.0.0.1:18081;",
-        "root docs; index a b; listen 127.0.0.1:18081;",
+        "root docs; index; listen 127.0.0.1:18081;",
         "root docs; index ../private; listen 127.0.0.1:18081;",
         "root docs; default_type 'text/html\r\nX:yes'; listen 127.0.0.1:18081;",
         "root docs; listen 127.0.0.1:18081; location /private { deny all; }",

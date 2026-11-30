@@ -97,8 +97,9 @@ pub struct StaticFiles {
     pub try_files: Option<crate::TryFiles>,
     /// Path mapping applied beneath the root for an alias location.
     pub alias: Option<StaticAlias>,
-    /// Filename to look up for directory requests.
+    /// First filename to look up for directory requests.
     pub index: String,
+    index_names: Option<Arc<Vec<String>>>,
     /// Response media type when the default nginx extension table has no match.
     pub default_type: HeaderValue,
     /// Effective combined access log destinations. An empty list disables logging.
@@ -107,6 +108,15 @@ pub struct StaticFiles {
 }
 
 impl StaticFiles {
+    /// Ordered literal filenames to try when resolving a directory.
+    #[must_use]
+    pub fn index_names(&self) -> &[String] {
+        self.index_names.as_ref().map_or_else(
+            || std::slice::from_ref(&self.index),
+            |names| names.as_slice(),
+        )
+    }
+
     /// Resolve a lowercase file extension using this location's effective table and fallback.
     #[must_use]
     pub fn content_type(&self, extension: Option<&str>) -> HeaderValue {
@@ -509,9 +519,12 @@ fn compile_locations(
         } else {
             effective.root.clone()
         },
+        index_names: effective.index.clone(),
         index: effective
             .index
-            .clone()
+            .as_ref()
+            .and_then(|names| names.first())
+            .cloned()
             .unwrap_or_else(|| "index.html".into()),
         default_type: effective
             .default_type
@@ -644,7 +657,7 @@ struct FileSettings {
     alias: Option<StaticAlias>,
     root: Option<PathBuf>,
     access_logs: Option<Arc<Vec<PathBuf>>>,
-    index: Option<String>,
+    index: Option<Arc<Vec<String>>>,
     default_type: Option<HeaderValue>,
     types: Option<Arc<HashMap<String, HeaderValue>>>,
 }
@@ -668,6 +681,35 @@ impl FileSettings {
             default_type: self.default_type.or_else(|| parent.default_type.clone()),
             types: self.types.or_else(|| parent.types.clone()),
         }
+    }
+
+    fn add_indexes(&mut self, node: &Directive) -> Result<(), ConfigError> {
+        let names = Arc::make_mut(self.index.get_or_insert_with(Arc::default));
+        if node.children.is_some()
+            || node.arguments.is_empty()
+            || names.len() + node.arguments.len() > 128
+        {
+            return Err(error(
+                node,
+                "specify between one and 128 literal index filenames per scope",
+            ));
+        }
+        for word in &node.arguments {
+            let name = word.value.as_slice();
+            if name.is_empty()
+                || matches!(name, b"." | b"..")
+                || !name
+                    .iter()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+            {
+                return Err(error(
+                    node,
+                    "use literal index filenames containing ASCII letters, digits, dots, dashes or underscores",
+                ));
+            }
+            names.push(String::from_utf8_lossy(name).into_owned());
+        }
+        Ok(())
     }
 
     fn apply(
@@ -712,25 +754,7 @@ impl FileSettings {
                 );
                 set_once(&mut self.root, prefix.join(path), node)
             }
-            b"index" => {
-                let name = argument(node)?;
-                if name.is_empty()
-                    || matches!(name, b"." | b"..")
-                    || !name
-                        .iter()
-                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-                {
-                    return Err(error(
-                        node,
-                        "use one literal filename containing ASCII letters, digits, dots, dashes or underscores",
-                    ));
-                }
-                set_once(
-                    &mut self.index,
-                    String::from_utf8_lossy(name).into_owned(),
-                    node,
-                )
-            }
+            b"index" => self.add_indexes(node),
             b"default_type" => {
                 let value = media_type(argument(node)?).ok_or_else(|| {
                     error(node, "use one literal type/subtype without parameters")

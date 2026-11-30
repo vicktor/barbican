@@ -49,7 +49,7 @@ on another. It reached 56–60% on arm64. The target is 90% on both architecture
 | --- | --- |
 | Static HTTP/1 and keep-alive | Bounded concurrent reads and responses, GET and HEAD, fresh file reads |
 | TCP listen backlog | A live reload resizes the accept queue on the same socket. Compared with nginx on Debian. |
-| Virtual hosts, locations and MIME tables | Host and path selection, index redirects and configured media types compared with nginx |
+| Virtual hosts, locations and MIME tables | Host and path selection, ordered index files, internal redirects and configured media types compared with nginx |
 | Ranges and cache validation | Single and multipart ranges, ETag and date preconditions |
 | Static aliases | File and directory targets, numbered and named regex captures, directory redirects, index selection and MIME by URI |
 | `try_files` | Ordered file and directory probes, URI and named fallbacks, query variables and status codes |

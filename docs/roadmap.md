@@ -37,8 +37,8 @@ the same binaries reached 76–79% on another. The release reached 56–60% on
 arm64. The documented native benchmark satisfies the measurement portion of
 phase 2. The cross-architecture target remains a release requirement.
 Explicit TCP backlogs have startup and live-reload differential coverage.
-Remaining static compatibility work includes ordered index filenames and
-multiple listen endpoints. Binary replacement via SIGUSR2 still needs the
+Ordered literal index lists, inheritance and index redirects have nginx
+comparisons. Multiple listen endpoints remain open. Binary replacement via SIGUSR2 still needs the
 readiness and rollback checks specified in ADR 004.
 
 ## Release requirements
