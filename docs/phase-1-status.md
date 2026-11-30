@@ -1,7 +1,7 @@
 # Phase 1 handoff
 
 Phase 0 and its revised scope passed hosted CI before implementation began.
-Phase 1 is started, not closed. No work from serving phases 2–8 is implemented.
+Phase 1 passed its acceptance gate on 2026-11-30.
 
 ## Delivered
 
@@ -13,9 +13,11 @@ Phase 1 is started, not closed. No work from serving phases 2–8 is implemented
 - Property/unit/process tests, generated compatibility matrix and nginx differential harness.
 - Config lexer, parser and filesystem include fuzz targets, seed corpus and CI smoke campaigns.
 
-## Required before closing phase 1
+## Acceptance results
 
-Retain the results of the one-hour parser fuzz campaign against the revised parser.
+The revised parser completed 74,200,201 executions in 3,601 seconds with ASan
+and zero failure artifacts. See the [run record](validation/parser-hour.txt) and
+[compressed full log](validation/parser-hour.log.gz).
 The nginx differentials now cover token-buffer boundaries, EOF and include error
 order, glob and dump edge cases, and the contexts and arguments of the ignored
 worker settings. The generated matrix identifies the tested scope of include loading.

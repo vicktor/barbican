@@ -91,3 +91,14 @@ corpus configuration with its source and an alternative for unsupported semantic
 
 The linked command outputs above reflect this verification. The earlier counts
 describe the initial implementation.
+
+The parser completed **74,200,201 executions in 3,601 seconds** with exit 0
+and zero failure artifacts. Peak RSS was 277 MiB. The source and seed blobs
+match commit cf7290d. The [run record](validation/parser-hour.txt) contains the
+command, seed, compiler, source hashes and counters. The [full compressed
+log](validation/parser-hour.log.gz) retains the output with local paths normalized.
+
+Hosted [cross-platform CI](https://github.com/vicktor/barbican/actions/runs/46451107797)
+and [fuzz smoke](https://github.com/vicktor/barbican/actions/runs/46451108129)
+passed. Linux ran 94 differential checks, including a raw, non-UTF-8 matched
+filename. GitHub retried the macOS job after a runner capacity cancellation.

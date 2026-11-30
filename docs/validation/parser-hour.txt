@@ -1,0 +1,28 @@
+start=2026-11-30T15:26:24Z
+rustc 1.102.0-nightly (6181cc4f0 2026-11-28)
+host: aarch64-apple-darwin
+LLVM version: 23.1.6
+cargo-fuzz 0.13.2
+Darwin arm64
+ASAN_OPTIONS=quarantine_size_mb=64
+cargo fuzz run config_parser <run>/corpus -- -max_total_time=3600 -max_len=65536 -timeout=10 -rss_limit_mb=1024 -print_final_stats=1 -artifact_prefix=<run>/artifacts/
+end=2026-11-30T16:26:27Z
+exit=0
+Source blobs verified against cf7290d:
+af2fff50effee3820057d13057e4387538c893da crates/barbican-config/src/ast.rs
+47dc418b2771779b9ecc38f4f5f34ce9fcdf0a7d crates/barbican-config/src/lexer.rs
+cc3881899cd31d4bbf19ffd2466f5cfe61b50fb5 crates/barbican-config/src/parser.rs
+80f4515124dc2e979ac60669fc198fa304389b24 fuzz/fuzz_targets/config_parser.rs
+bd9f3e72175f02e946d7d647d01cee16897e5ab9 fuzz/corpus/config_parser/bytes.conf
+8d1454d26d168a949583e13f76dd9ec36315100e fuzz/corpus/config_parser/malformed.conf
+44bf0f15435b55bbad74aa32d5927a4f5ae16ce1 fuzz/corpus/config_parser/nginx.conf
+fa5fe6bb607ecdd596aee37df62de66f406232c5 fuzz/corpus/config_parser/variables.conf
+INFO: Seed: 142585526
+Done 74200201 runs in 3601 second(s)
+stat::number_of_executed_units: 74200201
+stat::average_exec_per_sec:     20605
+stat::new_units_added:          17178
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              277
+artifacts=0
+normalized_log_sha256=ec15e59ec27619ea04ca40140de06a04fc932eaa35f2639055ed004a7bec5931

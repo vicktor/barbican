@@ -17,7 +17,7 @@
 - Record the transactional administration contract and expanded threat model.
 - Retain ADRs 001–004; add ADR 005 for the administration/control boundaries.
 
-### Phase 1 (in progress)
+### Phase 1
 
 - Add a byte-preserving nginx lexer, recursive AST parser and original source spans.
 - Expand relative/literal/glob includes with canonical cycle checks and bounded
@@ -34,4 +34,5 @@
   worker directive headers. Preserve original bytes in dump headers.
 - Use explicit lenient mode for the phase 1 corpus gate and check the separate
   strict result for each configuration, as confirmed by the owner.
-- Keep the full phase 1 acceptance gate open; see docs/phase-1-status.md.
+- Pass the agreed corpus and source-location gates and complete a 3,601-second
+  parser fuzz campaign. See docs/phase-1-status.md.
