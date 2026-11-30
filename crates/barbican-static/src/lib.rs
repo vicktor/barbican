@@ -9,7 +9,11 @@ use std::{
     ffi::OsStr,
     fs::File,
     io::{self, Read},
-    os::unix::ffi::OsStrExt,
+    ops::Range,
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{FileExt, MetadataExt},
+    },
     path::{Path, PathBuf},
 };
 
@@ -35,6 +39,51 @@ pub struct StaticFile {
     pub bytes: Vec<u8>,
     /// ASCII-lowercased extension of the resolved filename, including an index.
     pub extension: Option<String>,
+}
+
+/// A verified regular file pinned to the descriptor used for its metadata.
+#[derive(Debug)]
+pub struct OpenedFile {
+    file: File,
+    length: usize,
+    /// Modification time in whole Unix seconds.
+    pub modified_seconds: i64,
+    /// Lowercase extension of the resolved file.
+    pub extension: Option<String>,
+}
+
+impl OpenedFile {
+    /// Length observed on open, within the static serving limit.
+    #[must_use]
+    pub const fn content_length(&self) -> usize {
+        self.length
+    }
+
+    /// Append exactly the selected bytes from the same descriptor.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid interval, a short read or an I/O failure.
+    pub fn append_range(&self, range: Range<usize>, output: &mut Vec<u8>) -> io::Result<()> {
+        if range.start > range.end || range.end > self.length {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid static file interval",
+            ));
+        }
+        let start = output.len();
+        let end = start
+            .checked_add(range.len())
+            .ok_or_else(|| io::Error::other("body size overflow"))?;
+        output.resize(end, 0);
+        if let Err(error) = self
+            .file
+            .read_exact_at(&mut output[start..], range.start as u64)
+        {
+            output.truncate(start);
+            return Err(error);
+        }
+        Ok(())
+    }
 }
 
 /// A path validation or document read failure.
@@ -106,6 +155,27 @@ impl DocumentRoot {
     /// Returns a typed error for invalid paths, forbidden objects, missing files,
     /// oversized responses and I/O errors.
     pub fn read(&self, uri_path: &str, index: &str) -> Result<StaticFile, StaticError> {
+        let opened = self.open_file(uri_path, index)?;
+        let mut bytes = Vec::with_capacity(opened.length + 1);
+        opened
+            .file
+            .take(MAX_FILE_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(StaticError::Io)?;
+        if bytes.len() as u64 > MAX_FILE_BYTES {
+            return Err(StaticError::TooLarge);
+        }
+        Ok(StaticFile {
+            bytes,
+            extension: opened.extension,
+        })
+    }
+
+    /// Open a bounded file for metadata inspection or positional reads.
+    ///
+    /// # Errors
+    /// Returns the same lookup and size errors as [`Self::read`].
+    pub fn open_file(&self, uri_path: &str, index: &str) -> Result<OpenedFile, StaticError> {
         let (mut components, directory_request) = decode_path(uri_path)?;
         if directory_request {
             let index = index.as_bytes();
@@ -154,21 +224,16 @@ impl DocumentRoot {
         if metadata.len() > MAX_FILE_BYTES {
             return Err(StaticError::TooLarge);
         }
-        // Leave room for the EOF probe when the size is unchanged. The read
-        // limit still applies if the opened file grows after metadata().
-        let capacity = usize::try_from(metadata.len() + 1).map_err(|_| StaticError::TooLarge)?;
-        let mut bytes = Vec::with_capacity(capacity);
-        file.take(MAX_FILE_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .map_err(StaticError::Io)?;
-        if bytes.len() as u64 > MAX_FILE_BYTES {
-            return Err(StaticError::TooLarge);
-        }
         let extension = Path::new(name)
             .extension()
             .and_then(OsStr::to_str)
             .map(str::to_ascii_lowercase);
-        Ok(StaticFile { bytes, extension })
+        Ok(OpenedFile {
+            file,
+            length: usize::try_from(metadata.len()).map_err(|_| StaticError::TooLarge)?,
+            extension,
+            modified_seconds: metadata.mtime(),
+        })
     }
 }
 

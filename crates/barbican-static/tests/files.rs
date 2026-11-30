@@ -178,3 +178,24 @@ fn escaped_non_utf8_filename_bytes_are_preserved() {
     let root = DocumentRoot::open(temp.path()).unwrap();
     assert_eq!(root.read("/%ff.html", "index.html").unwrap().bytes, b"raw");
 }
+
+#[test]
+fn positional_reads_remain_pinned_and_never_append_a_short_read() {
+    let temp = TempDir::new();
+    let path = temp.write("asset", b"0123456789");
+    let opened = DocumentRoot::open(temp.path())
+        .unwrap()
+        .open_file("/asset", "index")
+        .unwrap();
+    let renamed = temp.path().join("old");
+    fs::rename(&path, &renamed).unwrap();
+    temp.write("asset", b"replacement");
+    let mut result = Vec::new();
+    opened.append_range(6..8, &mut result).unwrap();
+    opened.append_range(1..3, &mut result).unwrap();
+    assert_eq!(result, b"6712");
+    assert!(opened.append_range(8..11, &mut result).is_err());
+    fs::write(renamed, b"x").unwrap();
+    assert!(opened.append_range(0..5, &mut result).is_err());
+    assert_eq!(result, b"6712");
+}

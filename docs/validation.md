@@ -147,3 +147,41 @@ binary and nginx with 16 observed workers. At 32 active connections its
 six-gallery bursts reached 5,689 galleries/s, against 4,716 before and 4,791
 for nginx. The release also passed the 61 workspace tests, strict Clippy,
 formatting and all 22 static HTTP differential cases on this Mac.
+
+## Static ranges and preconditions
+
+On macOS arm64, the release binary and nginx 1.28.0 matched on 112 GET/HEAD
+cases using the same files, configuration and fixed modification times. The
+differential checks 200, 206, 304, 412 and 416, representation headers,
+lengths and body bytes, accounting for multipart boundary tokens and server
+identity in error pages. It also checks connection reuse across partial HEAD,
+304, partial GET and full GET.
+
+The comparison covers closed, open-ended, suffix, clipped, unsatisfiable and
+multipart byte ranges. If-Match and If-Unmodified-Since run before cache
+validation. When both If-Modified-Since and If-None-Match are present, nginx
+requires both to match to return 304. If-Range requires the exact strong ETag
+or modification date. A same-size replacement with a new mtime invalidated
+the old tag. As in nginx, tags have whole-second mtime and size granularity.
+
+This covers the default policy for static files within the existing 1 MiB
+limit. Barbican bounds multipart framing separately, falling back to the full
+representation when its estimated overhead exceeds 1 MiB. Configurable
+`max_ranges`, `etag` and `if_modified_since` are outside this comparison.
+
+The same run verified duplicate-field handling (first Range wins, duplicate
+preconditions return 400), all 22 earlier static HTTP cases and descriptor
+reads across file replacement and truncation. Header dates cover standard HTTP
+formats and invalid input cases. Nonstandard date spellings accepted by nginx's
+permissive parser are outside the evidence.
+
+Ordinary GET throughput was also measured with the existing three-server
+gallery runner, 12 rounds and six galleries per connection on the same Mac.
+Results are median completed galleries/s. Both servers used a warm filesystem
+cache and nginx had 16 observed workers.
+
+| Active connections | Previous Barbican | With validators | nginx 1.28.0 |
+| ---: | ---: | ---: | ---: |
+| 32 | 5,205 | 4,982 | 4,537 |
+| 128 | 3,639 | 3,526 | 3,526 |
+| 256 | 3,329 | 3,244 | 3,232 |

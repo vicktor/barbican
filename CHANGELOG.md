@@ -48,3 +48,7 @@
 - Add strict compilation of the single-server loopback configuration, safe
   descriptor-relative file reads, GET/HEAD, index files and basic MIME types.
 - Include a runnable local HTML example and an HTTP differential against nginx.
+
+- Serve single and multipart byte ranges and evaluate static HTTP preconditions
+  with nginx-default ETag and Last-Modified validators. HEAD and 304 responses
+  use descriptor metadata, and partial GETs read only the selected intervals.

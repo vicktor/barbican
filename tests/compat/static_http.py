@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import time
 
+from conditional_http import collect as conditional_cases
+
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "examples/static"
 INDEX = (EXAMPLE / "html/index.html").read_bytes()
@@ -170,6 +172,7 @@ def compare(nginx, barbican):
             ),
         ]
         common = ["-p", str(prefix) + "/", "-c", str(conf)]
+        reference = {}
         for config_text, cases in scenarios:
             conf.write_text(config_text)
             for binary, extra, server in [(nginx, ["-g", "daemon off; master_process off;"], "nginx"),
@@ -183,11 +186,19 @@ def compare(nginx, barbican):
                         assert int(headers["Content-Length"]) == len(content), (server, path, headers)
                         assert body == (b"" if method == "HEAD" else content), (server, method, path)
                     if config_text == example:
+                        observed = conditional_cases(port, html)
+                        if server == "nginx":
+                            reference = observed
+                        else:
+                            assert observed.keys() == reference.keys()
+                            for key, actual in observed.items():
+                                assert actual == reference[key], (key, actual, reference[key])
                         check_reuse(port)
                         assert fetch(port, "GET", "/missing.html")[0] == 404
                         (html / "index.html").write_bytes(b"changed on disk\n")
                         assert fetch(port, "GET", "/")[2] == b"changed on disk\n"
                         (html / "index.html").write_bytes(INDEX)
+        print(f"Matched {len(reference)} range and conditional responses against nginx.")
         print(f"Passed {sum(len(cases) for _, cases in scenarios) + 2} static HTTP cases "
               f"across {len(scenarios)} configurations on both nginx and Barbican.")
 

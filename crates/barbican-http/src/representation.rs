@@ -1,0 +1,191 @@
+//! Preconditions and range selection for an existing static file.
+
+use std::time::{Duration, UNIX_EPOCH};
+
+use barbican_static::OpenedFile;
+use http_body_util::Full;
+use hyper::{
+    HeaderMap, Method, Response, StatusCode,
+    body::Bytes,
+    header::{
+        ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, HeaderValue, IF_MATCH,
+        IF_MODIFIED_SINCE, IF_NONE_MATCH, IF_RANGE, IF_UNMODIFIED_SINCE, InvalidHeaderValue,
+        LAST_MODIFIED, RANGE,
+    },
+};
+
+use super::{
+    empty,
+    ranges::{self, Selection},
+};
+
+fn seconds(value: &HeaderValue) -> Option<i64> {
+    let time = httpdate::parse_http_date(value.to_str().ok()?).ok()?;
+    i64::try_from(time.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok()
+}
+
+fn matches_tag(value: &HeaderValue, tag: &[u8], weak: bool) -> bool {
+    let list = value.as_bytes();
+    list == b"*"
+        || list.split(|&b| b == b',').any(|entry| {
+            let entry = entry.trim_ascii();
+            (if weak {
+                entry.strip_prefix(b"W/").unwrap_or(entry)
+            } else {
+                entry
+            }) == tag
+        })
+}
+
+fn precondition(headers: &HeaderMap, modified: i64, tag: &[u8]) -> StatusCode {
+    if headers
+        .get(IF_UNMODIFIED_SINCE)
+        .is_some_and(|v| modified == -1 || seconds(v).is_none_or(|t| t < modified))
+        || headers
+            .get(IF_MATCH)
+            .is_some_and(|v| !matches_tag(v, tag, false))
+    {
+        return StatusCode::PRECONDITION_FAILED;
+    }
+    let date = headers.get(IF_MODIFIED_SINCE);
+    let tags = headers.get(IF_NONE_MATCH);
+    if (date.is_some() || tags.is_some())
+        && date.is_none_or(|v| seconds(v) == Some(modified))
+        && tags.is_none_or(|v| matches_tag(v, tag, true))
+    {
+        return StatusCode::NOT_MODIFIED;
+    }
+    StatusCode::OK
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(super) enum ResponseError {
+    #[error(transparent)]
+    Header(#[from] InvalidHeaderValue),
+    #[error(transparent)]
+    Read(#[from] std::io::Error),
+}
+
+fn file_body(
+    response: &mut Response<Full<Bytes>>,
+    method: &Method,
+    file: &OpenedFile,
+    interval: std::ops::Range<usize>,
+) -> std::io::Result<()> {
+    response
+        .headers_mut()
+        .insert(CONTENT_LENGTH, interval.len().into());
+    if method != Method::HEAD {
+        let mut bytes = Vec::new();
+        file.append_range(interval, &mut bytes)?;
+        *response.body_mut() = Full::new(bytes.into());
+    }
+    Ok(())
+}
+
+fn failure(status: StatusCode, method: &Method) -> Response<Full<Bytes>> {
+    let title = if status == StatusCode::PRECONDITION_FAILED {
+        "412 Precondition Failed"
+    } else {
+        "416 Requested Range Not Satisfiable"
+    };
+    let html = format!(
+        "<html>\r\n<head><title>{title}</title></head>\r\n<body>\r\n<center><h1>{title}</h1></center>\r\n<hr><center>Barbican</center>\r\n</body>\r\n</html>\r\n"
+    );
+    let mut response = empty(status);
+    if status == StatusCode::RANGE_NOT_SATISFIABLE {
+        response
+            .extensions_mut()
+            .insert(hyper::ext::ReasonPhrase::from_static(
+                b"Requested Range Not Satisfiable",
+            ));
+    }
+    response
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("text/html"));
+    response
+        .headers_mut()
+        .insert(CONTENT_LENGTH, html.len().into());
+    if method != Method::HEAD {
+        *response.body_mut() = Full::new(html.into());
+    }
+    response
+}
+
+pub(super) fn respond(
+    headers: &HeaderMap,
+    method: &Method,
+    file: &OpenedFile,
+    mime: HeaderValue,
+) -> Result<Response<Full<Bytes>>, ResponseError> {
+    let modified = file.modified_seconds;
+    let length = file.content_length();
+    let tag = HeaderValue::from_str(&format!("\"{modified:x}-{length:x}\""))?;
+    let status = precondition(headers, modified, tag.as_bytes());
+    if status == StatusCode::PRECONDITION_FAILED {
+        return Ok(failure(status, method));
+    }
+    let mut response = empty(status);
+    // httpdate formats the four-digit years 1970 through 9999.
+    if modified != -1 {
+        let printable = Duration::from_secs(modified.clamp(0, 253_402_300_799).unsigned_abs());
+        let timestamp = UNIX_EPOCH + printable;
+        response
+            .headers_mut()
+            .insert(LAST_MODIFIED, httpdate::fmt_http_date(timestamp).parse()?);
+    }
+    let use_range = headers
+        .get(IF_RANGE)
+        .is_none_or(|v| v == tag || seconds(v) == Some(modified));
+    response.headers_mut().insert(ETAG, tag);
+    if status == StatusCode::NOT_MODIFIED {
+        return Ok(response);
+    }
+
+    let selection = headers
+        .get(RANGE)
+        .filter(|_| use_range)
+        .map_or(Selection::Full, |v| ranges::select(v.as_bytes(), length));
+    match selection {
+        Selection::Unsatisfiable => {
+            let mut error = failure(StatusCode::RANGE_NOT_SATISFIABLE, method);
+            error
+                .headers_mut()
+                .insert(CONTENT_RANGE, format!("bytes */{length}").parse()?);
+            return Ok(error);
+        }
+        Selection::Partial(ranges) => {
+            if let [r] = ranges.as_slice() {
+                *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+                response.headers_mut().insert(CONTENT_TYPE, mime);
+                response.headers_mut().insert(
+                    CONTENT_RANGE,
+                    format!("bytes {}-{}/{}", r.start, r.end - 1, length).parse()?,
+                );
+                file_body(&mut response, method, file, r.clone())?;
+                return Ok(response);
+            }
+            if let Ok(content_type) = mime.to_str()
+                && let Some((multipart_type, multipart_length, body)) =
+                    ranges::multipart(file, &ranges, content_type, method == Method::HEAD)?
+            {
+                *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+                response
+                    .headers_mut()
+                    .insert(CONTENT_TYPE, multipart_type.parse()?);
+                response
+                    .headers_mut()
+                    .insert(CONTENT_LENGTH, multipart_length.into());
+                *response.body_mut() = Full::new(body);
+                return Ok(response);
+            }
+        }
+        Selection::Full => {}
+    }
+    response.headers_mut().insert(CONTENT_TYPE, mime);
+    response
+        .headers_mut()
+        .insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    file_body(&mut response, method, file, 0..length)?;
+    Ok(response)
+}

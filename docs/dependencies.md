@@ -47,3 +47,9 @@ through safe standard-library APIs and compares bytes within each component.
 The review used crates.io version metadata and the RustSec advisory database.
 The workspace pins the resolved graph in Cargo.lock. The existing thiserror
 dependency supplies the library error types.
+
+Static validators use [httpdate](https://github.com/pyfisch/httpdate) 1.0.3
+directly for HTTP-date formatting and parsing. Hyper already brings this
+version into the locked dependency graph. Its license is MIT OR Apache-2.0
+and it has no runtime dependencies. Formatting is guarded to its supported
+four-digit year range.

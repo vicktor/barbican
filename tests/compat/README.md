@@ -26,3 +26,9 @@ For the first phase 2 static slice, run `python3 tests/compat/static_http.py
 harness starts each server in turn on the same temporary loopback port and
 serves the same document root with the same site configuration. It checks GET
 and HEAD, content types, status codes, lengths, exact bytes and edits on disk.
+
+The same command runs the static range and precondition differential in
+`conditional_http.py`. It compares status lines, representation headers and
+bytes for GET and HEAD on fixed-mtime files, then checks keep-alive and a
+same-size atomic file replacement. Multipart boundary tokens and server names
+in error footers are normalized, including their effect on Content-Length.

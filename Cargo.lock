@@ -58,6 +58,7 @@ dependencies = [
  "barbican-config",
  "barbican-static",
  "http-body-util",
+ "httpdate",
  "hyper",
  "hyper-util",
  "rustix",

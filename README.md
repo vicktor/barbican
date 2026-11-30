@@ -29,6 +29,10 @@ The gallery serves four NASA Apollo 11 photographs from the local document root.
 Open **Pruebas HTTP** and select **Ejecutar pruebas** to inspect live status codes,
 media types, received bytes and timings for the page, images, HEAD and a missing file.
 
+To request only the first 32 bytes of the running example, use
+`curl -i -H 'Range: bytes=0-31' http://127.0.0.1:18081/`.
+The response carries status 206 and a Content-Range header.
+
 ## Build and verify
 
 Rust 1.100.1 is pinned for development. MSRV is 1.98 (tested at 1.98.1), stable
@@ -76,8 +80,9 @@ and [executed verification](docs/validation.md). No 100% compatibility claim is 
 - [Dependency review](docs/dependencies.md)
 
 Security takes precedence over compatibility and speed. The static implementation
-buffers files up to 1 MiB and accepts GET and HEAD. Ranges, conditional requests,
-virtual hosts, locations and performance benchmarks remain open in phase 2.
+serves files up to 1 MiB with GET and HEAD. It supports single and multipart
+byte ranges, ETag and Last-Modified validation, and If-Range using nginx's
+default static-file policy. Virtual hosts and locations remain open in phase 2.
 
 Licensed under either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 Package names are local only (`publish = false`); crates.io publication is undecided.

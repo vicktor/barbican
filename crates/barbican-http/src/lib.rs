@@ -1,6 +1,9 @@
 //! Bounded HTTP/1 serving for a single loopback static site.
 #![forbid(unsafe_code)]
 
+mod ranges;
+mod representation;
+
 use std::{
     convert::Infallible,
     io,
@@ -17,7 +20,7 @@ use http_body_util::Full;
 use hyper::{
     Method, Request, Response, StatusCode, Version,
     body::{Bytes, Incoming},
-    header::{ALLOW, CONNECTION, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderValue, SERVER},
+    header::{ALLOW, CONNECTION, CONTENT_LENGTH, HOST, HeaderValue, SERVER},
     http::uri::Authority,
     server::conn::http1,
     service::service_fn,
@@ -341,6 +344,17 @@ async fn handle(
 }
 
 fn validate_request(request: &Request<Incoming>) -> Result<(), StatusCode> {
+    for name in [
+        "if-modified-since",
+        "if-unmodified-since",
+        "if-match",
+        "if-none-match",
+        "if-range",
+    ] {
+        if request.headers().get_all(name).iter().nth(1).is_some() {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+    }
     let mut hosts = request.headers().get_all(HOST).iter();
     if let Some(host) = hosts.next() {
         let authority = host.to_str().ok().and_then(|h| h.parse::<Authority>().ok());
@@ -372,46 +386,33 @@ fn validate_request(request: &Request<Incoming>) -> Result<(), StatusCode> {
 }
 
 async fn serve_file(request: Request<Incoming>, site: Arc<Site>) -> Response<Full<Bytes>> {
-    let headers_only = request.method() == Method::HEAD;
-    let path = request.uri().path().to_owned();
+    let (parts, _) = request.into_parts();
     let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
         return empty(StatusCode::SERVICE_UNAVAILABLE);
     };
-    let files = Arc::clone(&site);
-    let result = tokio::task::spawn_blocking(move || {
-        // A timed-out connection can drop the join handle while the OS read finishes.
+    tokio::task::spawn_blocking(move || {
+        // Keep the permit through the last positional read, including cancellation.
         let _read = permit;
-        files.root.read(&path, &files.index)
+        let file = match site.root.open_file(parts.uri.path(), &site.index) {
+            Ok(file) => file,
+            Err(error) => {
+                return empty(
+                    StatusCode::from_u16(error.status_code())
+                        .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
+                );
+            }
+        };
+        let content_type = match file.extension.as_deref() {
+            Some("html") => HeaderValue::from_static("text/html"),
+            Some("gif") => HeaderValue::from_static("image/gif"),
+            Some("jpg") => HeaderValue::from_static("image/jpeg"),
+            _ => site.default_type.clone(),
+        };
+        representation::respond(&parts.headers, &parts.method, &file, content_type)
+            .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
     })
-    .await;
-    let file = match result {
-        Ok(Ok(file)) => file,
-        Ok(Err(error)) => {
-            return empty(
-                StatusCode::from_u16(error.status_code())
-                    .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR),
-            );
-        }
-        Err(_) => return empty(StatusCode::INTERNAL_SERVER_ERROR),
-    };
-    let length = HeaderValue::from(file.bytes.len());
-    let body = if headers_only {
-        Bytes::new()
-    } else {
-        Bytes::from(file.bytes)
-    };
-    let mut response = Response::new(Full::new(body));
-    let content_type = match file.extension.as_deref() {
-        Some("html") => HeaderValue::from_static("text/html"),
-        Some("gif") => HeaderValue::from_static("image/gif"),
-        Some("jpg") => HeaderValue::from_static("image/jpeg"),
-        _ => site.default_type.clone(),
-    };
-    let headers = response.headers_mut();
-    headers.insert(CONTENT_TYPE, content_type);
-    headers.insert(CONTENT_LENGTH, length);
-    headers.insert(SERVER, HeaderValue::from_static("Barbican"));
-    response
+    .await
+    .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
 }
 
 fn empty(status: StatusCode) -> Response<Full<Bytes>> {
