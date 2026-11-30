@@ -140,3 +140,10 @@ rounds against the previous release build and nginx with 16 workers. For the six
 gallery burst, revision 929d32c served 4,945 galleries/s with a 58.83 ms gallery
 p95. The same host ran all 61 workspace tests, strict Clippy, rustfmt, the release
 build and the 22-case static HTTP differential successfully.
+
+The [three-load gallery comparison](../benches/results/2026-11-30-m4-max-readers-2889344.md)
+profiles macOS file scheduling and compares release 2889344 with the previous
+binary and nginx with 16 observed workers. At 32 active connections its
+six-gallery bursts reached 5,689 galleries/s, against 4,716 before and 4,791
+for nginx. The release also passed the 61 workspace tests, strict Clippy,
+formatting and all 22 static HTTP differential cases on this Mac.

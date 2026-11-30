@@ -28,7 +28,9 @@ def main():
     parser.add_argument("--connections", action="store_true",
                         help="measure active and idle persistent gallery connections")
     parser.add_argument("--compare-barbican", type=Path, metavar="OLD_BINARY",
-                        help="compare two Barbican builds and nginx with 256 active connections")
+                        help="compare two Barbican builds and nginx (default: 256 active connections)")
+    parser.add_argument("--compare-active", nargs="+", type=int, choices=(32, 128, 256),
+                        help="connection counts to measure in each three-server round")
     parser.add_argument("--long-bursts", action="store_true",
                         help="download 30 galleries per connection in the three-server comparison")
     parser.add_argument("--nginx-workers", choices=("1", "auto"), default="1",
@@ -36,6 +38,9 @@ def main():
     opts = parser.parse_args()
     if opts.long_bursts and not opts.compare_barbican:
         parser.error("--long-bursts requires --compare-barbican")
+    if opts.compare_active and not opts.compare_barbican:
+        parser.error("--compare-active requires --compare-barbican")
+    compare_active = list(dict.fromkeys(opts.compare_active or [256]))
     connections = opts.connections or opts.compare_barbican is not None
     html = ROOT / "examples/static/html"
     paths = [html / "index.html", *sorted((html / "archivo").glob("*.jpg"))]
@@ -93,8 +98,9 @@ def main():
         client = subprocess.run(client_command,
                                 input=json.dumps({"urls": urls, "files": files, "chrome": str(opts.chrome),
                                                   "long_bursts": opts.long_bursts,
+                                                  "compare_active": compare_active,
                                                   "profile": str(Path(tmp) / "chrome")}),
-                                text=True, stdout=subprocess.PIPE, check=True, timeout=180)
+                                text=True, stdout=subprocess.PIPE, check=True, timeout=180 * len(compare_active))
         print(json.dumps({"metadata": meta, "assets": files, **json.loads(client.stdout)}, indent=2))
 
 

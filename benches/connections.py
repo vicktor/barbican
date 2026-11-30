@@ -73,21 +73,28 @@ async def main():
     names = list(config["urls"])
     galleries_per_socket = 30 if config.get("long_bursts") else 6
     if "previous" in names:
-        scenarios = [(256, 0)]
-        for name in names:
-            async with asyncio.timeout(15):
-                await trial(config["urls"][name], 256, 0, config["files"])
+        batches = [[(active, 0)] for active in config.get("compare_active", [256])]
         orders = list(permutations(names)) * 2
     else:
-        scenarios = [(32, 0), (128, 0), (256, 0), (128, 256)]
+        batches = [[(32, 0), (128, 0), (256, 0), (128, 256)]]
         orders = [names, names[::-1]] * 2
-    for round_no, order in enumerate(orders):
-        for active, idle in scenarios:
-            for name in order:
-                async with asyncio.timeout(15):
-                    result = await trial(config["urls"][name], active, idle, config["files"],
-                                         galleries_per_socket)
-                rows.append(dict(server=name, round=round_no, **result))
+    for batch_no, scenarios in enumerate(batches):
+        if batch_no:
+            # Release ephemeral client ports between loads. Keep consecutive
+            # bursts at each concurrency level at the original cadence.
+            await asyncio.sleep(35)
+        if "previous" in names:
+            for active, idle in scenarios:
+                for name in names:
+                    async with asyncio.timeout(15):
+                        await trial(config["urls"][name], active, idle, config["files"])
+        for round_no, order in enumerate(orders):
+            for active, idle in scenarios:
+                for name in order:
+                    async with asyncio.timeout(15):
+                        result = await trial(config["urls"][name], active, idle, config["files"],
+                                             galleries_per_socket)
+                    rows.append(dict(server=name, round=round_no, **result))
     print(json.dumps({"connections": rows}))
 
 

@@ -68,3 +68,8 @@ connection, and the same sequential GETs as the original connections test.
 Pass `--long-bursts` to measure 30 galleries per socket. Compare medians of
 the 12 trial rates and p95s within the same run. The command outputs individual
 rounds, asset hashes, both Barbican binary hashes and host details as JSON.
+
+Pass `--compare-active 32 128 256` to run a previous/current/nginx comparison
+at all three connection counts. Each count gets a warm-up and 12 consecutive
+rounds. A 35-second pause between counts lets ephemeral ports age on the
+reference Mac. The single-count comparison still defaults to 256 connections.
