@@ -8,7 +8,7 @@ Startup always validates the complete serving configuration.
 
 | Directive | Semantic status | Scope / alternative |
 | --- | --- | --- |
-| `access_log` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `access_log` | Supported within the stated scope | Static regular file paths, combined format (also the default), multiple destinations and off in http, server and location. The final location selects the destinations. |
 | `add_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `alias` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `allow` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

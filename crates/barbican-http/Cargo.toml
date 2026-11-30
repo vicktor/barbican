@@ -12,6 +12,7 @@ description = "Barbican: HTTP serving, virtual hosts, locations, rewrites and re
 workspace = true
 
 [dependencies]
+barbican-log = { path = "../barbican-log", version = "0.1.0-dev" }
 barbican-config = { path = "../barbican-config", version = "0.1.0-dev" }
 barbican-static = { path = "../barbican-static", version = "0.1.0-dev" }
 httpdate = "1.0.3"

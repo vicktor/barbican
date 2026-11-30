@@ -76,3 +76,9 @@ The configuration compiler uses the `http` 1.5.0 header type directly to
 validate and store MIME response values at startup. Hyper already uses this
 version in the release graph. Its license is MIT OR Apache-2.0. The workspace
 and fuzz lockfiles passed the license and advisory checks.
+
+Access log formatting uses `time` 0.3.55 with local-offset support for the
+host's timezone and daylight-saving transitions, and `base64` 0.22.1 for the
+Basic username field. Both crates offer the MIT or Apache-2.0 license. The
+decoder accepts nginx's unpadded input and the formatter emits only the
+username. Workspace and fuzz dependency checks use their committed lockfiles.

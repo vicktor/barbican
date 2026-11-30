@@ -74,11 +74,19 @@ def main():
             conf = (ROOT / "examples/static/nginx.conf").read_text().replace(":18081;", f":{port};")
             conf = conf.replace("root html;", f'root "{html}";')
             if name == "nginx":
-                conf = f"worker_processes {opts.nginx_workers};\n" + conf.replace("http {", "http {\n    access_log off;")
-            (prefix / "nginx.conf").write_text(conf)
+                conf = f"worker_processes {opts.nginx_workers};\n" + conf
+            no_log = conf.replace("http {", "http {\n    access_log off;")
+            (prefix / "nginx.conf").write_text(no_log)
             args = [str(binary.resolve()), "-p", str(prefix) + "/", "-c", "nginx.conf"]
             if name == "nginx":
                 args += ["-g", "daemon off; master_process off;" if opts.nginx_workers == "1" else "daemon off;"]
+            if name == "previous":
+                # Older binaries predate access logging and reject its directive.
+                check = subprocess.run([*args, "-t"], capture_output=True, timeout=5)
+                if check.returncode and b'"access_log": unsupported directive' in check.stderr:
+                    (prefix / "nginx.conf").write_text(conf)
+                else:
+                    check.check_returncode()
             stack.enter_context(running(args, port, "nginx" if name == "nginx" else "barbican"))
             if opts.compare_barbican:
                 for path, asset in files.items():

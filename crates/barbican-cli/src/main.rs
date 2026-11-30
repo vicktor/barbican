@@ -116,7 +116,9 @@ fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
     if failed {
         return Err("unsupported directive semantics; use nginx until the required features are implemented".into());
     }
-    if validation.static_config.is_none() {
+    if let Some(compiled) = &validation.static_config {
+        barbican_http::check_access_logs(compiled).map_err(|e| e.to_string())?;
+    } else {
         eprintln!("barbican: [notice] syntax/loading check only");
     }
     if dump {

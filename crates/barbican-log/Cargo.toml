@@ -10,3 +10,7 @@ description = "Barbican: nginx-compatible access and error logs"
 
 [lints]
 workspace = true
+
+[dependencies]
+base64 = "0.22.1"
+time = { version = "0.3.55", features = ["local-offset"] }

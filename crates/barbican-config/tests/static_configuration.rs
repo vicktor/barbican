@@ -196,3 +196,24 @@ fn rejects_malformed_mime_tables_and_locates_invalid_rows() {
         assert!(!err.message.contains("Header: value"));
     }
 }
+
+#[test]
+fn rejects_unsupported_access_log_forms_at_their_source() {
+    for declaration in [
+        "access_log;",
+        "access_log off combined;",
+        "access_log name custom;",
+        "access_log name combined buffer=4k;",
+        "access_log syslog:server=localhost;",
+        "access_log logs/$host;",
+        "access_log file {}",
+        "access_log '' ;",
+    ] {
+        let config = format!(
+            "events {{}} http {{\n{declaration}\nserver {{ listen 127.0.0.1:18081; root html; }} }}"
+        );
+        let err = compile_static(&directives(&config), Path::new("/prefix")).unwrap_err();
+        assert_eq!(err.span.start.line, 2, "{err}");
+        assert!(err.message.contains("access_log off"), "{err}");
+    }
+}

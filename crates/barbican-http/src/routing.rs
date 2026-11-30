@@ -46,26 +46,37 @@ impl Routes {
         self.config.multiple_servers()
     }
 
-    pub(super) fn lookup(
+    pub(super) fn resolve(
         &self,
         host: &str,
         raw: &str,
-    ) -> Result<(OpenedFile, HeaderValue), StatusCode> {
+        scope: &mut usize,
+    ) -> Result<(&barbican_config::StaticServer, RequestPath), StatusCode> {
         let server = self
             .config
             .server(host)
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        *scope = server.files;
         let path = RequestPath::parse(raw).map_err(status)?;
-        let select = |uri: &[u8]| {
-            server
-                .select(uri)
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
-        };
         let id = if server.has_locations() {
-            select(&path.normalized())?
+            server
+                .select(&path.normalized())
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
         } else {
             server.files
         };
+        *scope = id;
+        Ok((server, path))
+    }
+
+    pub(super) fn lookup(
+        &self,
+        host: &str,
+        raw: &str,
+        scope: &mut usize,
+    ) -> Result<(OpenedFile, HeaderValue), StatusCode> {
+        let (server, path) = self.resolve(host, raw, scope)?;
+        let id = *scope;
         let policy = &self.files[id];
         let file = policy.root.open_path(&path, &policy.index);
         if path.directory() && server.has_locations() {
@@ -79,7 +90,10 @@ impl Routes {
                 Err(error) => return Err(status(error)),
             };
             let indexed = path.with_index(&policy.index).map_err(status)?;
-            let index_id = select(&indexed.normalized())?;
+            let index_id = server
+                .select(&indexed.normalized())
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+            *scope = index_id;
             let target = &self.files[index_id];
             let file = if Arc::ptr_eq(&target.root, &policy.root) {
                 original.ok_or(StatusCode::PAYLOAD_TOO_LARGE)?

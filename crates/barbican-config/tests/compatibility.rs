@@ -124,6 +124,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             .map(|entry| entry.name)
             .collect::<Vec<_>>(),
         [
+            "access_log",
             "barbican_compat",
             "default_type",
             "events",

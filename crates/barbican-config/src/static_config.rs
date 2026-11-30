@@ -1,6 +1,6 @@
 use http::HeaderValue;
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     net::SocketAddr,
     path::{Path, PathBuf},
     sync::Arc,
@@ -20,6 +20,7 @@ pub struct StaticConfig {
     default: usize,
     files: Vec<StaticFiles>,
     pub(crate) warnings: Vec<Diagnostic>,
+    log_paths: BTreeSet<PathBuf>,
 }
 
 impl StaticConfig {
@@ -27,6 +28,17 @@ impl StaticConfig {
     #[must_use]
     pub fn warnings(&self) -> &[Diagnostic] {
         &self.warnings
+    }
+
+    /// Unique log files to open at startup, including shadowed declarations.
+    pub fn log_paths(&self) -> impl Iterator<Item = &Path> {
+        self.log_paths.iter().map(PathBuf::as_path)
+    }
+
+    /// File policy of the default virtual server before request routing.
+    #[must_use]
+    pub fn default_files(&self) -> usize {
+        self.servers[self.default].files
     }
 
     /// File policies referenced by the compiled routing tables.
@@ -64,6 +76,8 @@ pub struct StaticFiles {
     pub index: String,
     /// Response media type when the default nginx extension table has no match.
     pub default_type: HeaderValue,
+    /// Effective combined access log destinations. An empty list disables logging.
+    pub access_logs: Arc<Vec<PathBuf>>,
     types: Option<Arc<HashMap<String, HeaderValue>>>,
 }
 
@@ -106,34 +120,25 @@ pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig
     })
 }
 
+#[derive(Default)]
+struct CompileState {
+    warnings: Vec<Diagnostic>,
+    log_paths: BTreeSet<PathBuf>,
+}
+
 pub(crate) fn compile_optional(
     nodes: &[Directive],
     prefix: &Path,
 ) -> Result<Option<StaticConfig>, ConfigError> {
-    let mut http = None;
-    let mut events = None;
-    for node in nodes {
-        match node.name.value.as_slice() {
-            b"barbican_compat" | b"worker_processes" => {}
-            b"http" => set_once(&mut http, node, node)?,
-            b"events" => {
-                set_once(&mut events, node, node)?;
-                for setting in block(node)? {
-                    if setting.name.value != b"worker_connections" {
-                        return Err(wrong_context(setting));
-                    }
-                }
-            }
-            _ => return Err(wrong_context(node)),
-        }
-    }
-    let Some(http) = http else { return Ok(None) };
-    if events.is_none() {
-        return Err(error(http, "add a top-level events {} block to serve HTTP"));
-    }
+    let Some(http) = http_block(nodes)? else {
+        return Ok(None);
+    };
     let children = block(http)?;
-    let mut warnings = Vec::new();
-    let http_files = settings(children, prefix, &[b"server"], &mut warnings)?;
+    let mut state = CompileState::default();
+    let mut http_files = settings(children, prefix, &[b"server"], &mut state)?;
+    http_files
+        .access_logs
+        .get_or_insert_with(|| Arc::new(vec![prefix.join("logs/access.log")]));
     let mut names = Names::default();
     let mut servers = Vec::new();
     let mut files = Vec::new();
@@ -186,17 +191,19 @@ pub(crate) fn compile_optional(
             children,
             prefix,
             &[b"listen", b"server_name", b"location"],
-            &mut warnings,
+            &mut state,
         )?;
         let effective = local.inherit(&http_files);
         servers.push(compile_locations(
-            node,
-            &effective,
-            None,
-            prefix,
-            &mut files,
-            &mut warnings,
+            node, &effective, None, prefix, &mut files, &mut state,
         )?);
+    }
+    let implicit_log = prefix.join("logs/access.log");
+    if files
+        .iter()
+        .any(|f| f.access_logs.first() == Some(&implicit_log))
+    {
+        state.log_paths.insert(implicit_log);
     }
     Ok(Some(StaticConfig {
         listen: listen.ok_or_else(|| error(http, "add a server block inside http"))?,
@@ -204,8 +211,34 @@ pub(crate) fn compile_optional(
         servers,
         files,
         names,
-        warnings,
+        warnings: state.warnings,
+        log_paths: state.log_paths,
     }))
+}
+
+fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
+    let mut http = None;
+    let mut events = None;
+    for node in nodes {
+        match node.name.value.as_slice() {
+            b"barbican_compat" | b"worker_processes" => {}
+            b"http" => set_once(&mut http, node, node)?,
+            b"events" => {
+                set_once(&mut events, node, node)?;
+                for setting in block(node)? {
+                    if setting.name.value != b"worker_connections" {
+                        return Err(wrong_context(setting));
+                    }
+                }
+            }
+            _ => return Err(wrong_context(node)),
+        }
+    }
+    let Some(http) = http else { return Ok(None) };
+    if events.is_none() {
+        return Err(error(http, "add a top-level events {} block to serve HTTP"));
+    }
+    Ok(Some(http))
 }
 
 fn listen_address(node: &Directive) -> Result<(SocketAddr, bool), ConfigError> {
@@ -239,7 +272,7 @@ fn compile_locations(
     parent: Option<&Matcher>,
     prefix: &Path,
     files: &mut Vec<StaticFiles>,
-    warnings: &mut Vec<Diagnostic>,
+    state: &mut CompileState,
 ) -> Result<StaticServer, ConfigError> {
     if files.len() >= 1024 {
         return Err(error(
@@ -262,6 +295,7 @@ fn compile_locations(
             .clone()
             .unwrap_or_else(|| HeaderValue::from_static("text/plain")),
         types: effective.types.clone(),
+        access_logs: effective.access_logs.clone().unwrap_or_default(),
     });
     for child in node
         .children
@@ -277,8 +311,8 @@ fn compile_locations(
             .children
             .as_deref()
             .ok_or_else(|| error(child, "enclose location settings in braces"))?;
-        let local = settings(children, prefix, &[b"location"], warnings)?.inherit(effective);
-        let scope = compile_locations(child, &local, Some(&matcher), prefix, files, warnings)?;
+        let local = settings(children, prefix, &[b"location"], state)?.inherit(effective);
+        let scope = compile_locations(child, &local, Some(&matcher), prefix, files, state)?;
         routes.add(matcher, scope, child)?;
     }
     routes.finish();
@@ -289,25 +323,72 @@ fn settings(
     nodes: &[Directive],
     prefix: &Path,
     skip: &[&[u8]],
-    warnings: &mut Vec<Diagnostic>,
+    state: &mut CompileState,
 ) -> Result<FileSettings, ConfigError> {
     let mut files = FileSettings::default();
+    let mut logging_off = false;
     for node in nodes {
         if !skip.contains(&node.name.value.as_slice()) {
-            if node.name.value == b"types" {
+            if node.name.value == b"access_log" {
+                let paths = files.access_logs.get_or_insert_with(Arc::default);
+                if let Some(path) = log_path(node, prefix)? {
+                    state.log_paths.insert(path.clone());
+                    Arc::make_mut(paths).push(path);
+                } else {
+                    logging_off = true;
+                }
+            } else if node.name.value == b"types" {
                 let table = files.types.get_or_insert_with(Arc::default);
-                add_types(node, Arc::make_mut(table), warnings)?;
+                add_types(node, Arc::make_mut(table), &mut state.warnings)?;
             } else {
                 files.apply(node, prefix)?;
             }
         }
     }
+    if logging_off {
+        files.access_logs = Some(Arc::default());
+    }
     Ok(files)
+}
+
+fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigError> {
+    let invalid = || {
+        error(
+            node,
+            "use access_log off, or a literal file path optionally followed by combined",
+        )
+    };
+    if node.children.is_some() {
+        return Err(invalid());
+    }
+    let path = match node.arguments.as_slice() {
+        [one] if one.value == b"off" => return Ok(None),
+        [path] => &path.value,
+        [path, format]
+            if path.value != b"off" && format.value.eq_ignore_ascii_case(b"combined") =>
+        {
+            &path.value
+        }
+        _ => return Err(invalid()),
+    };
+    if path.is_empty() || path.contains(&0) || path.contains(&b'$') || path.starts_with(b"syslog:")
+    {
+        return Err(invalid());
+    }
+    #[cfg(unix)]
+    let path = {
+        use std::os::unix::ffi::OsStrExt;
+        Path::new(std::ffi::OsStr::from_bytes(path))
+    };
+    #[cfg(not(unix))]
+    let path = Path::new(std::str::from_utf8(path).map_err(|_| invalid())?);
+    Ok(Some(prefix.join(path)))
 }
 
 #[derive(Default)]
 struct FileSettings {
     root: Option<PathBuf>,
+    access_logs: Option<Arc<Vec<PathBuf>>>,
     index: Option<String>,
     default_type: Option<HeaderValue>,
     types: Option<Arc<HashMap<String, HeaderValue>>>,
@@ -316,6 +397,7 @@ struct FileSettings {
 impl FileSettings {
     fn inherit(self, parent: &Self) -> Self {
         Self {
+            access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
             root: self.root.or_else(|| parent.root.clone()),
             index: self.index.or_else(|| parent.index.clone()),
             default_type: self.default_type.or_else(|| parent.default_type.clone()),

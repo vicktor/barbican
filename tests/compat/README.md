@@ -37,3 +37,7 @@ The same entry point runs `routing_http.py` against two configurations with
 nine virtual hosts each. Every positive case identifies the expected file by
 its bytes. The harness also compares representation headers, changes Host on
 one persistent connection, and fetches identical paths concurrently across hosts.
+
+The static HTTP command also compares combined access logs byte for byte.
+Both processes run in the same time zone and clock second. The fixture checks
+append behavior, destinations, escaping and transmitted body lengths.

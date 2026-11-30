@@ -1,6 +1,7 @@
 //! Bounded HTTP/1 serving for static virtual hosts on one loopback listener.
 #![forbid(unsafe_code)]
 
+mod access;
 mod pending;
 mod ranges;
 mod representation;
@@ -9,9 +10,10 @@ mod routing;
 use std::{
     convert::Infallible,
     io,
+    net::IpAddr,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -60,11 +62,23 @@ pub enum ServeError {
 type StaticResponse = Response<Full<Bytes>>;
 
 struct Site {
+    logs: Arc<access::AccessLogs>,
     pending: pending::PendingGets,
     routes: Routes,
     file_reads: Arc<Semaphore>,
     responses: Semaphore,
 }
+
+/// Check and open static access log destinations as nginx does in strict test mode.
+///
+/// # Errors
+/// Returns an error when a configured destination cannot be opened for appending.
+pub fn check_access_logs(config: &StaticConfig) -> io::Result<()> {
+    access::AccessLogs::open(config).map(drop)
+}
+
+#[derive(Clone, Copy)]
+struct LogScope(usize);
 
 /// Start a foreground static HTTP/1 server, retaining the configured document root.
 ///
@@ -80,6 +94,7 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
     }
     let listen = config.listen;
     let site = Arc::new(Site {
+        logs: Arc::new(access::AccessLogs::open(&config)?),
         pending: pending::PendingGets::default(),
         routes: Routes::open(config)?,
         responses: Semaphore::new(MAX_RESPONSES),
@@ -100,14 +115,16 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
     runtime.block_on(async move {
         let listener = TcpListener::bind(listen).await?;
         tracing::info!(address = %listen, "static HTTP listener ready");
-        let connections = Arc::new(Semaphore::new(connection_limit(site.routes.root_count)));
+        let connections = Arc::new(Semaphore::new(connection_limit(
+            site.routes.root_count + site.logs.file_count(),
+        )));
         loop {
             let permit = Arc::clone(&connections)
                 .acquire_owned()
                 .await
                 .map_err(io::Error::other)?;
-            let stream = match listener.accept().await {
-                Ok((stream, _)) => stream,
+            let (stream, peer) = match listener.accept().await {
+                Ok(pair) => pair,
                 Err(e)
                     if matches!(
                         e.kind(),
@@ -137,7 +154,7 @@ pub fn serve(config: StaticConfig) -> Result<(), ServeError> {
             let site = Arc::clone(&site);
             tokio::spawn(async move {
                 let _connection = permit;
-                serve_connection(stream, site).await;
+                serve_connection(stream, site, peer.ip()).await;
             });
         }
     })
@@ -165,7 +182,7 @@ fn privileged() -> bool {
 const MAX_REQUESTS: usize = 1000;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 
-async fn serve_connection(mut stream: TcpStream, site: Arc<Site>) {
+async fn serve_connection(mut stream: TcpStream, site: Arc<Site>, peer: IpAddr) {
     let mut pending = Vec::with_capacity(1024);
     let mut http = http1::Builder::new();
     http.half_close(true)
@@ -184,27 +201,37 @@ async fn serve_connection(mut stream: TcpStream, site: Arc<Site>) {
         let end = match timeout(HEAD_TIMEOUT, read_head(&mut stream, &mut pending)).await {
             Ok(Ok(Some(end))) => end,
             Ok(Ok(None)) => return,
-            Ok(Err(status)) => {
+            error => {
+                let status = match error {
+                    Ok(Err(status)) => status,
+                    _ => StatusCode::REQUEST_TIMEOUT,
+                };
                 let _ = timeout(RESPONSE_TIMEOUT, reject(&mut stream, status)).await;
-                return;
-            }
-            Err(_) => {
-                let _ = timeout(
-                    RESPONSE_TIMEOUT,
-                    reject(&mut stream, StatusCode::REQUEST_TIMEOUT),
-                )
-                .await;
+                site.logs
+                    .record(site.logs.default, peer, &pending, status.as_u16(), 0)
+                    .await;
                 return;
             }
         };
-        // Hyper receives exactly one validated header. Pipelined bytes stay in
-        // pending until the preceding response is flushed and reuse is allowed.
+        // Hyper receives one framed request. Keep the original line for combined.
+        let head = &pending[..end];
         let reuse = AtomicBool::new(false);
-        let service =
-            service_fn(|request| handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS));
-        let io = tokio::io::join(&pending[..end], &mut stream);
+        let scope = AtomicUsize::new(site.logs.default);
+        let mut sent = access::Sent::default();
+        let service = service_fn(|request| async {
+            let response =
+                handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS).await?;
+            if let Some(id) = response.extensions().get::<LogScope>() {
+                scope.store(id.0, Ordering::Relaxed);
+            }
+            Ok::<_, Infallible>(response)
+        });
+        let meter = access::Meter {
+            inner: &mut stream,
+            sent: (site.logs.file_count() != 0).then_some(&mut sent),
+        };
+        let io = tokio::io::join(head, meter);
         let send_response = async {
-            // Hold this permit through the socket write, including a slow consumer.
             let _response = site.responses.acquire().await.map_err(io::Error::other)?;
             http.serve_connection(TokioIo::new(io), service)
                 .without_shutdown()
@@ -212,9 +239,18 @@ async fn serve_connection(mut stream: TcpStream, site: Arc<Site>) {
                 .map_err(io::Error::other)?;
             Ok::<_, io::Error>(())
         };
-        if !matches!(timeout(RESPONSE_TIMEOUT, send_response).await, Ok(Ok(())))
-            || !reuse.load(Ordering::Relaxed)
-        {
+        let result = timeout(RESPONSE_TIMEOUT, send_response).await;
+        let status = if sent.status != 0 {
+            sent.status
+        } else if result.is_err() {
+            408
+        } else {
+            499
+        };
+        site.logs
+            .record(scope.load(Ordering::Relaxed), peer, head, status, sent.body)
+            .await;
+        if !matches!(result, Ok(Ok(()))) || !reuse.load(Ordering::Relaxed) {
             return;
         }
         pending.drain(..end);
@@ -323,19 +359,26 @@ async fn handle(
                 }
             }
             reuse.store(persistent && within_budget, Ordering::Relaxed);
-            let host = if site.routes.multiple_servers() {
-                authority
-                    .as_ref()
-                    .map_or("", Authority::host)
-                    .trim_end_matches('.')
-                    .to_ascii_lowercase()
-            } else {
-                String::new()
-            };
+            let host = normalized_host(&site.routes, authority.as_ref());
             serve_file(request.into_parts().0, site, host).await
         }
         Err(status) => {
             let mut response = empty(status);
+            if site.logs.file_count() > 0
+                && let Ok(authority) = request_authority(&request)
+            {
+                let host = normalized_host(&site.routes, authority.as_ref());
+                let uri = request.uri().clone();
+                let default = site.logs.default;
+                let scope = tokio::task::spawn_blocking(move || {
+                    let mut id = default;
+                    let _ = site.routes.resolve(&host, uri.path(), &mut id);
+                    id
+                })
+                .await
+                .unwrap_or(default);
+                response.extensions_mut().insert(LogScope(scope));
+            }
             if status == StatusCode::METHOD_NOT_ALLOWED {
                 response
                     .headers_mut()
@@ -352,10 +395,18 @@ async fn handle(
     Ok(response)
 }
 
-fn validate_request(request: &Request<Incoming>) -> Result<Option<Authority>, StatusCode> {
-    if representation::repeated_condition(request.headers()) {
-        return Err(StatusCode::BAD_REQUEST);
+fn normalized_host(routes: &Routes, authority: Option<&Authority>) -> String {
+    if routes.multiple_servers() {
+        authority
+            .map_or("", Authority::host)
+            .trim_end_matches('.')
+            .to_ascii_lowercase()
+    } else {
+        String::new()
     }
+}
+
+fn request_authority(request: &Request<Incoming>) -> Result<Option<Authority>, StatusCode> {
     let mut hosts = request.headers().get_all(HOST).iter();
     let authority = if let Some(host) = hosts.next() {
         let authority = host
@@ -376,6 +427,14 @@ fn validate_request(request: &Request<Incoming>) -> Result<Option<Authority>, St
     } else {
         None
     };
+    Ok(authority)
+}
+
+fn validate_request(request: &Request<Incoming>) -> Result<Option<Authority>, StatusCode> {
+    if representation::repeated_condition(request.headers()) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let authority = request_authority(request)?;
     if !matches!(*request.method(), Method::GET | Method::HEAD) {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
@@ -433,12 +492,16 @@ async fn read_response(
             site.pending
                 .seal(key.as_deref().unwrap_or(parts.uri.path()), &group);
         }
-        let (file, content_type) = match site.routes.lookup(&host, parts.uri.path()) {
-            Ok(found) => found,
-            Err(status) => return empty(status),
+        let mut scope = site.logs.default;
+        let mut response = match site.routes.lookup(&host, parts.uri.path(), &mut scope) {
+            Ok((file, mime)) => representation::respond(&parts.headers, &parts.method, file, mime)
+                .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR)),
+            Err(status) => empty(status),
         };
-        representation::respond(&parts.headers, &parts.method, file, content_type)
-            .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
+        if site.logs.file_count() != 0 {
+            response.extensions_mut().insert(LogScope(scope));
+        }
+        response
     })
     .await
     .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
@@ -506,16 +569,15 @@ mod concurrent_tests {
     fn queued_gets_survive_cancellation_and_keep_range_and_file_replacements_independent() {
         let root = support::TempDir::new();
         root.write("photo.jpg", b"first");
+        let ast = barbican_config::parse(
+            std::path::Path::new("local.conf"),
+            b"events {} http { access_log off; server { listen 127.0.0.1:18081; root .; } }",
+        )
+        .unwrap();
+        let config = barbican_config::compile_static(&ast.directives, root.path()).unwrap();
         let site = Arc::new(Site {
-            routes: {
-                let ast = barbican_config::parse(
-                    std::path::Path::new("local.conf"),
-                    b"events {} http { server { listen 127.0.0.1:18081; root .; } }",
-                )
-                .unwrap();
-                Routes::open(barbican_config::compile_static(&ast.directives, root.path()).unwrap())
-                    .unwrap()
-            },
+            logs: Arc::new(access::AccessLogs::open(&config).unwrap()),
+            routes: Routes::open(config).unwrap(),
             file_reads: Arc::new(Semaphore::new(1)),
             responses: Semaphore::new(MAX_RESPONSES),
             pending: pending::PendingGets::default(),
