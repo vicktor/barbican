@@ -3,6 +3,7 @@ import argparse
 import asyncio
 from contextlib import ExitStack
 import hashlib
+from itertools import permutations
 import json
 import os
 from pathlib import Path
@@ -59,7 +60,7 @@ def start(stack, name, binary, base, html):
     args = [str(binary), "-p", str(prefix) + "/", "-c", "server.conf"]
     if name == "nginx":
         args += ["-g", "daemon off;"]
-    proc = stack.enter_context(running(args, port, name))
+    proc = stack.enter_context(running(args, port, "nginx" if name == "nginx" else "barbican"))
     return port, proc.pid
 
 
@@ -76,16 +77,33 @@ def client_cpu():
     return sum(c.ru_utime + c.ru_stime for c in cost)
 
 
-def summary(rows):
+def cpu_models():
+    fields = {"vendor_id", "model name", "cpu family", "model", "stepping",
+              "CPU implementer", "CPU architecture", "CPU variant", "CPU part", "CPU revision"}
+    models = []
+    for cpu in Path("/proc/cpuinfo").read_text().split("\n\n"):
+        model = {}
+        for line in cpu.splitlines():
+            key, _, value = line.partition(":")
+            if key.strip() in fields:
+                model[key.strip()] = value.strip()
+        if model and model not in models:
+            models.append(model)
+    return models
+
+
+def summary(rows, names):
     results = []
     for case in ("gallery", "1KiB"):
         for active in (32, 128, 256):
             result = {"workload": case, "active": active}
-            for name in ("barbican", "nginx"):
+            for name in names:
                 rates = [r["per_second"] for r in rows if
                          (r["workload"], r["active"], r["server"]) == (case, active, name)]
                 result[name] = {"median": statistics.median(rates), "min": min(rates), "max": max(rates)}
             result["ratio"] = result["barbican"]["median"] / result["nginx"]["median"]
+            if "control" in names:
+                result["relative_to_control"] = result["barbican"]["median"] / result["control"]["median"]
             results.append(result)
     return results
 
@@ -94,21 +112,33 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--barbican", type=Path, default=ROOT / "target/release/barbican")
     parser.add_argument("--nginx", type=Path, default=Path("/opt/reference/nginx-1.28.0/objs/nginx"))
-    parser.add_argument("--smoke", action="store_true", help="two short rounds for harness validation")
+    parser.add_argument("--control", type=Path, help="previous Barbican executable for a same-host comparison")
+    parser.add_argument("--smoke", action="store_true", help="one short round per server for harness validation")
     opts = parser.parse_args()
     binaries = {"barbican": opts.barbican.resolve(), "nginx": opts.nginx.resolve()}
+    if opts.control:
+        binaries["control"] = opts.control.resolve()
     revision = os.environ.get("BARBICAN_BENCH_REVISION") or subprocess.check_output(
         ["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
-    rounds, seconds = (2, 1) if opts.smoke else (6, 5)
+    names = tuple(binaries)
+    if opts.smoke:
+        orders = [names[i:] + names[:i] for i in range(len(names))]
+    else:
+        orders = list(permutations(names))
+        if len(names) == 2:
+            orders *= 3
+    seconds = 1 if opts.smoke else 5
     meta = {"revision": revision, "debian": platform.freedesktop_os_release()["PRETTY_NAME"],
             "machine": platform.machine(), "kernel": platform.release(),
-            "allowed_cpus": sorted(os.sched_getaffinity(0)), "rounds": rounds,
+            "allowed_cpus": sorted(os.sched_getaffinity(0)), "cpu_models": cpu_models(), "rounds": len(orders),
             "cpu_quota": Path("/sys/fs/cgroup/cpu.max").read_text().strip(),
             "smoke": opts.smoke, "wrk_seconds": seconds, "wrk_threads": 2,
             "wrk": subprocess.check_output(["dpkg-query", "-W", "-f=${Version}", "wrk"], text=True),
             "python": platform.python_version(),
             "nginx": subprocess.check_output([binaries["nginx"], "-v"], stderr=subprocess.STDOUT, text=True).strip(),
             "binary_sha256": {name: sha256(path) for name, path in binaries.items()}}
+    if opts.control:
+        meta["control_revision"] = os.environ.get("BARBICAN_CONTROL_REVISION")
     rows = []
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         base = Path(tmp)
@@ -142,8 +172,7 @@ def main():
             for name, url in urls.items():
                 measure_gallery(url, active, assets)
                 measure_small(url, active, 1)
-            for i in range(rounds):
-                order = list(urls) if i % 2 == 0 else list(reversed(urls))
+            for i, order in enumerate(orders):
                 for workload in ("gallery", "1KiB"):
                     for name in order:
                         url = urls[name]
@@ -154,8 +183,8 @@ def main():
                                    server_cpu_seconds=process_cpu(server_pids[name]) - server_before,
                                    client_cpu_seconds=client_cpu() - client_before)
                         rows.append(row)
-            print(f"Finished {rounds} rounds at {active} connections", file=sys.stderr, flush=True)
-    print(json.dumps({"metadata": meta, "assets": assets, "summary": summary(rows), "trials": rows}, indent=2))
+            print(f"Finished {len(orders)} rounds at {active} connections", file=sys.stderr, flush=True)
+    print(json.dumps({"metadata": meta, "assets": assets, "summary": summary(rows, names), "trials": rows}, indent=2))
 
 
 if __name__ == "__main__":

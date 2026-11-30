@@ -103,3 +103,11 @@ workflow uploads the measurements before checking the release throughput
 target of 90% of nginx on the 1 KiB workload at each sampled concurrency.
 Gallery rates use complete galleries per second. Clients share CPU with both
 servers. Use `--smoke` after the image name for a short harness check.
+
+To compare an optimization with an earlier revision, supply its full commit
+SHA as the workflow's `control_revision`. The control revision must include
+the Debian benchmark Dockerfile. Each runner builds a second Barbican binary,
+starts it with the same configuration, and measures all six server orders at
+each concurrency. The JSON includes CPU model fields, both binary digests,
+the nginx ratio and the candidate/control ratio. Locally, mount a compatible
+Linux executable into the container and pass its path with `--control`.

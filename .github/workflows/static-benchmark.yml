@@ -1,6 +1,11 @@
 name: Debian static benchmark
 on:
   workflow_dispatch:
+    inputs:
+      control_revision:
+        description: Optional full Barbican commit SHA for a same-host control build
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
@@ -19,8 +24,36 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Build native Debian 13 release and nginx reference
         run: docker build --build-arg SOURCE_REVISION="$GITHUB_SHA" -f benches/debian/Dockerfile -t barbican-debian-bench .
+      - name: Validate control revision
+        if: inputs.control_revision != ''
+        env:
+          CONTROL: ${{ inputs.control_revision }}
+        run: '[[ "$CONTROL" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        if: inputs.control_revision != ''
+        with:
+          ref: ${{ inputs.control_revision }}
+          path: benchmark-control
+          persist-credentials: false
+      - name: Extract the control executable
+        if: inputs.control_revision != ''
+        working-directory: benchmark-control
+        run: |
+          docker build -f benches/debian/Dockerfile -t barbican-control .
+          container=$(docker create barbican-control)
+          docker cp "$container:/src/target/release/barbican" "$RUNNER_TEMP/barbican-control"
+          docker rm "$container"
       - name: Measure validated responses over loopback
-        run: docker run --rm --network none barbican-debian-bench > results.json
+        env:
+          BARBICAN_CONTROL_REVISION: ${{ inputs.control_revision }}
+        run: |
+          if [[ -n "$BARBICAN_CONTROL_REVISION" ]]; then
+            docker run --rm --network none -e BARBICAN_CONTROL_REVISION \
+              --mount "type=bind,src=$RUNNER_TEMP/barbican-control,dst=/opt/control,readonly" \
+              barbican-debian-bench --control /opt/control > results.json
+          else
+            docker run --rm --network none barbican-debian-bench > results.json
+          fi
       - name: Retain every trial
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
