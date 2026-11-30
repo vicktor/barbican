@@ -28,6 +28,14 @@ loading. Parsing is not an authorization sandbox.
 | Log injection/secrets | Escape untrusted fields; combined-format byte tests; no credentials/private keys in diagnostics |
 | Reload race | Validate before publish, immutable generations, retain in-flight config, transactional failure |
 | Supply chain | Lockfile, license/source/duplicate/advisory gates, no OpenSSL, minimal reviewed dependencies, release SBOM |
+| Local control socket misuse | Unix peer authentication and root/group permissions, bounded framing, explicit operation results |
+| Partial admin writes/crashes | Exclusive writer coordination, recoverable snapshots/journal, validation/reload/probe, tested rollback |
+| Unmanaged config destruction | Retain raw bytes/spans; marker-scoped edits; byte-exact undo; explicit --force for other changes |
+| ACME/DNS credential theft | 0700 state, 0600 scoped tokens, no secret output/history leaks, DNS cleanup and staging-only tests |
+| Irreversible certificate side effects | CA/CT publication and revocation are not file rollback; report and compensate where possible |
+| Admin command/hook injection | Strict domain/path handling, explicit hooks, no shell expansion of untrusted values |
+| Security profile lockout | Explain risky changes, explicit confirmation, staged HSTS, CSP Report-Only first |
+| External audit abuse/misleading scores | Operator-selected targets, bounded probes, no local-data upload, distinguish origin and CDN evidence |
 
 All owned crates forbid unsafe. Any exceptional FFI requires a new ADR and an
 isolated barbican-sys crate with focused tests. panic=abort makes resource limits

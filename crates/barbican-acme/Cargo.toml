@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Barbican: opt-in ACME certificate lifecycle"
+description = "Barbican: shared ACME v2 client and certificate lifecycle"
 
 [lints]
 workspace = true

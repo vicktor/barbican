@@ -16,4 +16,12 @@ Local macOS aarch64, Rust 1.100.1, MSRV Rust 1.98.1:
 The official macOS Rust 1.100.1 toolchain reported an LLVM dynamic-library lookup
 warning during stripping; compilation succeeded. This is not Linux binary-size
 or reproducibility evidence. Homebrew Rust 1.100.0 also passed the same checks.
-Hosted CI must pass before phase 1 work begins; its run will be recorded here.
+Hosted CI passed before phase 1 implementation began:
+https://github.com/vicktor/barbican/actions/runs/46440693532 (commit be5c777).
+Linux x86_64, Linux aarch64, macOS, MSRV and supply-chain jobs all succeeded.
+
+## Revised foundation gate (2026-11-30)
+
+The revised 15-crate workspace passed the same local formatting, strict lint,
+workspace test, cargo-deny, cargo-audit, release and MSRV gates. ADR 005 and
+docs/administration.md record the added scope without claiming implementation.

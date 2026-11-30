@@ -7,11 +7,19 @@ name = "barbican-acme"
 version = "0.1.0-dev"
 
 [[package]]
+name = "barbican-admin"
+version = "0.1.0-dev"
+
+[[package]]
 name = "barbican-cli"
 version = "0.1.0-dev"
 
 [[package]]
 name = "barbican-config"
+version = "0.1.0-dev"
+
+[[package]]
+name = "barbican-control"
 version = "0.1.0-dev"
 
 [[package]]

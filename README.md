@@ -25,6 +25,10 @@ sh scripts/check.sh
 CI runs formatting, strict Clippy, tests, release builds, MSRV, license/source/
 duplicate checks and RustSec auditing. Local commands use the same gates.
 
+The workspace has 15 crates, including `barbican-control` and `barbican-admin`.
+ACME and the administration CLI are required for v1.0, scheduled for phases 4–6.
+See the [administration contract](docs/administration.md).
+
 ## Design
 
 - [Roadmap and acceptance gates](docs/roadmap.md)

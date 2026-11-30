@@ -1,0 +1,103 @@
+# Administration contract (v1.0 target)
+
+This records the revised product requirements. The commands below are not yet
+implemented. Their libraries are reserved boundaries, not working services.
+
+## Shared mutation guarantees
+
+All modifying commands support --dry-run (unified diff, no side effects), are
+idempotent, save snapshots under /var/lib/barbican/history/, and follow atomic
+write → barbican -t → reload → local HTTP/HTTPS health check. Failure rolls back
+the previous state and reloads it. `history` lists snapshots; `rollback <id>`
+restores one through the same checks. Persistent formats require approval before
+implementation; multi-file crash recovery must be designed explicitly.
+
+Additions to existing files use `# barbican:begin <feature> v<N>` and
+`# barbican:end <feature>`. Bytes outside markers are never changed without
+--force. All commands offer readable output and --json, with documented exit
+codes. A Unix control socket at /run/barbican/control.sock allows only root and
+the barbican group; operations needing a reply do not rely on signals alone.
+
+## Sites (phase 5)
+
+`site new <domain>` supports types static, php, python, proxy, wordpress, laravel
+and redirect; --root, --upstream (Unix socket or TCP), --php-fpm, --aliases,
+--https auto|off, --secure and --dry-run. Support list, show, enable, disable,
+remove and edit. Edit runs $EDITOR, validates and restores on failure.
+
+Versioned templates are embedded in the binary. Generate sites-available files
+and sites-enabled links under /etc/barbican, or the selected /etc/nginx layout.
+Generated files must pass nginx -t as well as Barbican validation. Automatic
+HTTPS is the default: establish HTTP, issue, install TLS/HTTP2 and redirect
+HTTP to HTTPS in a single coordinated operation. Check domain resolution (or
+warn about a Cloudflare proxy), port availability and root permissions first.
+
+Templates include safe FastCGI/path-info handling, Laravel public/ roots,
+WordPress xmlrpc/upload-PHP restrictions and login limits, Python Unix upstreams
+with forwarding/WebSocket headers, and static caching/gzip_static.
+
+## Certificates and ACME (phase 4)
+
+The shared ACME v2 client implements RFC 8555, HTTP-01, TLS-ALPN-01 and Cloudflare
+DNS-01; wildcards require DNS-01. Support EAB when required by the CA, configurable
+directory URLs (including Let's Encrypt, ZeroSSL and Google Trust Services),
+ARI (RFC 9773), ECDSA P-256 by default and optional RSA 2048/3072.
+
+`cert issue <domain>...` supports --challenge http|tls-alpn|dns, --dns-provider,
+--dns-credentials, --key, --email, --ca, --staging, --deploy-hook and --dry-run.
+Also implement list, show, renew (--all or domain, --force), revoke (--reason),
+and import --from-certbot [path]. Show chain, SANs, OCSP, fingerprints, expiry,
+remaining days and planned renewal as appropriate.
+
+The daemon serves HTTP-01 challenges via the control socket without webroot or
+stopping service. Without a daemon the CLI may open a temporary port-80 listener.
+Renew in process only with barbican_acme on; otherwise install a twice-daily
+systemd barbican-renew.timer with randomized delay. Renew with 30 days remaining
+or as ARI directs. Store state in /var/lib/barbican/acme (0700), DNS credentials
+in a 0600 file, and verify least privilege for the selected Cloudflare zone
+(Zone:DNS:Edit); warn on a global API key. Never expose credentials in output.
+
+After issuance/renewal update the managed ssl_certificate/key block, hot-reload
+and execute explicit deploy hooks. Test issuance/renewal/revocation with Pebble
+offline and Let's Encrypt staging online, never production. Certbot import must
+preserve working renewal behavior; existing --nginx/--webroot users remain supported.
+
+## Security profiles and auditing (phase 6)
+
+`secure <domain>` (or --all) supports --profile modern|intermediate|strict,
+--only features, --dry-run and --undo [feature]. Features:
+
+- tls: Mozilla-based policies, modern TLS 1.3, intermediate TLS 1.2/1.3 AEAD,
+  strict modern with optional mTLS; OCSP and resumption without static tickets.
+- redirect: 301 preserving path and query.
+- hsts: begin with short max-age, increase in steps; preload requires an explicit
+  --hsts-preload option and explanation of its difficult reversibility.
+- headers: nosniff, referrer/permissions/framing and site-appropriate cross-origin
+  headers; CSP starts Report-Only, with optional reporting; enforcement requires
+  explicit operator choice.
+- hide: server_tokens off; deny hidden/sensitive/backup files except /.well-known/.
+- limits: body/time/request/connection limits, including login endpoints.
+- methods: permit only the site's required HTTP methods.
+- realip: official HTTPS-fetched Cloudflare ranges, cached and updated through
+  --update-cloudflare-ips, CF-Connecting-IP; optional direct-access rejection.
+- php: disallow PHP in uploads, safe path-info and hide X-Powered-By.
+- fs: protect keys (0600, root), configs and site roots; only declared writable
+  directories may be writable by www-data.
+
+Show changes and risks before applying. Measures that may make a site inaccessible
+require --yes or interactive confirmation. Undo must restore original bytes.
+
+`audit [domain|--all]` supports --json, --min-severity low|medium|high and
+--fail-on high. Local scoring must disclose rules, severity, explanations and
+exact remediation commands. Check TLS, certificates, headers, redirects, indexes,
+sensitive files, exposed status/metrics, open CONNECT, server identity, permissions,
+login limits, weak ciphers and remote plaintext upstreams. No local audit data is
+sent externally. `audit --external https://domain` performs actual TLS/version,
+header and known-sensitive-path probes, accounting for CDNs and intermediaries.
+`doctor` inspects version, configuration, sockets, permissions, timers and expiry.
+
+The phase gate requires maximum local score for a new intermediate-profile site,
+externally demonstrated A+ on appropriate public services and byte-exact undo.
+External service criteria must be recorded; local scores cannot substitute for
+live external evidence. A terminal wizard is optional after v1.0 and only composes
+the same commands.

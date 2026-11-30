@@ -11,12 +11,12 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 | 1 | nginx lexer/parser, source positions, includes, -t/-T, representative corpus | Corpus acceptance, nginx error file/line parity, one hour parser fuzzing |
 | 2 | Static HTTP, host/location selection, MIME/ranges/conditionals, logs, signals, reload, systemd, privileges | Differential semantics and documented static benchmark |
 | 3 | HTTP proxy, upstream algorithms, WebSockets, real IP, PROXY protocol, rewrite/if/set/map/geo | Differential coverage for claimed support |
-| 4 | rustls, SNI/ALPN/h2, cipher translation, OCSP/mTLS, Certbot | TLS and Certbot integration tests |
-| 5 | FastCGI, uwsgi, SCGI | Unmodified WordPress/Laravel configs and FastAPI/gunicorn end to end |
-| 6 | Limits, auth, ACLs, Landlock/seccomp, security headers, migration report | Security regression tests on Debian 13 |
+| 4 | TLS, control socket, admin transactions/history, shared ACME, Cloudflare DNS-01, cert CLI and renewal timer | Issue/renew/revoke against staging and offline Pebble; import real Certbot renewal state |
+| 5 | FastCGI, uwsgi, SCGI and site CLI with all seven templates and automatic HTTPS | Applications end to end; each site type works with HTTPS in one command; generated configs pass nginx -t |
+| 6 | Limits, auth, sandbox, migration, secure/audit/doctor | Maximum local audit score; external A+ checks where available; undo restores original bytes |
 | 7 | TCP/UDP stream, ssl_preread, authenticated destination-restricted CONNECT | No open forward proxy; protocol tests |
 | 8 | Debian packaging, SBOM, reproducibility, migration docs, benchmarks | Measured release gates on both Linux architectures |
-| Later | ACME, HTTP/3, caching, proxy-wasm, reverse tunnel, active health checks | Separate ADRs and acceptance tests |
+| Later | HTTP/3, caching, proxy-wasm, reverse tunnel, active health checks, additional DNS providers and wizard | Separate ADRs and acceptance tests |
 
 ## Release requirements
 
@@ -35,3 +35,14 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 
 No phase is finished merely because scaffolding exists. Track actual verification
 and unfulfilled gates in docs/validation.md and CHANGELOG.md.
+
+## Revised administration scope
+
+See [administration.md](administration.md) for the full command and safety
+contract. ACME is required for v1.0. Certbot compatibility remains for operators
+who choose it. The control protocol and persistent history/account formats are
+not frozen in phase 0; they require review before implementation.
+
+External grading services and their criteria change. Record service/version,
+endpoint, timestamp, CDN path and results; never infer an external A+ from a local
+score. Production CA credentials and real-domain issuance are not part of phase 0–1.
