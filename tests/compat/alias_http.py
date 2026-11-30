@@ -9,7 +9,7 @@ import tempfile
 def compare(nginx, barbican, running):
     with tempfile.TemporaryDirectory(prefix="barbican-alias-") as tmp:
         base = Path(tmp)
-        for directory in ("html", "media", "media/sub", "override/assets/own", "logs"):
+        for directory in ("html", "html/one two", "media", "media/sub", "override/assets/own", "logs"):
             (base / directory).mkdir(parents=True)
         for name in ("html/index.html", "media/index.html", "media/raw.bin", "media/sub/a.jpg",
                      "media/literal%20name", "override/assets/own/a.jpg", "media/other", "media/pre_item", "media/item"):
@@ -28,6 +28,7 @@ http {{
             location /assets/sub/ {{ default_type application/x-sub; }}
             location /assets/own/ {{ root override; }}
         }}
+        location = /album {{ alias media/; }}
         location = /rename.html {{ alias media/raw.bin; }}
         location ^~ /plain {{ alias media; }}
         location /prefix_ {{ alias media/pre_; }}
@@ -81,10 +82,23 @@ http {{
                     client.request("GET", "/rename.html", headers={"Range": "bytes=1-3"})
                     result = client.getresponse()
                     assert result.status == 206 and result.read() == b"edi"
+                    for url, public in [("/one%20two?a=%2F", "/one%20two/?a=%2F"),
+                                        ("/assets/sub", "/assets/sub/"), ("/album", "/album/")]:
+                        for method in ("HEAD", "GET"):
+                            client.request(method, url, headers={"Host": "Gallery.Test.:9999"})
+                            result = client.getresponse()
+                            content = result.read()
+                            assert result.status == 301, (name, url, result.status)
+                            assert result.getheader("Location") == f"http://gallery.test:{port}{public}"
+                            assert result.getheader("Content-Type") == "text/html"
+                            if method == "HEAD":
+                                assert content == b"" and int(result.getheader("Content-Length")) > 0
+                            else:
+                                assert b"301 Moved Permanently" in content and len(content) == int(result.getheader("Content-Length"))
                     client.request("GET", "/assets/missing")
                     result = client.getresponse()
                     assert result.status == 404
                     result.read()
                 finally:
                     client.close()
-    print(f"Matched {2 * len(cases) + 2} alias responses for prefix, exact and regex locations, including captured paths.")
+    print(f"Matched {2 * len(cases) + 8} alias responses for prefix, exact and regex locations, including captured paths.")

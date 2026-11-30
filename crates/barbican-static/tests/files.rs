@@ -47,7 +47,7 @@ fn missing_files_and_directory_indices_return_expected_statuses() {
         ("/missing", 404),
         ("/missing/", 404),
         ("/asset/child", 404),
-        ("/empty", 403),
+        ("/empty", 301),
         ("/empty/", 403),
     ] {
         assert_eq!(

@@ -13,6 +13,11 @@ pub(super) struct Routes {
     pub(super) root_count: usize,
 }
 
+pub(super) enum Target {
+    File(OpenedFile, HeaderValue),
+    Directory(Vec<u8>),
+}
+
 struct Files {
     root: Arc<DocumentRoot>,
     index: String,
@@ -30,7 +35,10 @@ impl Files {
                 AliasError::TooLong | AliasError::Prefix => StaticError::InvalidPath,
                 AliasError::Regex(e) => StaticError::Io(std::io::Error::other(e)),
             })?;
-        let local = RequestPath::from_mapped(&mapped)?;
+        let mut local = RequestPath::from_mapped(&mapped)?;
+        if !path.directory() {
+            local.require_file();
+        }
         let mut file = self.root.open_path(&local, &self.index)?;
         file.extension = path.extension();
         Ok(file)
@@ -60,6 +68,10 @@ impl Routes {
             files,
             root_count: roots.len(),
         })
+    }
+
+    pub(super) fn listen(&self) -> std::net::SocketAddr {
+        self.config.listen
     }
 
     pub(super) fn send_buffer(&self) -> Option<usize> {
@@ -98,7 +110,7 @@ impl Routes {
         host: &str,
         raw: &str,
         scope: &mut usize,
-    ) -> Result<(OpenedFile, HeaderValue), StatusCode> {
+    ) -> Result<Target, StatusCode> {
         let (server, path) = self.resolve(host, raw, scope)?;
         let id = *scope;
         let policy = &self.files[id];
@@ -132,11 +144,14 @@ impl Routes {
             } else {
                 self.config.files()[index_id].content_type(file.extension.as_deref())
             };
-            return Ok((file, mime));
+            return Ok(Target::File(file, mime));
+        }
+        if matches!(file, Err(StaticError::Directory)) {
+            return Ok(Target::Directory(path.normalized()));
         }
         let file = file.map_err(status)?;
         let mime = self.config.files()[id].content_type(file.extension.as_deref());
-        Ok((file, mime))
+        Ok(Target::File(file, mime))
     }
 }
 

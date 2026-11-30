@@ -328,3 +328,8 @@ A further 12 GET/HEAD responses exercise numbered and named PCRE2 captures,
 braced names, nested regex inheritance, absent optional groups, literal
 percent signs in filenames. The complete alias fixture
 compares 38 responses per server.
+
+Six further GET/HEAD cases compare directory 301 responses, including an exact
+alias, a nested directory, an escaped space and a query. The Location header
+uses the normalized Host and actual listener port. HEAD has the same entity
+length as GET within each server; each server identifies itself in the body.

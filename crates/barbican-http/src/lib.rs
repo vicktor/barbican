@@ -5,6 +5,7 @@ mod access;
 mod lifecycle;
 mod pending;
 mod ranges;
+mod redirect;
 mod representation;
 mod routing;
 mod systemd;
@@ -360,7 +361,10 @@ async fn handle(
             }
             reuse.store(persistent && within_budget, Ordering::Relaxed);
             let host = normalized_host(&site.routes, authority.as_ref());
-            serve_file(request.into_parts().0, site, host).await
+            let listen = site.routes.listen();
+            let mut response = serve_file(request.into_parts().0, site, host).await;
+            redirect::set_location(&mut response, listen, authority.as_ref());
+            response
         }
         Err(status) => {
             let mut response = empty(status);
@@ -461,13 +465,12 @@ async fn serve_file(
 ) -> StaticResponse {
     if parts.method == Method::GET && !representation::has_range_or_condition(&parts.headers) {
         // Origin-form paths start with '/', and a validated authority cannot contain '/'.
+        let path = parts.uri.path_and_query().map_or("/", |pq| pq.as_str());
         let key = site
             .routes
             .multiple_servers()
-            .then(|| format!("{host}{}", parts.uri.path()));
-        let group = site
-            .pending
-            .join(key.as_deref().unwrap_or(parts.uri.path()));
+            .then(|| format!("{host}{path}"));
+        let group = site.pending.join(key.as_deref().unwrap_or(path));
         return group
             .get_or_init(|| read_response(parts, site, host, Some((Arc::clone(&group), key))))
             .await
@@ -489,13 +492,21 @@ async fn read_response(
         // Keep the permit through the last positional read, including cancellation.
         let _read = permit;
         if let Some((group, key)) = group {
-            site.pending
-                .seal(key.as_deref().unwrap_or(parts.uri.path()), &group);
+            site.pending.seal(
+                key.as_deref()
+                    .unwrap_or_else(|| parts.uri.path_and_query().map_or("/", |pq| pq.as_str())),
+                &group,
+            );
         }
         let mut scope = site.logs.default;
         let mut response = match site.routes.lookup(&host, parts.uri.path(), &mut scope) {
-            Ok((file, mime)) => representation::respond(&parts.headers, &parts.method, file, mime)
-                .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR)),
+            Ok(routing::Target::Directory(path)) => {
+                redirect::directory(&path, parts.uri.query(), &parts.method)
+            }
+            Ok(routing::Target::File(file, mime)) => {
+                representation::respond(&parts.headers, &parts.method, file, mime)
+                    .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
+            }
             Err(status) => empty(status),
         };
         if site.logs.file_count() != 0 {

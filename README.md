@@ -43,7 +43,7 @@ The response carries status 206 and a Content-Range header.
 | Static HTTP/1 and keep-alive | Bounded concurrent reads and responses, GET and HEAD, fresh file reads |
 | Virtual hosts, locations and MIME tables | Host and path selection, index redirects and configured media types compared with nginx |
 | Ranges and cache validation | Single and multipart ranges, ETag and date preconditions |
-| Static aliases | File and directory targets, numbered and named regex captures, index redirects and MIME selection by URI |
+| Static aliases | File and directory targets, numbered and named regex captures, directory redirects, index selection and MIME by URI |
 | Combined access logs | Inherited destinations, per-location overrides, multiple files and `off` |
 | PID and log rotation | Default and configured PID paths, `-s reopen` and uninterrupted keep-alive during rotation |
 

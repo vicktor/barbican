@@ -36,6 +36,8 @@ def closed_listener(port):
                 pass
         except ConnectionRefusedError:
             return
+        except ConnectionResetError:
+            pass  # The socket closed during the handshake. Confirm refusal on the next attempt.
         time.sleep(.01)
     raise AssertionError("listener still accepts new clients")
 

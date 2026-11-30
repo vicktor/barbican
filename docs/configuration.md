@@ -102,7 +102,7 @@ extensions are `html`, `gif` and `jpg`. A GET reads the current regular file. A 
 Start the foreground process as an unprivileged user. HTTP/1.1 connections allow up to 1,000 sequential requests with a 15-second
 idle timeout. The process admits up to 512 connections (fewer when the soft
 descriptor limit requires headroom), 32 concurrent responses and two concurrent file reads on macOS or eight on Linux. Idle connections release their response permits. Explicit close requests and invalid request headers end reuse. A directory URL ending in a slash resolves the configured index.
-Use the trailing slash when requesting a directory. Requests below the configured
+A slashless directory request returns 301 to its public URL with a trailing slash and the original query. Requests below the configured
 root refuse symlinks. Files larger than 1 MiB return 413. The daemon applies
 strict configuration checks even when the operator used lenient mode for `-t`.
 
@@ -243,7 +243,7 @@ Inside a location, `alias` replaces its matched prefix. For example,
 An exact or regex location can also serve a single literal file. Relative
 targets resolve under `-p`. A child location inherits the mapping unless it
 declares another alias or root. The media type follows the selected URI.
-Request directories using a trailing slash as for other static locations.
+Slashless directory aliases redirect to the public URI with a trailing slash.
 
 Regex locations can use numbered captures (`$1` through `$9`) or named
 captures (`$name` or `${name}`) after a fixed directory prefix.

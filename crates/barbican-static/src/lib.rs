@@ -111,6 +111,9 @@ pub enum StaticError {
     /// Traversal, filesystem permissions or the requested file type prohibit reading.
     #[error("access forbidden")]
     Forbidden,
+    /// A directory was requested without its trailing slash.
+    #[error("directory requires a trailing slash")]
+    Directory,
     /// The named resource could not be found below the document root.
     #[error("file not found")]
     NotFound,
@@ -130,6 +133,7 @@ impl StaticError {
     #[must_use]
     pub const fn status_code(&self) -> u16 {
         match self {
+            Self::Directory => 301,
             Self::InvalidPath => 400,
             Self::Forbidden => 403,
             Self::NotFound => 404,
@@ -204,10 +208,7 @@ impl DocumentRoot {
         let (name, ancestors) = if directory_request {
             (index_name(index)?, path.components.as_slice())
         } else {
-            let (name, ancestors) = path
-                .components
-                .split_last()
-                .ok_or(StaticError::InvalidPath)?;
+            let (name, ancestors) = path.components.split_last().ok_or(StaticError::Directory)?;
             (name.as_slice(), ancestors)
         };
         let mut opened_directory: Option<File> = None;
@@ -233,7 +234,11 @@ impl DocumentRoot {
                 lookup_error(errno)
             }
         })?;
-        if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        let kind = FileType::from_raw_mode(stat.st_mode);
+        if kind == FileType::Directory && !directory_request {
+            return Err(StaticError::Directory);
+        }
+        if kind != FileType::RegularFile {
             return Err(StaticError::Forbidden);
         }
         let file: File = openat(parent, name, OPEN_FLAGS, Mode::empty())
@@ -302,6 +307,11 @@ impl RequestPath {
     #[must_use]
     pub const fn directory(&self) -> bool {
         self.directory
+    }
+
+    /// Keep slashless public requests in file lookup even when an alias ends in a slash.
+    pub fn require_file(&mut self) {
+        self.directory = false;
     }
 
     /// Reconstruct the normalized path for nginx location matching.

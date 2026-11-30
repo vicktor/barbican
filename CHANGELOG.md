@@ -39,6 +39,8 @@
 
 ### Phase 2 (in progress)
 
+- Redirect slashless directories to their public URI with a trailing slash.
+
 - Serve literal alias paths beneath pinned directories in static locations,
   including numbered and named captures in regex aliases.
 
