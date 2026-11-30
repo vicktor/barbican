@@ -17,4 +17,15 @@
 - Record the transactional administration contract and expanded threat model.
 - Retain ADRs 001–004; add ADR 005 for the administration/control boundaries.
 
-Phase 1 parsing, corpus and configuration CLI remain to be implemented.
+### Phase 1 (in progress)
+
+- Add a byte-preserving nginx lexer, recursive AST parser and original source spans.
+- Expand relative/literal/glob includes with canonical cycle checks and bounded
+  bytes, tokens, nesting, file reads and total expanded directives.
+- Add strict -t and raw -T output, prefix/config/global options and explicit
+  lenient warnings. Unimplemented serving, signals and admin commands fail clearly.
+- Generate compatibility metadata from code, without claiming nginx serving semantics.
+- Add eight portable deployment cases and original nginx/Debian/Certbot source fixtures.
+- Add property, process and nginx differential tests plus two bounded fuzz targets
+  with committed seeds and scheduled smoke CI.
+- Keep the full phase 1 acceptance gate open; see docs/phase-1-status.md.

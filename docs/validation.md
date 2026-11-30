@@ -25,3 +25,47 @@ Linux x86_64, Linux aarch64, macOS, MSRV and supply-chain jobs all succeeded.
 The revised 15-crate workspace passed the same local formatting, strict lint,
 workspace test, cargo-deny, cargo-audit, release and MSRV gates. ADR 005 and
 docs/administration.md record the added scope without claiming implementation.
+
+The revised foundation's hosted CI also passed before continuing phase 1:
+https://github.com/vicktor/barbican/actions/runs/46442164035 (commit fa8e3a3).
+
+## Initial phase 1 verification (2026-11-30)
+
+- Pinned Rust 1.100.1: formatting (main and fuzz workspaces), Clippy with
+  all/pedantic and -D warnings, workspace tests and release build passed.
+- 36 meaningful integration/property/process tests passed; no failures or skips.
+  The two property tests each use 512 generated inputs. Empty reserved crates
+  contribute no test coverage and are not counted as implemented behavior.
+- MSRV 1.98.1 tests passed (final hosted run also checks this).
+- Main and fuzz lockfiles passed cargo-deny and cargo-audit without advisory
+  exceptions. Unicode data and the tooling-only libFuzzer NCSA license are explicit.
+- `python3 tests/compat/config_syntax.py --nginx <nginx-1.28.0>`: 30 passed.
+  This includes 12 matched syntax-error filename/line cases, eight positive
+  lexical cases, byte-identical include -T output, an included-file error,
+  and eight portable corpus configurations. No server is started.
+- Corpus default strict -t: 8/8 rejected for unimplemented semantics, as required
+  by the strict policy. With `-g 'barbican_compat lenient;'`: 8/8 accepted with
+  warnings and an explicit syntax/loading-only notice.
+- Local fuzz smoke, nightly-2026-11-29 + AddressSanitizer, 64 MiB quarantine,
+  max_len=8192, RSS cap 512 MiB: parser 951,434 executions in 31 seconds; lexer
+  1,679,882 executions in 31 seconds, no crashes. This is not the one-hour gate.
+- An earlier parser smoke with the default ASan quarantine hit its 512 MiB RSS
+  cap after about 642k iterations: 25 MiB live heap and 241 MiB quarantined.
+  The saved 1,108-byte input passed 100 replays. The bounded-quarantine rerun
+  completed at 190 MiB RSS. No sanitizer was disabled or parser crash suppressed.
+
+The local toolchains and reference binary were installed only under /private/tmp;
+no system nginx service, CA order, DNS record or production configuration was changed.
+The release strip warning in the initial toolchain was resolved locally for the
+final build by linking its existing libLLVM into the rust-objcopy lookup directory
+inside the temporary toolchain. This
+is development-host evidence only, not the release performance acceptance gate.
+
+See [phase-1-status.md](phase-1-status.md) for remaining criteria. The corpus's
+representative Certbot-managed output is not represented as an actual issuance.
+
+Raw command outputs (repository paths normalized):
+
+- [cargo test](validation/cargo-test.txt)
+- [barbican -t over the corpus, strict and lenient](validation/corpus-cli.txt)
+- [nginx differential results](validation/nginx-differential.json)

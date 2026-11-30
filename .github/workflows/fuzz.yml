@@ -1,0 +1,27 @@
+name: Configuration fuzz smoke
+on:
+  push:
+    paths: ['crates/barbican-config/**', 'fuzz/**', '.github/workflows/fuzz.yml']
+  pull_request:
+    paths: ['crates/barbican-config/**', 'fuzz/**', '.github/workflows/fuzz.yml']
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ASAN_OPTIONS: quarantine_size_mb=64
+    strategy:
+      matrix:
+        target: [config_parser, config_lexer]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: rustup toolchain install nightly-2026-11-29 --profile minimal
+      - run: cargo install cargo-fuzz --version 0.13.2 --locked
+      - run: cargo fetch --locked --manifest-path fuzz/Cargo.toml
+      - run: cargo +nightly-2026-11-29 fuzz run ${{ matrix.target }} -- -max_total_time=60 -max_len=65536 -timeout=10 -rss_limit_mb=1024
+      - run: git diff --exit-code -- fuzz/Cargo.lock

@@ -1,0 +1,504 @@
+Actual command results; absolute local paths normalized.
+
+$ barbican -t -p <repository>/tests/configs -c nginx-org/nginx.conf
+exit status: 1
+barbican: [notice] "worker_processes": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/nginx-org/nginx.conf:3:1
+barbican: [emerg] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:5:1
+barbican: [emerg] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:6:1
+barbican: [emerg] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:9:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/nginx-org/nginx.conf:10:5
+barbican: [emerg] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:14:1
+barbican: [emerg] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/../shared/mime.types:2:1
+barbican: [emerg] "default_type": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:16:5
+barbican: [emerg] "log_format": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:18:5
+barbican: [emerg] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:22:5
+barbican: [emerg] "sendfile": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:24:5
+barbican: [emerg] "keepalive_timeout": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:27:5
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:1
+barbican: [emerg] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:10
+barbican: [emerg] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:23
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:46
+barbican: [emerg] "root": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:59
+barbican: [emerg] "index": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:70
+barbican: [emerg] unsupported directive semantics; use nginx until the required features are implemented
+barbican: configuration file <repository>/tests/configs/nginx-org/nginx.conf test failed
+
+$ barbican -t -p <repository>/tests/configs -c nginx-org/nginx.conf -g 'barbican_compat lenient;'
+exit status: 0
+barbican: [notice] "worker_processes": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/nginx-org/nginx.conf:3:1
+barbican: [warn] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:5:1
+barbican: [warn] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:6:1
+barbican: [warn] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:9:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/nginx-org/nginx.conf:10:5
+barbican: [warn] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:14:1
+barbican: [warn] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/../shared/mime.types:2:1
+barbican: [warn] "default_type": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:16:5
+barbican: [warn] "log_format": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:18:5
+barbican: [warn] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:22:5
+barbican: [warn] "sendfile": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:24:5
+barbican: [warn] "keepalive_timeout": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/nginx.conf:27:5
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:1
+barbican: [warn] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:10
+barbican: [warn] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:23
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:46
+barbican: [warn] "root": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:59
+barbican: [warn] "index": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/nginx-org/conf.d/default.conf:1:70
+barbican: [notice] syntax/loading check only; serving and full semantic validation are unavailable
+barbican: the configuration file <repository>/tests/configs/nginx-org/nginx.conf syntax is ok
+barbican: configuration file <repository>/tests/configs/nginx-org/nginx.conf test is successful
+
+$ barbican -t -p <repository>/tests/configs -c debian/nginx.conf
+exit status: 1
+barbican: [notice] "worker_processes": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/debian/nginx.conf:2:1
+barbican: [emerg] "worker_cpu_affinity": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:3:1
+barbican: [emerg] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:4:1
+barbican: [emerg] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:5:1
+barbican: [emerg] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:8:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/debian/nginx.conf:9:2
+barbican: [emerg] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:13:1
+barbican: [emerg] "sendfile": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:19:2
+barbican: [emerg] "tcp_nopush": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:20:2
+barbican: [emerg] "types_hash_max_size": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:21:2
+barbican: [emerg] "server_tokens": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:22:2
+barbican: [emerg] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/../shared/mime.types:2:1
+barbican: [emerg] "default_type": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:28:2
+barbican: [emerg] "ssl_protocols": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:34:2
+barbican: [emerg] "ssl_prefer_server_ciphers": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:35:2
+barbican: [emerg] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:41:2
+barbican: [emerg] "gzip": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:47:2
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:21:1
+barbican: [emerg] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:22:2
+barbican: [emerg] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:23:2
+barbican: [emerg] "root": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:41:2
+barbican: [emerg] "index": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:44:2
+barbican: [emerg] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:46:2
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:48:2
+barbican: [emerg] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:51:3
+barbican: [emerg] unsupported directive semantics; use nginx until the required features are implemented
+barbican: configuration file <repository>/tests/configs/debian/nginx.conf test failed
+
+$ barbican -t -p <repository>/tests/configs -c debian/nginx.conf -g 'barbican_compat lenient;'
+exit status: 0
+barbican: [notice] "worker_processes": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/debian/nginx.conf:2:1
+barbican: [warn] "worker_cpu_affinity": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:3:1
+barbican: [warn] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:4:1
+barbican: [warn] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:5:1
+barbican: [warn] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:8:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/debian/nginx.conf:9:2
+barbican: [warn] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:13:1
+barbican: [warn] "sendfile": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:19:2
+barbican: [warn] "tcp_nopush": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:20:2
+barbican: [warn] "types_hash_max_size": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:21:2
+barbican: [warn] "server_tokens": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:22:2
+barbican: [warn] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/../shared/mime.types:2:1
+barbican: [warn] "default_type": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:28:2
+barbican: [warn] "ssl_protocols": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:34:2
+barbican: [warn] "ssl_prefer_server_ciphers": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:35:2
+barbican: [warn] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:41:2
+barbican: [warn] "gzip": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/nginx.conf:47:2
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:21:1
+barbican: [warn] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:22:2
+barbican: [warn] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:23:2
+barbican: [warn] "root": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:41:2
+barbican: [warn] "index": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:44:2
+barbican: [warn] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:46:2
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:48:2
+barbican: [warn] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/debian/sites-enabled/default:51:3
+barbican: [notice] syntax/loading check only; serving and full semantic validation are unavailable
+barbican: the configuration file <repository>/tests/configs/debian/nginx.conf syntax is ok
+barbican: configuration file <repository>/tests/configs/debian/nginx.conf test is successful
+
+$ barbican -t -p <repository>/tests/configs -c wordpress/nginx.conf
+exit status: 1
+barbican: [emerg] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:1:1
+barbican: [emerg] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:2:1
+barbican: [emerg] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/wordpress/nginx.conf:3:10
+barbican: [emerg] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:4:1
+barbican: [emerg] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:5:5
+barbican: [emerg] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/mime.types:2:1
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:7:5
+barbican: [emerg] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:8:9
+barbican: [emerg] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:9:9
+barbican: [emerg] "root": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:10:9
+barbican: [emerg] "index": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:11:9
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:12:9
+barbican: [emerg] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:12:22
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:13:9
+barbican: [emerg] "deny": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:13:34
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:14:9
+barbican: [emerg] "deny": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:14:52
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:15:9
+barbican: [emerg] "fastcgi_split_path_info": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/snippets/fastcgi-php.conf:2:1
+barbican: [emerg] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/snippets/fastcgi-php.conf:5:1
+barbican: [emerg] "set": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/snippets/fastcgi-php.conf:9:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/snippets/fastcgi-php.conf:10:1
+barbican: [emerg] "fastcgi_index": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/snippets/fastcgi-php.conf:12:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:2:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:3:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:4:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:5:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:6:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:8:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:9:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:10:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:11:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:12:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:13:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:14:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:16:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:17:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:19:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:20:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:21:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:22:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:23:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:26:1
+barbican: [emerg] "fastcgi_pass": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:17:13
+barbican: [emerg] unsupported directive semantics; use nginx until the required features are implemented
+barbican: configuration file <repository>/tests/configs/wordpress/nginx.conf test failed
+
+$ barbican -t -p <repository>/tests/configs -c wordpress/nginx.conf -g 'barbican_compat lenient;'
+exit status: 0
+barbican: [warn] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:1:1
+barbican: [warn] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:2:1
+barbican: [warn] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/wordpress/nginx.conf:3:10
+barbican: [warn] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:4:1
+barbican: [warn] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:5:5
+barbican: [warn] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/mime.types:2:1
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:7:5
+barbican: [warn] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:8:9
+barbican: [warn] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:9:9
+barbican: [warn] "root": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:10:9
+barbican: [warn] "index": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:11:9
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:12:9
+barbican: [warn] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:12:22
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:13:9
+barbican: [warn] "deny": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:13:34
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:14:9
+barbican: [warn] "deny": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:14:52
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:15:9
+barbican: [warn] "fastcgi_split_path_info": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/snippets/fastcgi-php.conf:2:1
+barbican: [warn] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/snippets/fastcgi-php.conf:5:1
+barbican: [warn] "set": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/snippets/fastcgi-php.conf:9:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/snippets/fastcgi-php.conf:10:1
+barbican: [warn] "fastcgi_index": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/../shared/snippets/fastcgi-php.conf:12:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:2:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:3:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:4:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:5:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:6:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:8:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:9:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:10:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:11:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:12:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:13:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:14:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:16:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:17:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:19:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:20:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:21:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:22:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:23:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/fastcgi.conf:26:1
+barbican: [warn] "fastcgi_pass": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/wordpress/nginx.conf:17:13
+barbican: [notice] syntax/loading check only; serving and full semantic validation are unavailable
+barbican: the configuration file <repository>/tests/configs/wordpress/nginx.conf syntax is ok
+barbican: configuration file <repository>/tests/configs/wordpress/nginx.conf test is successful
+
+$ barbican -t -p <repository>/tests/configs -c laravel/nginx.conf
+exit status: 1
+barbican: [emerg] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:1:1
+barbican: [emerg] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:2:1
+barbican: [emerg] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/laravel/nginx.conf:3:10
+barbican: [emerg] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:4:1
+barbican: [emerg] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:5:5
+barbican: [emerg] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/mime.types:2:1
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:7:5
+barbican: [emerg] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:8:9
+barbican: [emerg] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:9:9
+barbican: [emerg] "root": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:10:9
+barbican: [emerg] "index": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:11:9
+barbican: [emerg] "add_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:12:9
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:13:9
+barbican: [emerg] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:13:22
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:14:9
+barbican: [emerg] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:15:13
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:2:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:3:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:4:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:5:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:7:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:8:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:9:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:10:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:11:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:12:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:13:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:15:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:16:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:18:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:19:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:20:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:21:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:22:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:25:1
+barbican: [emerg] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:17:13
+barbican: [emerg] "fastcgi_pass": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:18:13
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:20:9
+barbican: [emerg] "deny": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:20:42
+barbican: [emerg] unsupported directive semantics; use nginx until the required features are implemented
+barbican: configuration file <repository>/tests/configs/laravel/nginx.conf test failed
+
+$ barbican -t -p <repository>/tests/configs -c laravel/nginx.conf -g 'barbican_compat lenient;'
+exit status: 0
+barbican: [warn] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:1:1
+barbican: [warn] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:2:1
+barbican: [warn] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/laravel/nginx.conf:3:10
+barbican: [warn] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:4:1
+barbican: [warn] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:5:5
+barbican: [warn] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/mime.types:2:1
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:7:5
+barbican: [warn] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:8:9
+barbican: [warn] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:9:9
+barbican: [warn] "root": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:10:9
+barbican: [warn] "index": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:11:9
+barbican: [warn] "add_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:12:9
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:13:9
+barbican: [warn] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:13:22
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:14:9
+barbican: [warn] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:15:13
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:2:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:3:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:4:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:5:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:7:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:8:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:9:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:10:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:11:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:12:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:13:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:15:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:16:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:18:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:19:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:20:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:21:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:22:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/../shared/fastcgi_params:25:1
+barbican: [warn] "fastcgi_param": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:17:13
+barbican: [warn] "fastcgi_pass": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:18:13
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:20:9
+barbican: [warn] "deny": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/laravel/nginx.conf:20:42
+barbican: [notice] syntax/loading check only; serving and full semantic validation are unavailable
+barbican: the configuration file <repository>/tests/configs/laravel/nginx.conf syntax is ok
+barbican: configuration file <repository>/tests/configs/laravel/nginx.conf test is successful
+
+$ barbican -t -p <repository>/tests/configs -c fastapi/nginx.conf
+exit status: 1
+barbican: [emerg] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:1:1
+barbican: [emerg] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:2:1
+barbican: [emerg] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/fastapi/nginx.conf:3:10
+barbican: [emerg] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:4:1
+barbican: [emerg] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:5:5
+barbican: [emerg] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/../shared/mime.types:2:1
+barbican: [emerg] "upstream": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:7:5
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:7:20
+barbican: [emerg] "keepalive": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:7:56
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:8:5
+barbican: [emerg] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:9:9
+barbican: [emerg] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:10:9
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:11:9
+barbican: [emerg] "proxy_pass": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:12:13
+barbican: [emerg] "proxy_http_version": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:13:13
+barbican: [emerg] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:14:13
+barbican: [emerg] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:15:13
+barbican: [emerg] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:16:13
+barbican: [emerg] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:17:13
+barbican: [emerg] "proxy_read_timeout": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:18:13
+barbican: [emerg] unsupported directive semantics; use nginx until the required features are implemented
+barbican: configuration file <repository>/tests/configs/fastapi/nginx.conf test failed
+
+$ barbican -t -p <repository>/tests/configs -c fastapi/nginx.conf -g 'barbican_compat lenient;'
+exit status: 0
+barbican: [warn] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:1:1
+barbican: [warn] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:2:1
+barbican: [warn] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/fastapi/nginx.conf:3:10
+barbican: [warn] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:4:1
+barbican: [warn] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:5:5
+barbican: [warn] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/../shared/mime.types:2:1
+barbican: [warn] "upstream": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:7:5
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:7:20
+barbican: [warn] "keepalive": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:7:56
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:8:5
+barbican: [warn] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:9:9
+barbican: [warn] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:10:9
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:11:9
+barbican: [warn] "proxy_pass": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:12:13
+barbican: [warn] "proxy_http_version": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:13:13
+barbican: [warn] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:14:13
+barbican: [warn] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:15:13
+barbican: [warn] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:16:13
+barbican: [warn] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:17:13
+barbican: [warn] "proxy_read_timeout": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/fastapi/nginx.conf:18:13
+barbican: [notice] syntax/loading check only; serving and full semantic validation are unavailable
+barbican: the configuration file <repository>/tests/configs/fastapi/nginx.conf syntax is ok
+barbican: configuration file <repository>/tests/configs/fastapi/nginx.conf test is successful
+
+$ barbican -t -p <repository>/tests/configs -c websocket/nginx.conf
+exit status: 1
+barbican: [emerg] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:1:1
+barbican: [emerg] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:2:1
+barbican: [emerg] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/websocket/nginx.conf:3:10
+barbican: [emerg] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:4:1
+barbican: [emerg] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:5:5
+barbican: [emerg] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/../shared/mime.types:2:1
+barbican: [emerg] "map": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:7:5
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:8:5
+barbican: [emerg] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:9:9
+barbican: [emerg] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:10:9
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:11:9
+barbican: [emerg] "proxy_pass": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:12:13
+barbican: [emerg] "proxy_http_version": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:13:13
+barbican: [emerg] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:14:13
+barbican: [emerg] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:15:13
+barbican: [emerg] unsupported directive semantics; use nginx until the required features are implemented
+barbican: configuration file <repository>/tests/configs/websocket/nginx.conf test failed
+
+$ barbican -t -p <repository>/tests/configs -c websocket/nginx.conf -g 'barbican_compat lenient;'
+exit status: 0
+barbican: [warn] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:1:1
+barbican: [warn] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:2:1
+barbican: [warn] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/websocket/nginx.conf:3:10
+barbican: [warn] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:4:1
+barbican: [warn] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:5:5
+barbican: [warn] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/../shared/mime.types:2:1
+barbican: [warn] "map": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:7:5
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:8:5
+barbican: [warn] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:9:9
+barbican: [warn] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:10:9
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:11:9
+barbican: [warn] "proxy_pass": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:12:13
+barbican: [warn] "proxy_http_version": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:13:13
+barbican: [warn] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:14:13
+barbican: [warn] "proxy_set_header": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/websocket/nginx.conf:15:13
+barbican: [notice] syntax/loading check only; serving and full semantic validation are unavailable
+barbican: the configuration file <repository>/tests/configs/websocket/nginx.conf syntax is ok
+barbican: configuration file <repository>/tests/configs/websocket/nginx.conf test is successful
+
+$ barbican -t -p <repository>/tests/configs -c stream/nginx.conf
+exit status: 1
+barbican: [emerg] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:1:1
+barbican: [emerg] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:2:1
+barbican: [emerg] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/stream/nginx.conf:3:10
+barbican: [emerg] "stream": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:4:1
+barbican: [emerg] "map": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:5:5
+barbican: [emerg] "upstream": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:9:5
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:9:20
+barbican: [emerg] "upstream": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:10:5
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:10:25
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:11:5
+barbican: [emerg] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:11:14
+barbican: [emerg] "proxy_pass": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:11:27
+barbican: [emerg] "ssl_preread": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:11:47
+barbican: [emerg] unsupported directive semantics; use nginx until the required features are implemented
+barbican: configuration file <repository>/tests/configs/stream/nginx.conf test failed
+
+$ barbican -t -p <repository>/tests/configs -c stream/nginx.conf -g 'barbican_compat lenient;'
+exit status: 0
+barbican: [warn] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:1:1
+barbican: [warn] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:2:1
+barbican: [warn] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/stream/nginx.conf:3:10
+barbican: [warn] "stream": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:4:1
+barbican: [warn] "map": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:5:5
+barbican: [warn] "upstream": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:9:5
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:9:20
+barbican: [warn] "upstream": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:10:5
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:10:25
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:11:5
+barbican: [warn] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:11:14
+barbican: [warn] "proxy_pass": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:11:27
+barbican: [warn] "ssl_preread": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/stream/nginx.conf:11:47
+barbican: [notice] syntax/loading check only; serving and full semantic validation are unavailable
+barbican: the configuration file <repository>/tests/configs/stream/nginx.conf syntax is ok
+barbican: configuration file <repository>/tests/configs/stream/nginx.conf test is successful
+
+$ barbican -t -p <repository>/tests/configs -c certbot/nginx.conf
+exit status: 1
+barbican: [emerg] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:1:1
+barbican: [emerg] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:2:1
+barbican: [emerg] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/certbot/nginx.conf:3:10
+barbican: [emerg] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:4:1
+barbican: [emerg] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:5:5
+barbican: [emerg] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/../shared/mime.types:2:1
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:7:5
+barbican: [emerg] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:8:9
+barbican: [emerg] "root": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:9:9
+barbican: [emerg] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:10:9
+barbican: [emerg] "ssl_certificate": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:11:9
+barbican: [emerg] "ssl_certificate_key": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:12:9
+barbican: [emerg] "ssl_session_cache": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/options-ssl-nginx.conf:1:1
+barbican: [emerg] "ssl_session_timeout": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/options-ssl-nginx.conf:2:1
+barbican: [emerg] "ssl_session_tickets": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/options-ssl-nginx.conf:3:1
+barbican: [emerg] "ssl_protocols": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/options-ssl-nginx.conf:4:1
+barbican: [emerg] "ssl_prefer_server_ciphers": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/options-ssl-nginx.conf:5:1
+barbican: [emerg] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:14:9
+barbican: [emerg] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:14:22
+barbican: [emerg] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:16:5
+barbican: [emerg] "if": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:17:9
+barbican: [emerg] "return": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:17:46
+barbican: [emerg] "if": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:18:9
+barbican: [emerg] "return": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:18:42
+barbican: [emerg] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:19:9
+barbican: [emerg] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:20:9
+barbican: [emerg] "return": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:21:9
+barbican: [emerg] unsupported directive semantics; use nginx until the required features are implemented
+barbican: configuration file <repository>/tests/configs/certbot/nginx.conf test failed
+
+$ barbican -t -p <repository>/tests/configs -c certbot/nginx.conf -g 'barbican_compat lenient;'
+exit status: 0
+barbican: [warn] "pid": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:1:1
+barbican: [warn] "error_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:2:1
+barbican: [warn] "events": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:3:1
+barbican: [notice] "worker_connections": accepted but ignored; does not configure workers or enforce a connection limit in <repository>/tests/configs/certbot/nginx.conf:3:10
+barbican: [warn] "http": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:4:1
+barbican: [warn] "access_log": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:5:5
+barbican: [warn] "types": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/../shared/mime.types:2:1
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:7:5
+barbican: [warn] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:8:9
+barbican: [warn] "root": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:9:9
+barbican: [warn] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:10:9
+barbican: [warn] "ssl_certificate": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:11:9
+barbican: [warn] "ssl_certificate_key": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:12:9
+barbican: [warn] "ssl_session_cache": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/options-ssl-nginx.conf:1:1
+barbican: [warn] "ssl_session_timeout": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/options-ssl-nginx.conf:2:1
+barbican: [warn] "ssl_session_tickets": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/options-ssl-nginx.conf:3:1
+barbican: [warn] "ssl_protocols": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/options-ssl-nginx.conf:4:1
+barbican: [warn] "ssl_prefer_server_ciphers": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/options-ssl-nginx.conf:5:1
+barbican: [warn] "location": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:14:9
+barbican: [warn] "try_files": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:14:22
+barbican: [warn] "server": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:16:5
+barbican: [warn] "if": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:17:9
+barbican: [warn] "return": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:17:46
+barbican: [warn] "if": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:18:9
+barbican: [warn] "return": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:18:42
+barbican: [warn] "listen": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:19:9
+barbican: [warn] "server_name": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:20:9
+barbican: [warn] "return": unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only) in <repository>/tests/configs/certbot/nginx.conf:21:9
+barbican: [notice] syntax/loading check only; serving and full semantic validation are unavailable
+barbican: the configuration file <repository>/tests/configs/certbot/nginx.conf syntax is ok
+barbican: configuration file <repository>/tests/configs/certbot/nginx.conf test is successful
+

@@ -1,0 +1,205 @@
+//! Conservative directive validation and the source of the compatibility matrix.
+
+use crate::{ConfigError, Directive, Span};
+use std::fmt::Write;
+
+/// The three semantic compatibility states from the product specification.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Status {
+    /// Implemented semantics with differential evidence in the stated scope.
+    Supported,
+    /// Accepted with a notice and deliberately no runtime effect.
+    Ignored,
+    /// Rejected by default; explicit lenient mode emits a warning.
+    Unsupported,
+}
+
+/// A directive family in the generated compatibility matrix.
+#[derive(Clone, Copy, Debug)]
+pub struct Entry {
+    /// Exact directive name, or an explicitly indicated family ending in `*`.
+    pub name: &'static str,
+    /// Current semantic status, independent of syntax acceptance.
+    pub status: Status,
+    /// Implementation boundary or operator alternative.
+    pub note: &'static str,
+}
+
+/// Severity of a configuration-validation diagnostic.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Severity {
+    /// An ignored setting has no effect.
+    Notice,
+    /// Explicit lenient mode bypassed unsupported semantics.
+    Warning,
+    /// Configuration must not be accepted.
+    Error,
+}
+
+/// A diagnostic with its source location and actionable explanation.
+#[derive(Clone, Debug)]
+pub struct Diagnostic {
+    /// Log severity.
+    pub severity: Severity,
+    /// Diagnostic without argument values (which may contain credentials).
+    pub message: String,
+    /// Responsible directive location.
+    pub span: Span,
+}
+
+/// Return the authoritative initial semantic registry.
+#[must_use]
+pub fn registry() -> Vec<Entry> {
+    let mut entries: Vec<_> = UNSUPPORTED.split_whitespace().map(|name| Entry {
+        name, status: Status::Unsupported,
+        note: "Runtime not implemented; retain nginx for serving. Explicit lenient mode checks syntax/loading only.",
+    }).collect();
+    for name in ["worker_processes", "worker_connections"] {
+        entries.push(Entry {
+            name,
+            status: Status::Ignored,
+            note: "Notice: no worker model or connection limit is configured by this directive.",
+        });
+    }
+    // Include syntax/loading is implemented, but its remaining glob edge cases
+    // prevent claiming full nginx semantic compatibility yet.
+    entries.push(Entry { name: "include", status: Status::Unsupported, note: "Literal and glob loading implemented and tested; full libc-glob parity remains pending. Expanded before semantic validation." });
+    entries.push(Entry { name: "barbican_compat", status: Status::Supported, note: "Barbican-only strict/lenient policy; not an nginx directive and not an nginx compatibility claim." });
+    entries.sort_by_key(|entry| entry.name);
+    entries
+}
+
+/// Validate the implemented policy/ignored settings and reject other semantics.
+///
+/// # Errors
+/// Invalid or repeated compatibility settings fail even in lenient mode.
+pub fn validate(nodes: &[Directive]) -> Result<Vec<Diagnostic>, ConfigError> {
+    let mut mode = None;
+    for node in nodes {
+        if node.name.value == b"barbican_compat" {
+            if mode.is_some() || node.children.is_some() || node.arguments.len() != 1 {
+                return Err(ConfigError::new(
+                    "barbican_compat requires one strict|lenient value, once at top level",
+                    node.span.clone(),
+                ));
+            }
+            mode = Some(match node.arguments[0].value.as_slice() {
+                b"strict" => false,
+                b"lenient" => true,
+                _ => {
+                    return Err(ConfigError::new(
+                        "barbican_compat expects strict or lenient",
+                        node.span.clone(),
+                    ));
+                }
+            });
+        }
+    }
+    let mut diagnostics = Vec::new();
+    visit(nodes, b"", mode.unwrap_or(false), &mut diagnostics)?;
+    Ok(diagnostics)
+}
+
+fn visit(
+    nodes: &[Directive],
+    parent: &[u8],
+    lenient: bool,
+    output: &mut Vec<Diagnostic>,
+) -> Result<(), ConfigError> {
+    for node in nodes {
+        let name = node.name.value.as_slice();
+        if name == b"barbican_compat" {
+            if !parent.is_empty() {
+                return Err(ConfigError::new(
+                    "barbican_compat is only allowed at top level",
+                    node.span.clone(),
+                ));
+            }
+            continue;
+        }
+        let ignored = matches!(name, b"worker_processes" | b"worker_connections");
+        let message = if ignored {
+            validate_worker_setting(node, parent)?;
+            "accepted but ignored; does not configure workers or enforce a connection limit"
+                .to_owned()
+        } else if name == b"load_module"
+            || name == b"mail"
+            || name.starts_with(b"lua_")
+            || name.starts_with(b"perl_")
+            || name.starts_with(b"js_")
+        {
+            "unsupported native/extension module; retain nginx or use a future WASM plugin"
+                .to_owned()
+        } else {
+            "unsupported directive semantics; retain nginx for serving (lenient mode checks syntax/loading only)".to_owned()
+        };
+        let escaped: String = name
+            .iter()
+            .flat_map(|byte| byte.escape_ascii())
+            .map(char::from)
+            .collect();
+        output.push(Diagnostic {
+            severity: if ignored {
+                Severity::Notice
+            } else if lenient {
+                Severity::Warning
+            } else {
+                Severity::Error
+            },
+            message: format!("\"{escaped}\": {message}"),
+            span: node.name.span.clone(),
+        });
+        if let Some(children) = &node.children {
+            // These blocks contain arbitrary data keys, not directive names.
+            // Their semantics are rejected above; do not mislabel rows unknown.
+            if !matches!(name, b"map" | b"geo" | b"types") {
+                visit(children, name, lenient, output)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_worker_setting(node: &Directive, parent: &[u8]) -> Result<(), ConfigError> {
+    let is_processes = node.name.value == b"worker_processes";
+    let allowed = if is_processes {
+        parent.is_empty()
+    } else {
+        parent == b"events"
+    };
+    let valid = node.arguments.first().is_some_and(|arg| {
+        (is_processes && arg.value == b"auto")
+            || (arg.value.iter().all(u8::is_ascii_digit)
+                && std::str::from_utf8(&arg.value)
+                    .ok()
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .is_some_and(|n| n > 0))
+    });
+    if !allowed || node.children.is_some() || node.arguments.len() != 1 || !valid {
+        return Err(ConfigError::new(
+            "invalid worker setting context, shape or value",
+            node.span.clone(),
+        ));
+    }
+    Ok(())
+}
+
+/// Render deterministic Markdown; CI checks this against the committed file.
+#[must_use]
+pub fn markdown() -> String {
+    let mut out = String::from(
+        "# Compatibility matrix\n\nGenerated by `cargo run -p barbican-config --example compat_matrix`. Do not edit by hand.\n\nNo nginx serving semantics are claimed supported. The parser accepts syntax independently.\nStrict `-t` rejects unsupported semantics; explicit `barbican_compat lenient` warns.\nThe daemon is unavailable even after a successful lenient check.\n\n| Directive | Semantic status | Scope / alternative |\n| --- | --- | --- |\n",
+    );
+    for entry in registry() {
+        let status = match entry.status {
+            Status::Supported => "Supported (Barbican extension)",
+            Status::Ignored => "Accepted and ignored",
+            Status::Unsupported => "Unsupported",
+        };
+        let _ = writeln!(out, "| `{}` | {} | {} |", entry.name, status, entry.note);
+    }
+    out.push_str("\nUnknown directives are also rejected (warnings in explicit lenient mode). Families ending in `*` are not claims that options are implemented. `include` is expanded by the loader before validation; no full include-parity claim is made.\n");
+    out
+}
+
+const UNSUPPORTED: &str = "user pid daemon master_process env events http server listen server_name location root alias index autoindex try_files return rewrite if set error_page default_type types client_max_body_size client_body_timeout client_header_timeout send_timeout keepalive_timeout keepalive_requests large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache access_log error_log log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn map geo real_ip_header set_real_ip_from stub_status proxy_pass proxy_set_header proxy_hide_header proxy_pass_header proxy_http_version proxy_buffering proxy_buffers proxy_read_timeout proxy_connect_timeout proxy_send_timeout proxy_redirect proxy_cache* proxy_next_upstream proxy_ssl_* upstream least_conn ip_hash hash keepalive fastcgi_pass fastcgi_param fastcgi_index fastcgi_split_path_info fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param ssl_certificate ssl_certificate_key ssl_protocols ssl_ciphers ssl_prefer_server_ciphers ssl_session_cache ssl_session_timeout ssl_session_tickets ssl_stapling ssl_stapling_verify ssl_trusted_certificate ssl_client_certificate ssl_verify_client ssl_dhparam stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_acme barbican_acme_email barbican_sandbox barbican_security_headers barbican_connect_allow";

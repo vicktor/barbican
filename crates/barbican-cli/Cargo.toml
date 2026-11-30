@@ -14,3 +14,6 @@ workspace = true
 [[bin]]
 name = "barbican"
 path = "src/main.rs"
+
+[dependencies]
+barbican-config = { path = "../barbican-config", version = "0.1.0-dev" }

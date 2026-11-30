@@ -35,3 +35,14 @@ jobs:
       - run: cargo install cargo-audit --version 0.23.0 --locked
       - run: cargo deny check
       - run: cargo audit --deny warnings
+      - run: cargo deny --manifest-path fuzz/Cargo.toml --config fuzz/deny.toml check
+      - run: cargo audit --file fuzz/Cargo.lock --deny warnings
+  config-differential:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: rustup show active-toolchain
+      - run: sudo apt-get update && sudo apt-get install -y libpcre2-dev libssl-dev zlib1g-dev
+      - run: sh scripts/build-nginx-reference.sh "$RUNNER_TEMP/nginx-reference" > "$RUNNER_TEMP/nginx-build.log" 2>&1
+      - run: cargo build --locked --bin barbican
+      - run: python3 tests/compat/config_syntax.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"

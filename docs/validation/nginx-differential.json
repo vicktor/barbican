@@ -1,0 +1,126 @@
+{
+  "reference": "nginx version: nginx/1.28.0",
+  "passed": 30,
+  "results": [
+    {
+      "case": "syntax-00",
+      "outcome": "accepted"
+    },
+    {
+      "case": "syntax-01",
+      "outcome": "accepted"
+    },
+    {
+      "case": "syntax-02",
+      "outcome": "accepted"
+    },
+    {
+      "case": "syntax-03",
+      "outcome": "accepted"
+    },
+    {
+      "case": "syntax-04",
+      "outcome": "accepted"
+    },
+    {
+      "case": "syntax-05",
+      "outcome": "accepted"
+    },
+    {
+      "case": "syntax-06",
+      "outcome": "accepted"
+    },
+    {
+      "case": "syntax-07",
+      "outcome": "accepted"
+    },
+    {
+      "case": "syntax-08",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-09",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-10",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-11",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-12",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-13",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-14",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-15",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-16",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-17",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-18",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "syntax-19",
+      "outcome": "matching rejection location"
+    },
+    {
+      "case": "include-order-prefix-and-dump",
+      "outcome": "byte-identical -T output"
+    },
+    {
+      "case": "included-error",
+      "outcome": "matching included filename and line"
+    },
+    {
+      "case": "nginx-org/nginx.conf",
+      "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "debian/nginx.conf",
+      "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "wordpress/nginx.conf",
+      "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "laravel/nginx.conf",
+      "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "fastapi/nginx.conf",
+      "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "websocket/nginx.conf",
+      "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "stream/nginx.conf",
+      "outcome": "both accept (Barbican explicit lenient mode)"
+    },
+    {
+      "case": "certbot/nginx.conf",
+      "outcome": "both accept (Barbican explicit lenient mode)"
+    }
+  ]
+}

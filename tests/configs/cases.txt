@@ -1,0 +1,8 @@
+nginx-org/nginx.conf
+debian/nginx.conf
+wordpress/nginx.conf
+laravel/nginx.conf
+fastapi/nginx.conf
+websocket/nginx.conf
+stream/nginx.conf
+certbot/nginx.conf

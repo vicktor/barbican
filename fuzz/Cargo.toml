@@ -1,0 +1,31 @@
+[package]
+name = "barbican-fuzz"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+barbican-config = { path = "../crates/barbican-config", version = "0.1.0-dev" }
+
+[[bin]]
+name = "config_parser"
+path = "fuzz_targets/config_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "config_lexer"
+path = "fuzz_targets/config_lexer.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,58 @@
+[
+  {
+    "path": "originals/certbot/LICENSE.txt",
+    "sha256": "09469ed16fa61a319a788800b9ecdfd0a1d6ab8e10e3e17e2c75cd57b1173f71"
+  },
+  {
+    "path": "originals/certbot/REVISION",
+    "sha256": "9b3ff85c6a44034dcb82402b8752c0b23ac63fd2f8ac066b0e19b970a958f0c8"
+  },
+  {
+    "path": "originals/certbot/edge_cases.conf",
+    "sha256": "ca3bdd8ef9b53f649109d2d15fe10afbfae7e88a38ecc34381f8d18e113c5eec"
+  },
+  {
+    "path": "originals/certbot/invalid_unicode_comments.conf",
+    "sha256": "26310f319ec6e2d1aaefd9f185881dc8c73df2a5744b9524d5b1dfef5f2262f0"
+  },
+  {
+    "path": "originals/certbot/multiline_quotes.conf",
+    "sha256": "6506594e46a2ef7dc3a30bde108094c4058cf0d8a00a41a9367fe90c20cd1dad"
+  },
+  {
+    "path": "originals/certbot/nginx.conf",
+    "sha256": "621b63bb108f9d0a87b87677146ef114cbfad8840cde71a71cdf5fb3b9c6d8d2"
+  },
+  {
+    "path": "originals/certbot/sites-enabled/example.com",
+    "sha256": "4d4763848f53e91c859dce45f79cae00c938c3d384e4a91d59d617bcb95d2283"
+  },
+  {
+    "path": "originals/certbot/sites-enabled/migration.com",
+    "sha256": "000be5f375b8dbc5e5ee34b8b5a12909547ae3d3d8e0e00dfbb84f455f1c7597"
+  },
+  {
+    "path": "originals/debian/COPYRIGHT",
+    "sha256": "a6515aa814d33c9ee82713c3ba7b02aa84dafa92460d74102546e0d204bf8bd1"
+  },
+  {
+    "path": "originals/debian/nginx.conf",
+    "sha256": "c66fbe205bf46b5d125502e35605938ed37feef6e2b24325b1c088665caaf477"
+  },
+  {
+    "path": "originals/debian/sites-available/default",
+    "sha256": "ce0901350a021608139b5639cf4ccd7717bef8c3a9e4f79031eb46386b67b03f"
+  },
+  {
+    "path": "originals/debian/snippets/fastcgi-php.conf",
+    "sha256": "a9dd98bf9631d727f0a846a9c7f4fe6193468a714c782df26d5cc9a7756411f2"
+  },
+  {
+    "path": "originals/nginx-org/LICENSE",
+    "sha256": "77c01620abf36ed747b7eca4bd271e49023fe3a8e2b3525bcf4b09c8e3aa28e4"
+  },
+  {
+    "path": "originals/nginx-org/nginx.conf",
+    "sha256": "4dee6b0c7c8278f6a9b827261c25d3215c9ea8955e41ff7fe3eabdd5297edce7"
+  }
+]
