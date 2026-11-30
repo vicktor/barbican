@@ -582,3 +582,10 @@ a backpressured 1,048,576-byte download after SIGQUIT. The harness verifies the
 full body and the removal of both PID files at their respective shutdowns.
 Run `python3 tests/compat/binary_upgrade.py --nginx /path/to/nginx`.
 This establishes the reference behavior for Barbican's pending implementation.
+
+Barbican's PID-file tests exercise the underlying handoff on macOS and Linux.
+The original generation holds the same locked inode across rename and rollback.
+Restoration rejects a live successor, a symlink and a different recorded PID.
+It can recover a reaped child's stale record or the empty file left by a
+concurrent configuration test. Finishing the old generation removes only its
+own record. Run `cargo test --locked -p barbican-control`.

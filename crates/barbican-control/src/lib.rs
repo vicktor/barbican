@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 
 use rustix::{
-    fs::{Mode, OFlags, open},
+    fs::{CWD, Mode, OFlags, RenameFlags, open, renameat_with},
     process::{Pid, Signal, geteuid, test_kill_process},
 };
 use std::{
@@ -61,6 +61,7 @@ pub fn check_pid(path: &Path) -> io::Result<()> {
 /// An instance's PID stays locked from publication through normal process shutdown.
 pub struct PidFile {
     path: PathBuf,
+    primary: Option<PathBuf>,
     file: File,
 }
 
@@ -81,11 +82,76 @@ impl PidFile {
         {
             return Err(io::Error::other("PID file refers to a live process"));
         }
-        let mut owner = Self { path, file };
+        let mut owner = Self {
+            path,
+            primary: None,
+            file,
+        };
         owner.file.set_len(0)?;
         owner.file.rewind()?;
         writeln!(owner.file, "{}", std::process::id())?;
         Ok(owner)
+    }
+
+    /// Move the locked PID inode to nginx's `.oldbin` path before starting a successor.
+    ///
+    /// # Errors
+    /// Fails if another handoff is active or either path belongs to another owner.
+    pub fn begin_upgrade(&mut self) -> io::Result<()> {
+        if self.primary.is_some() {
+            return Err(io::Error::other("binary upgrade already in progress"));
+        }
+        let backup = self.path.with_added_extension("oldbin");
+        self.move_locked(&backup)?;
+        self.primary = Some(std::mem::replace(&mut self.path, backup));
+        Ok(())
+    }
+
+    /// Restore the original PID after a failed spawn or the exit of the successor.
+    /// Pass the PID of a reaped child to reclaim its unlocked PID record after a crash.
+    ///
+    /// # Errors
+    /// Leaves the old generation's lock intact if the destination belongs to another owner.
+    pub fn restore_after_upgrade(&mut self, exited: Option<u32>) -> io::Result<()> {
+        let primary = self
+            .primary
+            .as_ref()
+            .ok_or_else(|| io::Error::other("no binary upgrade in progress"))?;
+        match self.move_locked(primary) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                let residue = open_pid(primary, OFlags::RDWR)?;
+                residue.try_lock().map_err(io::Error::from)?;
+                if let Some(pid) = read_pid(&residue)?
+                    && Some(pid.as_raw_pid().cast_unsigned()) != exited
+                {
+                    return Err(io::Error::other(
+                        "PID file does not belong to exited successor",
+                    ));
+                }
+                if !is_named_file(&residue, primary)? {
+                    return Err(io::Error::other("successor PID file was replaced"));
+                }
+                fs::remove_file(primary)?;
+                self.move_locked(primary)?;
+            }
+            result => result?,
+        }
+        self.path.clone_from(primary);
+        self.primary = None;
+        Ok(())
+    }
+
+    fn move_locked(&self, destination: &Path) -> io::Result<()> {
+        if !is_named_file(&self.file, &self.path)? {
+            return Err(io::Error::other("active PID file was replaced"));
+        }
+        Ok(renameat_with(
+            CWD,
+            &self.path,
+            CWD,
+            destination,
+            RenameFlags::NOREPLACE,
+        )?)
     }
 }
 
