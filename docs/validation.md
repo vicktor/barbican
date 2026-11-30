@@ -333,3 +333,14 @@ Six further GET/HEAD cases compare directory 301 responses, including an exact
 alias, a nested directory, an escaped space and a query. The Location header
 uses the normalized Host and actual listener port. HEAD has the same entity
 length as GET within each server; each server identifies itself in the body.
+
+## Ordered static file probes
+
+A macOS arm64 release and nginx 1.28.0 matched on 37 requests using one
+configuration. GET and HEAD verified ordered hits, own-location MIME types,
+server and child scope, file permission errors, directory redirects and index
+reselection. Other cases covered alias candidates, named and URI fallbacks,
+query replacement and clearing, missing files, explicit statuses, a redirect
+cycle and a ranged download. The fixture checks error status, successful file
+bytes and headers, and redirect destinations.
+[Executable comparison](../tests/compat/try_files.py)

@@ -125,7 +125,7 @@ Startup always validates the complete serving configuration.
 | `sub_filter` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `tcp_nodelay` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `tcp_nopush` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `try_files` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `try_files` | Supported within the stated scope | Ordered file/directory probes at server or location scope, URI or named fallback, or =status. Supports $uri and query arguments. |
 | `types` | Supported within the stated scope | Literal type/subtype and extension mappings in http, server and location. A local table replaces its inherited table. Empty and repeated blocks and included MIME tables are supported. |
 | `upstream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `user` | Supported within the stated scope | Main-context account and optional group. Linux root startup drops credentials before serving; unprivileged startup warns and ignores the directive. |

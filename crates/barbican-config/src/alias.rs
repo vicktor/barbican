@@ -49,6 +49,7 @@ impl StaticAlias {
         let prefix_bytes = match location {
             Matcher::Exact(key) | Matcher::Prefix(key, _) => Some(key.len()),
             Matcher::Pattern(_) => None,
+            Matcher::Named(_) => return Err(error(node, "use root in a named location")),
         };
         let constant = bytes.split(|&b| b == b'$').next().unwrap_or_default();
         let boundary = constant
@@ -117,6 +118,12 @@ impl StaticAlias {
                 uses_captures,
             },
         ))
+    }
+
+    /// Length of the literal URI prefix replaced by a non-regex alias.
+    #[must_use]
+    pub fn prefix_len(&self) -> Option<usize> {
+        self.prefix_bytes
     }
 
     /// Replace the selected location with its alias using the once-decoded URI.

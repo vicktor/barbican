@@ -12,6 +12,8 @@ mod loader;
 mod parser;
 mod routing;
 mod static_config;
+mod try_files;
+pub use try_files::{Fallback, PathExpression, TryFiles};
 
 pub use alias::{AliasError, StaticAlias};
 pub use ast::{Argument, ConfigError, Directive, Document, Limits, Position, Source, Span};

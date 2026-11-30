@@ -15,13 +15,13 @@ pub(super) struct Routes {
 
 pub(super) enum Target {
     File(OpenedFile, HeaderValue),
-    Directory(Vec<u8>),
+    Directory(Vec<u8>, String),
 }
 
-struct Files {
-    root: Arc<DocumentRoot>,
-    index: String,
-    alias: Option<StaticAlias>,
+pub(super) struct Files {
+    pub(super) root: Arc<DocumentRoot>,
+    pub(super) index: String,
+    pub(super) alias: Option<StaticAlias>,
 }
 
 impl Files {
@@ -109,54 +109,88 @@ impl Routes {
         &self,
         host: &str,
         raw: &str,
+        args: Option<&str>,
         scope: &mut usize,
     ) -> Result<Target, StatusCode> {
-        let (server, path) = self.resolve(host, raw, scope)?;
-        let id = *scope;
-        let policy = &self.files[id];
-        let file = policy.open(&path, server);
-        if path.directory() && server.has_locations() {
-            // nginx verifies the index in the original root before redirecting
-            // internally. The index URI may select a different root or MIME type.
-            // A bounded regular file is reusable. An oversized index still
-            // exists and may redirect to a small file under another root.
-            let original = match file {
-                Ok(opened) => Some(opened),
-                Err(StaticError::TooLarge) => None,
-                Err(error) => return Err(status(error)),
-            };
-            let indexed = path.with_index(&policy.index).map_err(status)?;
-            let index_id = server
-                .select(&indexed.normalized())
-                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-            *scope = index_id;
-            let target = &self.files[index_id];
-            let file = if Arc::ptr_eq(&target.root, &policy.root)
-                && target.alias.is_none()
-                && policy.alias.is_none()
-            {
-                original.ok_or(StatusCode::PAYLOAD_TOO_LARGE)?
+        use super::try_files::{Choice, choose};
+        use std::borrow::Cow;
+        let (server, mut path) = self.resolve(host, raw, scope)?;
+        let mut query = Cow::Borrowed(args.unwrap_or_default());
+        for _ in 0..=10 {
+            let id = *scope;
+            let policy = &self.files[id];
+            let config = &self.config.files()[id];
+            let file = if let Some(rule) = &config.try_files {
+                match choose(rule, policy, &path, &query, server)? {
+                    Choice::File(file) => {
+                        let mime = config.content_type(file.extension.as_deref());
+                        return Ok(Target::File(file, mime));
+                    }
+                    Choice::Directory { public, local } => {
+                        path = public;
+                        if !path.directory() {
+                            return Ok(Target::Directory(path.normalized(), query.into_owned()));
+                        }
+                        policy.root.open_path(&local, &policy.index)
+                    }
+                    Choice::Named(next) => {
+                        *scope = next;
+                        continue;
+                    }
+                    Choice::Redirect {
+                        path: next,
+                        query: args,
+                    } => {
+                        path = next;
+                        query = Cow::Owned(args);
+                        *scope = server
+                            .select(&path.normalized())
+                            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                        continue;
+                    }
+                }
             } else {
-                target.open(&indexed, server).map_err(status)?
+                policy.open(&path, server)
             };
-            let mime = if target.alias.is_some() {
-                self.config.files()[index_id].content_type(indexed.extension().as_deref())
-            } else {
-                self.config.files()[index_id].content_type(file.extension.as_deref())
-            };
+            if matches!(file, Err(StaticError::Directory)) {
+                return Ok(Target::Directory(path.normalized(), query.into_owned()));
+            }
+            if path.directory() && (server.has_locations() || config.try_files.is_some()) {
+                let original = match file {
+                    Ok(opened) => Some(opened),
+                    Err(StaticError::TooLarge) => None,
+                    Err(error) => return Err(status(error)),
+                };
+                path = path.with_index(&policy.index).map_err(status)?;
+                let target_id = server
+                    .select(&path.normalized())
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                *scope = target_id;
+                let target = &self.files[target_id];
+                if self.config.files()[target_id].try_files.is_some() {
+                    continue;
+                }
+                let file = if Arc::ptr_eq(&target.root, &policy.root)
+                    && target.alias.is_none()
+                    && policy.alias.is_none()
+                {
+                    original.ok_or(StatusCode::PAYLOAD_TOO_LARGE)?
+                } else {
+                    target.open(&path, server).map_err(status)?
+                };
+                let mime = self.config.files()[target_id].content_type(file.extension.as_deref());
+                return Ok(Target::File(file, mime));
+            }
+            let file = file.map_err(status)?;
+            let mime = config.content_type(file.extension.as_deref());
             return Ok(Target::File(file, mime));
         }
-        if matches!(file, Err(StaticError::Directory)) {
-            return Ok(Target::Directory(path.normalized()));
-        }
-        let file = file.map_err(status)?;
-        let mime = self.config.files()[id].content_type(file.extension.as_deref());
-        Ok(Target::File(file, mime))
+        Err(StatusCode::INTERNAL_SERVER_ERROR)
     }
 }
 
 // Result::map_err passes ownership of the failed lookup.
 #[allow(clippy::needless_pass_by_value)]
-fn status(error: StaticError) -> StatusCode {
+pub(super) fn status(error: StaticError) -> StatusCode {
     StatusCode::from_u16(error.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
 }

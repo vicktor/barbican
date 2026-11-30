@@ -199,18 +199,7 @@ impl DocumentRoot {
         self.open_path(&RequestPath::parse(uri_path)?, index)
     }
 
-    /// Open a file using the same decoded components used for location selection.
-    ///
-    /// # Errors
-    /// Returns the same lookup and size errors as [`Self::open_file`].
-    pub fn open_path(&self, path: &RequestPath, index: &str) -> Result<OpenedFile, StaticError> {
-        let directory_request = path.directory;
-        let (name, ancestors) = if directory_request {
-            (index_name(index)?, path.components.as_slice())
-        } else {
-            let (name, ancestors) = path.components.split_last().ok_or(StaticError::Directory)?;
-            (name.as_slice(), ancestors)
-        };
+    fn walk(&self, ancestors: &[Vec<u8>]) -> Result<Option<File>, StaticError> {
         let mut opened_directory: Option<File> = None;
         for component in ancestors {
             let parent = opened_directory.as_ref().unwrap_or(&self.directory);
@@ -223,7 +212,46 @@ impl DocumentRoot {
             .map_err(lookup_error)?;
             opened_directory = Some(descriptor.into());
         }
-        let parent = opened_directory.as_ref().unwrap_or(&self.directory);
+        Ok(opened_directory)
+    }
+
+    /// Identify a regular file even if the service lacks permission to read its contents.
+    ///
+    /// # Errors
+    /// Returns the lookup error if metadata cannot be read safely.
+    pub fn is_regular_file(&self, path: &RequestPath) -> Result<bool, StaticError> {
+        let Some((name, ancestors)) = path.components.split_last() else {
+            return Ok(false);
+        };
+        let directory = self.walk(ancestors)?;
+        let parent = directory.as_ref().unwrap_or(&self.directory);
+        let info = statat(parent, OsStr::from_bytes(name), AtFlags::SYMLINK_NOFOLLOW)
+            .map_err(lookup_error)?;
+        Ok(FileType::from_raw_mode(info.st_mode) == FileType::RegularFile)
+    }
+
+    /// Check a directory candidate without looking for its index.
+    ///
+    /// # Errors
+    /// Returns the lookup error if a component is missing or cannot be opened safely.
+    pub fn check_directory(&self, path: &RequestPath) -> Result<(), StaticError> {
+        self.walk(&path.components).map(drop)
+    }
+
+    /// Open a file using the same decoded components used for location selection.
+    ///
+    /// # Errors
+    /// Returns the same lookup and size errors as [`Self::open_file`].
+    pub fn open_path(&self, path: &RequestPath, index: &str) -> Result<OpenedFile, StaticError> {
+        let directory_request = path.directory;
+        let (name, ancestors) = if directory_request {
+            (index_name(index)?, path.components.as_slice())
+        } else {
+            let (name, ancestors) = path.components.split_last().ok_or(StaticError::Directory)?;
+            (name.as_slice(), ancestors)
+        };
+        let directory = self.walk(ancestors)?;
+        let parent = directory.as_ref().unwrap_or(&self.directory);
         let name = OsStr::from_bytes(name);
         // Avoid opening known devices, sockets and FIFOs. Recheck the *open*
         // handle below in case a directory entry changes between these calls.
@@ -307,6 +335,11 @@ impl RequestPath {
     #[must_use]
     pub const fn directory(&self) -> bool {
         self.directory
+    }
+
+    /// Select the index after a successful directory probe.
+    pub fn require_directory(&mut self) {
+        self.directory = true;
     }
 
     /// Keep slashless public requests in file lookup even when an alias ends in a slash.

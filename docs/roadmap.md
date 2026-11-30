@@ -29,7 +29,8 @@ the active configuration on parse, log-open and bind errors in nginx comparisons
 The systemd units support readiness, supervised reloads and optional socket
 activation with an unprivileged service account. The Linux root-start path drops to the configured account before serving.
 Literal and capture-based aliases have differential coverage. Remaining
-static directives include try_files, return, error_page and error_log.
+static directives include return, error_page and error_log. File and directory
+probes, status fallbacks, URI redirects and named locations have `try_files` comparisons.
 The phase remains open through differential validation and Debian performance
 checks. See [executed verification](validation.md).
 

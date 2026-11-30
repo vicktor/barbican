@@ -9,6 +9,7 @@ mod redirect;
 mod representation;
 mod routing;
 mod systemd;
+mod try_files;
 
 use std::{
     convert::Infallible,
@@ -499,16 +500,20 @@ async fn read_response(
             );
         }
         let mut scope = site.logs.default;
-        let mut response = match site.routes.lookup(&host, parts.uri.path(), &mut scope) {
-            Ok(routing::Target::Directory(path)) => {
-                redirect::directory(&path, parts.uri.query(), &parts.method)
-            }
-            Ok(routing::Target::File(file, mime)) => {
-                representation::respond(&parts.headers, &parts.method, file, mime)
-                    .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
-            }
-            Err(status) => empty(status),
-        };
+        let mut response =
+            match site
+                .routes
+                .lookup(&host, parts.uri.path(), parts.uri.query(), &mut scope)
+            {
+                Ok(routing::Target::Directory(path, query)) => {
+                    redirect::directory(&path, Some(&query), &parts.method)
+                }
+                Ok(routing::Target::File(file, mime)) => {
+                    representation::respond(&parts.headers, &parts.method, file, mime)
+                        .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
+                }
+                Err(status) => empty(status),
+            };
         if site.logs.file_count() != 0 {
             response.extensions_mut().insert(LogScope(scope));
         }

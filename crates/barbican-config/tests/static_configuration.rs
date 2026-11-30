@@ -132,7 +132,12 @@ fn contexts_duplicates_and_command_line_policy_are_checked_on_start() {
 #[test]
 fn unsupported_or_ambiguous_routes_fail_at_the_directive() {
     for declaration in [
-        "location @internal {}",
+        "location /outer { location @internal {} }",
+        "location @internal { location /child {} }",
+        "try_files /only;",
+        "try_files /file =404; try_files /another =410;",
+        "try_files /$unsupported =404;",
+        "try_files /file =444;",
         "location = /file { location /file/x {} }",
         "location /one { location /two {} }",
         "location /twice {} location ^~ /twice {}",

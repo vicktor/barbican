@@ -251,3 +251,25 @@ For example, `location ~ ^/images/(.+)$ { alias /srv/photos/$1; }` looks up
 the captured filename relative to the open photos directory. Captures retain
 the original case and decoded bytes. Expanded paths have the same 8 KiB limit
 and component checks as other static paths.
+
+### Ordered file and directory probes
+
+Use `try_files $uri $uri/ =404;` in a server or location. Each candidate is
+checked under the effective root or alias. A trailing slash on the configured
+candidate tests for a directory. The first matching file uses the current
+location's media types and logging. A matched directory follows the usual
+slash redirect and index rules. Child locations have their own probe list.
+
+The final argument can be an HTTP status, an absolute URI with an optional
+query, or a server-level named location such as `@fallback`. An internal URI
+redirect runs location selection again and uses the new query. A named fallback
+retains the request URI and query. Both share the ten-internal-redirect limit
+with index redirection. For example, `try_files $uri /index.html?$args;`
+preserves the query when falling back to an HTML entry point.
+
+Static expressions accept literals, `$uri`, `$document_uri`, `$args`, and
+`$query_string`, including braced variables. Start candidates with a slash or
+a supported variable. Use one to 128 candidates. Each expanded path is limited
+to 8 KiB. Supported final status codes are 200–599 excluding nginx's internal
+444 and 494–499 codes. Other variables, including FastCGI variables, require
+their respective runtime features.

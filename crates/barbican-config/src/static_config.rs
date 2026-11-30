@@ -79,6 +79,8 @@ impl StaticConfig {
 pub struct StaticFiles {
     /// Document root resolved against the configuration prefix.
     pub root: PathBuf,
+    /// Probes local to this scope. Child locations have their own policy.
+    pub try_files: Option<crate::TryFiles>,
     /// Path mapping applied beneath the root for an alias location.
     pub alias: Option<StaticAlias>,
     /// Filename to look up for directory requests.
@@ -377,6 +379,7 @@ fn compile_locations(
     }
     let mut routes = StaticServer::new(files.len());
     files.push(StaticFiles {
+        try_files: effective.try_files.clone(),
         alias: effective.alias.clone(),
         root: effective
             .root
@@ -427,7 +430,12 @@ fn settings(
     let mut logging_off = false;
     for node in nodes {
         if !skip.contains(&node.name.value.as_slice()) {
-            if node.name.value == b"access_log" {
+            if node.name.value == b"try_files" {
+                if skip.contains(&b"server".as_slice()) {
+                    return Err(wrong_context(node));
+                }
+                set_once(&mut files.try_files, crate::TryFiles::compile(node)?, node)?;
+            } else if node.name.value == b"access_log" {
                 let paths = files.access_logs.get_or_insert_with(Arc::default);
                 if let Some(path) = log_path(node, prefix)? {
                     state.log_paths.insert(path.clone());
@@ -485,6 +493,7 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    try_files: Option<crate::TryFiles>,
     alias: Option<StaticAlias>,
     root: Option<PathBuf>,
     access_logs: Option<Arc<Vec<PathBuf>>>,
@@ -497,6 +506,7 @@ impl FileSettings {
     fn inherit(self, parent: &Self) -> Self {
         Self {
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
+            try_files: self.try_files,
             alias: if self.root.is_some() {
                 self.alias
             } else {

@@ -39,6 +39,8 @@
 
 ### Phase 2 (in progress)
 
+- Resolve `try_files` candidates and fallback statuses, URIs and named locations.
+
 - Redirect slashless directories to their public URI with a trailing slash.
 
 - Serve literal alias paths beneath pinned directories in static locations,

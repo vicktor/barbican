@@ -128,6 +128,7 @@ fn insert_name(
 
 #[derive(Clone, Debug)]
 pub(crate) enum Matcher {
+    Named(Vec<u8>),
     Exact(Vec<u8>),
     Prefix(Vec<u8>, bool),
     Pattern(Regex),
@@ -135,6 +136,12 @@ pub(crate) enum Matcher {
 
 impl Matcher {
     pub(crate) fn parse(node: &Directive) -> Result<Self, ConfigError> {
+        if let [argument] = node.arguments.as_slice()
+            && argument.value.starts_with(b"@")
+            && argument.value.len() > 1
+        {
+            return Ok(Self::Named(argument.value.clone()));
+        }
         let (modifier, path) = match node.arguments.as_slice() {
             [path] => {
                 let value = path.value.as_slice();
@@ -178,6 +185,10 @@ impl Matcher {
 
     pub(crate) fn validate_child(&self, child: &Self, node: &Directive) -> Result<(), ConfigError> {
         match (self, child) {
+            (Self::Named(_), _) | (_, Self::Named(_)) => Err(error(
+                node,
+                "declare named locations directly inside a server without children",
+            )),
             (Self::Exact(_), _) => Err(error(
                 node,
                 "move nested locations outside an exact location",
@@ -205,6 +216,7 @@ pub struct StaticServer {
     /// Index into the listener's table of effective file settings.
     pub files: usize,
     exact: HashMap<Vec<u8>, Self>,
+    named: HashMap<Vec<u8>, usize>,
     prefixes: Vec<(Vec<u8>, bool, Self)>,
     patterns: Vec<(Regex, Self)>,
 }
@@ -214,6 +226,7 @@ impl StaticServer {
         Self {
             files,
             exact: HashMap::new(),
+            named: HashMap::new(),
             prefixes: Vec::new(),
             patterns: Vec::new(),
         }
@@ -226,6 +239,7 @@ impl StaticServer {
         node: &Directive,
     ) -> Result<(), ConfigError> {
         let duplicate = match matcher {
+            Matcher::Named(name) => self.named.insert(name, child.files).is_some(),
             Matcher::Exact(path) => self.exact.insert(path, child).is_some(),
             Matcher::Prefix(path, stop) => {
                 if self.prefixes.iter().any(|(key, _, _)| key == &path) {
@@ -255,6 +269,12 @@ impl StaticServer {
     pub(crate) fn finish(&mut self) {
         self.prefixes
             .sort_unstable_by_key(|(key, _, _)| std::cmp::Reverse(key.len()));
+    }
+
+    /// Find a named location for an internal redirect within this server.
+    #[must_use]
+    pub fn named(&self, name: &[u8]) -> Option<usize> {
+        self.named.get(name).copied()
     }
 
     /// Whether a normalized URI can select another file policy.
