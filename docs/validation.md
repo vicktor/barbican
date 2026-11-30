@@ -359,3 +359,16 @@ normalizing the product signature in generated HTML. For explicit `return
 304;`, both send an empty body and the configured media type. nginx includes
 `Content-Length: 0` and Barbican's HTTP encoder omits that header on GET.
 [Executable comparison](../tests/compat/return_http.py)
+
+## Custom error pages
+
+A macOS arm64 release and nginx 1.28.0 matched on 53 requests to the same
+configuration. The fixture compares status, body, length, media type, redirect
+destination, range headers, ETag and Last-Modified. Cases include static
+files and aliases, preserved and replaced statuses, failed documents, named
+handlers, external URLs, repeated mappings, bounded recursion and successful
+range and conditional responses when the replacement status is 200.
+Generated HTML comparisons account for the product signature. Separate log
+assertions verify that an internal redirect uses the final location's log
+destination and retains the original client request line.
+[Executable comparison](../tests/compat/error_page.py)

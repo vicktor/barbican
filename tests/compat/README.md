@@ -58,3 +58,5 @@ observable rollback after parse, resource-open and listener-bind failures.
 `try_files.py` compares ordered filesystem probes, query handling, named and URI fallbacks and redirect loops.
 
 `return_http.py` compares rewrite-phase responses, internal routing, conditional requests and 444 closes.
+
+`error_page.py` compares status, headers, body and log destination for local, named, external and recursive error handlers.

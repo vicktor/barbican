@@ -74,9 +74,15 @@ impl StaticConfig {
     }
 }
 
+type ErrorPages = Arc<HashMap<http::StatusCode, Arc<crate::ErrorPage>>>;
+
 /// Effective static settings at a server or location.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StaticFiles {
+    /// Effective special-response mapping. Local declarations replace the inherited table.
+    pub error_pages: ErrorPages,
+    /// Permit another mapped error during internal error handling.
+    pub recursive_error_pages: bool,
     /// Document root resolved against the configuration prefix.
     pub root: Option<PathBuf>,
     /// Terminal rewrite action declared in this scope.
@@ -414,6 +420,8 @@ fn compile_locations(
         ));
     }
     files.push(StaticFiles {
+        error_pages: effective.error_pages.clone().unwrap_or_default(),
+        recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
         return_rule: effective.return_rule.clone(),
         try_files: effective.try_files.clone(),
         alias: effective.alias.clone(),
@@ -456,7 +464,8 @@ fn compile_locations(
             prefix,
             files,
             state,
-            server_returns,
+            server_returns
+                && !(matches!(matcher, Matcher::Named(_)) && effective.error_pages.is_some()),
         )?;
         routes.add(matcher, scope, child)?;
     }
@@ -545,6 +554,8 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    error_pages: Option<ErrorPages>,
+    recursive_error_pages: Option<bool>,
     return_rule: Option<crate::ReturnRule>,
     try_files: Option<crate::TryFiles>,
     alias: Option<StaticAlias>,
@@ -561,6 +572,8 @@ impl FileSettings {
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
             try_files: self.try_files,
             return_rule: self.return_rule,
+            error_pages: self.error_pages.or_else(|| parent.error_pages.clone()),
+            recursive_error_pages: self.recursive_error_pages.or(parent.recursive_error_pages),
             alias: if self.root.is_some() {
                 self.alias
             } else {
@@ -580,6 +593,18 @@ impl FileSettings {
         location: Option<&Matcher>,
     ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
+            b"error_page" => crate::ErrorPage::add(
+                node,
+                Arc::make_mut(self.error_pages.get_or_insert_with(Arc::default)),
+            ),
+            b"recursive_error_pages" => {
+                let enabled = match argument(node)? {
+                    b"on" => true,
+                    b"off" => false,
+                    _ => return Err(error(node, "specify recursive_error_pages on or off")),
+                };
+                set_once(&mut self.recursive_error_pages, enabled, node)
+            }
             b"alias" => {
                 let (root, alias) = StaticAlias::compile(node, argument(node)?, location, prefix)?;
                 set_once(&mut self.root, root, node)?;

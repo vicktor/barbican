@@ -67,11 +67,11 @@ impl PathExpression {
             pieces.push(match &bytes[..end] {
                 b"uri" | b"document_uri" => Piece::Uri,
                 b"args" | b"query_string" => Piece::Args,
-                b"host" if node.name.value == b"return" => Piece::Host,
-                b"scheme" if node.name.value == b"return" => Piece::Scheme,
-                b"request_uri" if node.name.value == b"return" => Piece::Original,
-                b"request_method" if node.name.value == b"return" => Piece::Method,
-                _ if node.name.value == b"return" => {
+                b"host" if node.name.value != b"try_files" => Piece::Host,
+                b"scheme" if node.name.value != b"try_files" => Piece::Scheme,
+                b"request_uri" if node.name.value != b"try_files" => Piece::Original,
+                b"request_method" if node.name.value != b"try_files" => Piece::Method,
+                _ if node.name.value != b"try_files" => {
                     return Err(error(
                         node,
                         "use $host, $scheme, $request_uri, $uri, $args or $request_method",

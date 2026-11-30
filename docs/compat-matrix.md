@@ -31,7 +31,7 @@ Startup always validates the complete serving configuration.
 | `deny` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `env` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `error_log` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `error_page` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `error_page` | Supported within the stated scope | Special-response mappings in http, server and location. Local URI, named and HTTP(S) targets, multiple codes, = and =status overrides. |
 | `etag` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `events` | Supported within the stated scope | One top-level events block. The worker_connections setting is accepted with a notice. |
 | `expires` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -91,6 +91,7 @@ Startup always validates the complete serving configuration.
 | `proxy_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `quic` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `real_ip_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `recursive_error_pages` | Supported within the stated scope | Enable bounded error-page chaining in http, server or location. Defaults to off. |
 | `return` | Supported within the stated scope | Unconditional server/location responses, redirect URLs and connection close (444). Supports request URI, host, scheme, query and method variables on bodyless requests. |
 | `rewrite` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `root` | Supported within the stated scope | One explicit literal document root in http, server or location. Relative paths use the -p prefix. |

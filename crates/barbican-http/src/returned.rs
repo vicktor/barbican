@@ -11,32 +11,40 @@ use hyper::{
     http::request::Parts,
 };
 
+#[derive(Clone, Copy)]
+pub(super) struct Special;
+
 pub(super) fn evaluate(
     rule: &ReturnRule,
-    host: &[u8],
-    path: &barbican_static::RequestPath,
-    query: &str,
+    route: &super::routing::RouteState<'_>,
     parts: &Parts,
     mime: HeaderValue,
+    forced: Option<StatusCode>,
 ) -> Result<StaticResponse, StatusCode> {
     let original = parts.uri.path_and_query().map_or("/", |pq| pq.as_str());
     let value = rule
         .value
         .expand_request(
-            &path.normalized(),
-            query.as_bytes(),
-            host,
+            &route.path.normalized(),
+            route.query.as_bytes(),
+            route.host,
             original.as_bytes(),
             parts.method.as_str().as_bytes(),
             64 * 1024,
         )
         .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(respond(rule, value, mime, parts))
+    Ok(respond(rule, value, mime, parts, forced))
 }
 
-fn respond(rule: &ReturnRule, value: Vec<u8>, mime: HeaderValue, parts: &Parts) -> StaticResponse {
+fn respond(
+    rule: &ReturnRule,
+    value: Vec<u8>,
+    mime: HeaderValue,
+    parts: &Parts,
+    forced: Option<StatusCode>,
+) -> StaticResponse {
     let status = rule.status;
-    if matches!(status.as_u16(), 204 | 444) {
+    if status.as_u16() == 444 {
         return empty(status);
     }
     if matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308) {
@@ -52,6 +60,10 @@ fn respond(rule: &ReturnRule, value: Vec<u8>, mime: HeaderValue, parts: &Parts) 
     }
     if status.as_u16() >= 400 && value.is_empty() && !rule.value.dynamic() {
         return special(status, &parts.method);
+    }
+    let status = forced.unwrap_or(status);
+    if status == StatusCode::NO_CONTENT {
+        return empty(status);
     }
     if status == StatusCode::OK {
         // Generated responses have neither a modification time nor an entity tag.
@@ -82,6 +94,12 @@ fn body(status: StatusCode, mime: HeaderValue, bytes: Vec<u8>, method: &Method) 
 }
 
 pub(super) fn special(status: StatusCode, method: &Method) -> StaticResponse {
+    let mut response = generated(status, method);
+    response.extensions_mut().insert(Special);
+    response
+}
+
+fn generated(status: StatusCode, method: &Method) -> StaticResponse {
     let reason = match status.as_u16() {
         401 => "Authorization Required",
         405 => "Not Allowed",

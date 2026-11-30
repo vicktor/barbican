@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod access;
+mod error_page;
 mod lifecycle;
 mod pending;
 mod ranges;
@@ -349,7 +350,7 @@ async fn handle(
     reuse: &AtomicBool,
     within_budget: bool,
 ) -> StaticResponse {
-    let mut response = match validate_request(&request, site.routes.has_returns) {
+    let mut response = match validate_request(&request, site.routes.has_rewrite_or_errors) {
         Ok(authority) => {
             let tokens = request
                 .headers()
@@ -443,13 +444,13 @@ fn request_authority(request: &Request<Incoming>) -> Result<Option<Authority>, S
 
 fn validate_request(
     request: &Request<Incoming>,
-    has_returns: bool,
+    route_methods: bool,
 ) -> Result<Option<Authority>, StatusCode> {
     if representation::repeated_condition(request.headers()) {
         return Err(StatusCode::BAD_REQUEST);
     }
     let authority = request_authority(request)?;
-    if !has_returns && !matches!(*request.method(), Method::GET | Method::HEAD) {
+    if !route_methods && !matches!(*request.method(), Method::GET | Method::HEAD) {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
     if request
@@ -506,24 +507,7 @@ async fn read_response(
             );
         }
         let mut scope = site.logs.default;
-        let mut response = match site.routes.lookup(&host, &parts, &mut scope) {
-            Ok(routing::Target::Return(response)) => response,
-            Ok(routing::Target::Directory(path, query)) => {
-                redirect::directory(&path, Some(&query), &parts.method)
-            }
-            Ok(routing::Target::File(file, mime)) => {
-                representation::respond(&parts.headers, &parts.method, file, mime)
-                    .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
-            }
-            Err(StatusCode::METHOD_NOT_ALLOWED) => {
-                let mut response = empty(StatusCode::METHOD_NOT_ALLOWED);
-                response
-                    .headers_mut()
-                    .insert(ALLOW, HeaderValue::from_static("GET, HEAD"));
-                response
-            }
-            Err(status) => empty(status),
-        };
+        let mut response = site.routes.response(&host, parts, &mut scope);
         if site.logs.file_count() != 0 {
             response.extensions_mut().insert(LogScope(scope));
         }

@@ -137,6 +137,13 @@ fn unsupported_or_ambiguous_routes_fail_at_the_directive() {
     for declaration in [
         "location /outer { location @internal {} }",
         "location @internal { location /child {} }",
+        "error_page;",
+        "error_page 200 /doc;",
+        "error_page = /doc;",
+        "error_page 404 =bad /doc;",
+        "error_page 404 =200;",
+        "error_page 404 /$unknown;",
+        "recursive_error_pages always;",
         "return;",
         "return /local;",
         "return 600;",

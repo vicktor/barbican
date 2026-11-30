@@ -13,6 +13,7 @@ import time
 from alias_http import compare as compare_alias
 from access_log import compare as compare_access_log
 from mime_http import compare as compare_mime
+from error_page import compare as compare_error_pages
 from return_http import compare as compare_return
 from try_files import compare as compare_try_files
 from shutdown import compare as compare_shutdown
@@ -227,3 +228,4 @@ if __name__ == "__main__":
     compare_alias(opts.nginx, opts.barbican, running)
     compare_try_files(opts.nginx, opts.barbican, running)
     compare_return(opts.nginx, opts.barbican, running)
+    compare_error_pages(opts.nginx, opts.barbican, running)

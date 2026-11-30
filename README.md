@@ -46,6 +46,7 @@ The response carries status 206 and a Content-Range header.
 | Static aliases | File and directory targets, numbered and named regex captures, directory redirects, index selection and MIME by URI |
 | `try_files` | Ordered file and directory probes, URI and named fallbacks, query variables and status codes |
 | `return` | Server and location precedence, status and text responses, redirects with request variables and silent close (444) |
+| Custom error pages | Inherited mappings, status overrides, local and named handlers, external redirects and bounded recursive handling |
 | Combined access logs | Inherited destinations, per-location overrides, multiple files and `off` |
 | PID and log rotation | Default and configured PID paths, `-s reopen` and uninterrupted keep-alive during rotation |
 

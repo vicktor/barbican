@@ -8,10 +8,19 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use super::ServeError;
 
 pub(super) struct Routes {
-    config: StaticConfig,
+    pub(super) config: StaticConfig,
     files: Vec<Option<Files>>,
-    pub(super) has_returns: bool,
+    pub(super) has_rewrite_or_errors: bool,
     pub(super) root_count: usize,
+}
+
+pub(super) struct RouteState<'a> {
+    pub(super) server: &'a StaticServer,
+    pub(super) host: &'a [u8],
+    pub(super) path: RequestPath,
+    pub(super) query: std::borrow::Cow<'a, str>,
+    pub(super) scope: usize,
+    pub(super) remaining: u8,
 }
 
 pub(super) enum Target {
@@ -70,7 +79,10 @@ impl Routes {
             }));
         }
         Ok(Self {
-            has_returns: config.files().iter().any(|f| f.return_rule.is_some()),
+            has_rewrite_or_errors: config
+                .files()
+                .iter()
+                .any(|f| f.return_rule.is_some() || !f.error_pages.is_empty()),
             config,
             files,
             root_count: roots.len(),
@@ -86,7 +98,7 @@ impl Routes {
     }
 
     pub(super) fn needs_host(&self) -> bool {
-        self.has_returns || self.config.multiple_servers()
+        self.has_rewrite_or_errors || self.config.multiple_servers()
     }
 
     pub(super) fn resolve(
@@ -115,25 +127,21 @@ impl Routes {
 
     pub(super) fn lookup(
         &self,
-        host: &str,
+        route: &mut RouteState<'_>,
         parts: &hyper::http::request::Parts,
-        scope: &mut usize,
+        forced: Option<StatusCode>,
     ) -> Result<Target, StatusCode> {
         use super::try_files::{Choice, choose};
         use std::borrow::Cow;
-        let (server, mut path) = self.resolve(host, parts.uri.path(), scope)?;
-        let mut query = Cow::Borrowed(parts.uri.query().unwrap_or_default());
-        for _ in 0..=10 {
-            let id = *scope;
+        let server = route.server;
+        while route.remaining > 0 {
+            route.remaining -= 1;
+            let id = route.scope;
+            let path = &mut route.path;
             let config = &self.config.files()[id];
             if let Some(rule) = &config.return_rule {
-                let authority = if host.is_empty() {
-                    &server.primary_name
-                } else {
-                    host.as_bytes()
-                };
                 let mime = config.content_type(path.extension().as_deref());
-                return super::returned::evaluate(rule, authority, &path, &query, parts, mime)
+                return super::returned::evaluate(rule, route, parts, mime, forced)
                     .map(Target::Return);
             }
             if !matches!(parts.method, hyper::Method::GET | hyper::Method::HEAD) {
@@ -143,51 +151,62 @@ impl Routes {
                 .as_ref()
                 .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
             let file = if let Some(rule) = &config.try_files {
-                match choose(rule, policy, &path, &query, server)? {
-                    Choice::File(file) => {
+                match choose(rule, policy, path, &route.query, server)? {
+                    Choice::File(file, public) => {
+                        *path = public;
                         let mime = config.content_type(file.extension.as_deref());
                         return Ok(Target::File(file, mime));
                     }
                     Choice::Directory { public, local } => {
-                        path = public;
+                        *path = public;
                         if !path.directory() {
-                            return Ok(Target::Directory(path.normalized(), query.into_owned()));
+                            return Ok(Target::Directory(
+                                path.normalized(),
+                                route.query.to_string(),
+                            ));
                         }
                         policy.root.open_path(&local, &policy.index)
                     }
                     Choice::Named(next) => {
-                        *scope = next;
+                        route.scope = next;
                         continue;
                     }
                     Choice::Redirect {
                         path: next,
                         query: args,
                     } => {
-                        path = next;
-                        query = Cow::Owned(args);
-                        *scope = server
+                        *path = next;
+                        route.query = Cow::Owned(args);
+                        route.scope = server
                             .select(&path.normalized())
                             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
                         continue;
                     }
                 }
             } else {
-                policy.open(&path, server)
+                policy.open(path, server)
             };
             if matches!(file, Err(StaticError::Directory)) {
-                return Ok(Target::Directory(path.normalized(), query.into_owned()));
+                return Ok(Target::Directory(
+                    path.normalized(),
+                    route.query.to_string(),
+                ));
             }
-            if path.directory() && (server.has_locations() || config.try_files.is_some()) {
+            if path.directory()
+                && (server.has_locations()
+                    || config.try_files.is_some()
+                    || !config.error_pages.is_empty())
+            {
                 let original = match file {
                     Ok(opened) => Some(opened),
                     Err(StaticError::TooLarge) => None,
                     Err(error) => return Err(status(error)),
                 };
-                path = path.with_index(&policy.index).map_err(status)?;
+                path.append_index(&policy.index).map_err(status)?;
                 let target_id = server
                     .select(&path.normalized())
                     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-                *scope = target_id;
+                route.scope = target_id;
                 if self.config.files()[target_id].try_files.is_some()
                     || self.config.files()[target_id].return_rule.is_some()
                 {
@@ -202,7 +221,7 @@ impl Routes {
                 {
                     original.ok_or(StatusCode::PAYLOAD_TOO_LARGE)?
                 } else {
-                    target.open(&path, server).map_err(status)?
+                    target.open(path, server).map_err(status)?
                 };
                 let mime = self.config.files()[target_id].content_type(file.extension.as_deref());
                 return Ok(Target::File(file, mime));

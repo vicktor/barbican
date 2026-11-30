@@ -401,12 +401,21 @@ impl RequestPath {
     /// # Errors
     /// Returns an error for an invalid index or a non-directory request.
     pub fn with_index(mut self, index: &str) -> Result<Self, StaticError> {
+        self.append_index(index)?;
+        Ok(self)
+    }
+
+    /// Append the validated directory index during an internal redirect.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid index or a non-directory request.
+    pub fn append_index(&mut self, index: &str) -> Result<(), StaticError> {
         if !self.directory {
             return Err(StaticError::InvalidIndex);
         }
         self.components.push(index_name(index)?.to_vec());
         self.directory = false;
-        Ok(self)
+        Ok(())
     }
 
     /// Decode components once and enforce the static reader's path policy.

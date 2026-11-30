@@ -293,3 +293,34 @@ URI retains its escaping and query through internal redirects. Expansion is
 limited to 128 fragments and 64 KiB. Supported numeric statuses are 200–599
 excluding nginx internal codes 494–499. The static listener accepts bodyless
 requests. Generated HTML identifies Barbican in the footer.
+
+### Custom error pages
+
+Place `error_page` in `http`, `server` or `location`. For example:
+
+```nginx
+error_page 404 /404.html;
+error_page 500 502 503 504 /50x.html;
+error_page 410 =301 https://example.test/archive;
+```
+
+A local URI picks a location again, replaces the query with the target's
+query, and switches the method to GET except for HEAD. A named target such as
+`error_page 405 = @report;` preserves the current URI, method and arguments.
+The original client URI remains available through `$request_uri`. Targets
+support the same request variables as `return` and an 8 KiB expansion limit.
+
+By default a successful local error document keeps the original status.
+`=200` supplies an explicit replacement, and a bare `=` uses the status from
+the target handler. External HTTP(S) targets default to 302 and accept the
+301, 302, 303, 307 and 308 redirect overrides. An error raised while serving
+the target becomes the new status. A `return` with a custom error body sends
+that body directly.
+
+A scope inherits its parent's mappings unless it declares an `error_page`
+of its own. Within a scope the first mapping for each status wins. Supported
+source codes are 300–599 excluding nginx internal codes 494–499. Silent
+connection close (444) still takes effect immediately. Request framing and
+path validation take place before error-document routing. To allow chained
+handlers, use `recursive_error_pages on;`. Internal jumps share the existing
+ten-redirect budget. The default is `off`.

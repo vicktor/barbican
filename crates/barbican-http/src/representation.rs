@@ -116,22 +116,28 @@ fn failure(status: StatusCode, method: &Method) -> Response<Full<Bytes>> {
     response
 }
 
+#[derive(Clone)]
+pub(super) struct RangeTag(pub(super) HeaderValue);
+
 pub(super) fn respond(
     headers: &HeaderMap,
     method: &Method,
     file: OpenedFile,
     mime: HeaderValue,
+    forced: Option<StatusCode>,
 ) -> Result<Response<Full<Bytes>>, ResponseError> {
     let modified = file.modified_seconds;
     let length = file.content_length();
     let tag = HeaderValue::try_from(format!("\"{modified:x}-{length:x}\""))?;
-    let status = precondition(headers, modified, tag.as_bytes());
-    if status == StatusCode::PRECONDITION_FAILED {
+    let status = forced
+        .filter(|s| *s != StatusCode::OK)
+        .unwrap_or_else(|| precondition(headers, modified, tag.as_bytes()));
+    if status == StatusCode::PRECONDITION_FAILED && forced != Some(status) {
         return Ok(failure(status, method));
     }
     let mut response = empty(status);
     // httpdate formats the four-digit years 1970 through 9999.
-    if modified != -1 {
+    if modified != -1 && matches!(status.as_u16(), 200 | 206 | 304) {
         let printable = Duration::from_secs(modified.clamp(0, 253_402_300_799).unsigned_abs());
         let timestamp = UNIX_EPOCH + printable;
         response.headers_mut().insert(
@@ -147,6 +153,13 @@ pub(super) fn respond(
         return Ok(response);
     }
 
+    if status != StatusCode::OK {
+        if status != StatusCode::NO_CONTENT {
+            response.headers_mut().insert(CONTENT_TYPE, mime);
+            file_body(&mut response, method, &file, 0..length)?;
+        }
+        return Ok(response);
+    }
     let selection = headers
         .get(RANGE)
         .filter(|_| use_range)
@@ -154,6 +167,9 @@ pub(super) fn respond(
     match selection {
         Selection::Unsatisfiable => {
             let mut error = failure(StatusCode::RANGE_NOT_SATISFIABLE, method);
+            if let Some(tag) = response.headers_mut().remove(ETAG) {
+                error.extensions_mut().insert(RangeTag(tag));
+            }
             error
                 .headers_mut()
                 .insert(CONTENT_RANGE, format!("bytes */{length}").parse()?);

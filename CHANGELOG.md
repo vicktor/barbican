@@ -39,6 +39,9 @@
 
 ### Phase 2 (in progress)
 
+- Route special responses through configured `error_page` documents, named handlers
+  and external redirects. Support bounded `recursive_error_pages`.
+
 - Serve unconditional `return` responses and redirects and log silent 444 closes.
 
 - Resolve `try_files` candidates and fallback statuses, URIs and named locations.

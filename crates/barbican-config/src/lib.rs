@@ -7,9 +7,11 @@
 mod alias;
 mod ast;
 pub mod compatibility;
+mod error_page;
 mod lexer;
 mod loader;
 mod parser;
+pub use error_page::{ErrorPage, ErrorStatus};
 mod return_rule;
 mod routing;
 mod static_config;
