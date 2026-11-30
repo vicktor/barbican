@@ -1,0 +1,12 @@
+[package]
+name = "barbican-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Barbican: runtime, listeners, signals, reload, privileges, sandbox and systemd integration"
+
+[lints]
+workspace = true

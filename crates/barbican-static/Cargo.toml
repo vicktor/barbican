@@ -1,0 +1,12 @@
+[package]
+name = "barbican-static"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Barbican: static files, MIME types, ranges and conditional requests"
+
+[lints]
+workspace = true

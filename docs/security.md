@@ -1,0 +1,42 @@
+# Initial threat model
+
+This is a design and acceptance checklist, not a claim that future defenses exist.
+Current surface: local CLI arguments and configuration input. There is no listener.
+
+## Assets and trust boundaries
+
+Protect private keys, credentials, upstream identity, configuration integrity,
+filesystem content, log integrity and service availability. Remote clients are
+hostile. An upstream may be compromised. Config is administrator-controlled but
+may contain mistakes or untrusted generated snippets. Included files cross a
+filesystem boundary; symlinks can escape a directory and files can change while
+loading. Parsing is not an authorization sandbox.
+
+## Threats and required controls
+
+| Threat | Required controls and verification |
+| --- | --- |
+| Config exhaustion/cycles | Bound bytes, token count, nesting, include expansion; canonical cycle checks; fuzz malformed input |
+| Request smuggling | Strict CL/TE, duplicate CL, chunks, whitespace and obs-fold rejection; raw-socket differential security tests |
+| Slowloris/resource exhaustion | Header/body/write deadlines, header/URI/count/body limits, backpressure and connection/request limits |
+| Traversal/symlink escape | nginx-compatible decoding with explicit policy, filesystem containment and race-aware safe opens |
+| SSRF/open proxy | Fixed configured upstreams; CONNECT off by default, authentication and destination allowlists |
+| TLS downgrade/key disclosure | rustls >=TLS1.2, explicit safe ciphers, zeroize keys, no key logs or dumps, certificate verification |
+| Privilege escape | Unprivileged service/socket activation, irreversible drop before accept, no native module loading |
+| Filesystem/syscall abuse | Config-derived Landlock and optional seccomp on Linux; verify denied outside-path accesses |
+| Regex DoS | PCRE execution budgets, bounded subjects, adversarial patterns and engine differential tests |
+| Log injection/secrets | Escape untrusted fields; combined-format byte tests; no credentials/private keys in diagnostics |
+| Reload race | Validate before publish, immutable generations, retain in-flight config, transactional failure |
+| Supply chain | Lockfile, license/source/duplicate/advisory gates, no OpenSSL, minimal reviewed dependencies, release SBOM |
+
+All owned crates forbid unsafe. Any exceptional FFI requires a new ADR and an
+isolated barbican-sys crate with focused tests. panic=abort makes resource limits
+and fuzzing essential; memory safety does not mean availability.
+
+## Deployment and disclosure
+
+Do not deploy this pre-alpha as a server. Debian 13 x86_64/aarch64 is the reference;
+macOS is development-only and has no Linux sandbox. Production hardening includes
+PR_SET_DUMPABLE=0, restricted systemd paths/capabilities/address families and
+explicit readiness. Security contact/disclosure process must be selected before
+release; do not publish secrets or exploit details in public issues.

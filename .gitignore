@@ -1,0 +1,7 @@
+/target/
+/fuzz/target/
+/fuzz/artifacts/
+/fuzz/coverage/
+/.codebase-memory/
+.DS_Store
+*.profraw

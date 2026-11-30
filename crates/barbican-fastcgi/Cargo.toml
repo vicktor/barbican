@@ -1,0 +1,12 @@
+[package]
+name = "barbican-fastcgi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Barbican: FastCGI codec and PHP-FPM client"
+
+[lints]
+workspace = true

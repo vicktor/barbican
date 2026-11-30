@@ -1,0 +1,12 @@
+[package]
+name = "barbican-tls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Barbican: rustls configuration, certificate selection and cipher mapping"
+
+[lints]
+workspace = true

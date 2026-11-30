@@ -1,0 +1,16 @@
+[package]
+name = "barbican-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Barbican: barbican command line interface"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "barbican"
+path = "src/main.rs"
