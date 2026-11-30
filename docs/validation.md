@@ -121,3 +121,15 @@ Both formatting checks, strict Clippy, both lockfile audits/license checks and
 the release build passed. Host and location selection, full MIME tables, ranges,
 conditional requests, access logging, reload, systemd and performance comparison
 remain open for phase 2.
+
+## Persistent HTTP and connection load (2026-11-30)
+
+On macOS arm64 the release server reused a socket for HEAD and a 262,221-byte
+gallery JPEG and closed it after 15 seconds idle. The nginx differential
+checked reuse across 200 and 404 responses, pipelined request order, explicit
+close, and close on request 1,000. The static content cases passed alongside
+the workspace tests, strict lint, release build and both lockfile audits.
+
+The [keep-alive benchmark](../benches/results/2026-11-30-m4-max-keepalive-86dffd4.md)
+isolates the initial change. The [connection load results](../benches/results/2026-11-30-m4-max-connections-b4ae741.md)
+compare the final listener with one nginx worker and with automatic workers.

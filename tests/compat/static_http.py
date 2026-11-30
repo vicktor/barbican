@@ -103,6 +103,20 @@ def check_reuse(port):
                         break
             assert wire.read() == INDEX
 
+    # Both servers close at the default request-count boundary.
+    conn = HTTPConnection("127.0.0.1", port, timeout=3)
+    try:
+        conn.connect()
+        original = conn.sock
+        for number in range(1, 1001):
+            assert conn.sock is original
+            conn.request("HEAD", "/")
+            response = conn.getresponse()
+            assert response.status == 200 and response.read() == b""
+            assert response.will_close == (number == 1000)
+    finally:
+        conn.close()
+
 
 def compare(nginx, barbican):
     with tempfile.TemporaryDirectory(prefix="barbican-static-") as temp:

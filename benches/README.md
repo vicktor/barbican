@@ -45,3 +45,8 @@ Each active socket downloads six full galleries, with five sequential GETs per
 gallery. Idle sockets stay open and must pass HEAD again after the timed burst.
 Four rounds alternate server order. Compare results within this workload since
 the original gallery client fetches its four images in parallel.
+
+Use `--nginx-workers auto` for an additional reference with a foreground nginx
+master and its normal automatic worker count. The original benchmark defaults
+to one nginx worker. Record both when comparing a multithreaded Barbican build
+on a multicore host.

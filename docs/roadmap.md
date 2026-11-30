@@ -46,3 +46,12 @@ not frozen in phase 0; they require review before implementation.
 External grading services and their criteria change. Record service/version,
 endpoint, timestamp, CDN path and results; never infer an external A+ from a local
 score. Production CA credentials and real-domain issuance are not part of phase 0–1.
+
+## Phase 2 connection capacity
+
+Track active downloads separately from established idle connections. The
+development target is throughput parity with nginx on comparable hardware,
+followed by improvements without loss of correctness or bounded resource use.
+Record nginx worker settings, gallery throughput, tail latency and successful
+reuse at multiple concurrency levels. Confirm on Debian with sustained traffic
+before treating a short macOS result as a release property.

@@ -39,6 +39,11 @@
 
 ### Phase 2 (in progress)
 
+- Reuse HTTP/1 connections for up to 1,000 validated requests, with a 15-second
+  idle timeout and bounded response and filesystem concurrency.
+- Compare the gallery on persistent connections with single-worker and
+  automatic-worker nginx under both active and mixed idle/active loads.
+
 - Serve local static files with Tokio and Hyper through the normal CLI.
 - Add strict compilation of the single-server loopback configuration, safe
   descriptor-relative file reads, GET/HEAD, index files and basic MIME types.

@@ -27,6 +27,8 @@ def main():
     parser.add_argument("--barbican", type=Path, default=ROOT / "target/release/barbican")
     parser.add_argument("--connections", action="store_true",
                         help="measure active and idle persistent gallery connections")
+    parser.add_argument("--nginx-workers", choices=("1", "auto"), default="1",
+                        help="use the original one-worker nginx or its automatic worker count")
     opts = parser.parse_args()
     html = ROOT / "examples/static/html"
     paths = [html / "index.html", *sorted((html / "archivo").glob("*.jpg"))]
@@ -36,7 +38,7 @@ def main():
     } for i, p in enumerate(paths)}
     meta = {"revision": command("git", "-C", ROOT, "rev-parse", "HEAD"), "os": platform.platform(),
             "nginx": command(opts.nginx, "-v"), "chrome": command(opts.chrome, "--version"),
-            "node": command("node", "-v"), "rustc": command("rustc", "-V"),
+            "nginx_workers": opts.nginx_workers, "node": command("node", "-v"), "rustc": command("rustc", "-V"),
             "binary_sha256": hashlib.sha256(opts.barbican.read_bytes()).hexdigest()}
     if sys.platform == "darwin":
         for key in ("machdep.cpu.brand_string", "hw.logicalcpu", "hw.memsize"):
@@ -52,11 +54,11 @@ def main():
             conf = (ROOT / "examples/static/nginx.conf").read_text().replace(":18081;", f":{port};")
             conf = conf.replace("root html;", f'root "{html}";')
             if name == "nginx":
-                conf = "worker_processes 1;\n" + conf.replace("http {", "http {\n    access_log off;")
+                conf = f"worker_processes {opts.nginx_workers};\n" + conf.replace("http {", "http {\n    access_log off;")
             (prefix / "nginx.conf").write_text(conf)
             args = [str(binary.resolve()), "-p", str(prefix) + "/", "-c", "nginx.conf"]
             if name == "nginx":
-                args += ["-g", "daemon off; master_process off;"]
+                args += ["-g", "daemon off; master_process off;" if opts.nginx_workers == "1" else "daemon off;"]
             stack.enter_context(running(args, port, name.lower()))
             urls[name] = f"http://127.0.0.1:{port}"
         client_command = ([sys.executable, str(ROOT / "benches/connections.py")] if opts.connections

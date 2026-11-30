@@ -1,0 +1,3590 @@
+{
+  "gallery_single": {
+    "metadata": {
+      "revision": "b4ae741360e464c1e14b2b133362130d44f4dcfa",
+      "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+      "nginx": "nginx version: nginx/1.28.0",
+      "chrome": "Google Chrome 158.0.8127.89",
+      "node": "v25.5.0",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "binary_sha256": "85c0f51202491c10168f307fdfd85ec4537f30ca2328de505336dc5a8340a557",
+      "machdep.cpu.brand_string": "Apple M4 Max",
+      "hw.logicalcpu": "16",
+      "hw.memsize": "137438953472"
+    },
+    "assets": {
+      "/": {
+        "bytes": 12933,
+        "sha256": "b1b15394bdadf815dfbfb9134a8fd864d942292f18bdd0c8ca89c24550426fb1"
+      },
+      "/archivo/as11-40-5875.jpg": {
+        "bytes": 238465,
+        "sha256": "7dd5e5efabf515286e5cf6a98fd47f95dc4eab31a31781fe89e9b9dc5621a640"
+      },
+      "/archivo/as11-40-5878.jpg": {
+        "bytes": 275174,
+        "sha256": "f85a6d5e77b18badaa04bd2971722022d34da31d7bdc0bd65417c8c80a7bf3af"
+      },
+      "/archivo/as11-40-5903.jpg": {
+        "bytes": 262221,
+        "sha256": "24bf4ce093822101801f5ba3cad3f84525a5c6a42927b0a29579581c13c691ce"
+      },
+      "/archivo/as11-40-5927.jpg": {
+        "bytes": 189198,
+        "sha256": "1b94294ec9e48b09efc52ec18d92860d79cf70fb0bd9a60397fee60cbff70991"
+      }
+    },
+    "browser": [
+      {
+        "server": "Barbican",
+        "round": 0,
+        "load_ms": 5.6000001430511475,
+        "ttfb_ms": 0.2999999523162842
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "load_ms": 5.400000095367432,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "load_ms": 10.799999952316284,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "load_ms": 5.699999809265137,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "load_ms": 6.5,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "load_ms": 6.299999952316284,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "load_ms": 8.900000095367432,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "load_ms": 5.8999998569488525,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "load_ms": 8.100000143051147,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "load_ms": 7.299999952316284,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 6,
+        "load_ms": 5.900000095367432,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 6,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "nginx",
+        "round": 7,
+        "load_ms": 5.400000095367432,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 7,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "Barbican",
+        "round": 8,
+        "load_ms": 6.400000095367432,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 8,
+        "load_ms": 15.299999952316284,
+        "ttfb_ms": 0.2999999523162842
+      },
+      {
+        "server": "nginx",
+        "round": 9,
+        "load_ms": 7.299999952316284,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 9,
+        "load_ms": 5.699999809265137,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "Barbican",
+        "round": 10,
+        "load_ms": 5.200000047683716,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 10,
+        "load_ms": 6,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 11,
+        "load_ms": 8.100000143051147,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 11,
+        "load_ms": 9.899999856948853,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 12,
+        "load_ms": 5.6000001430511475,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "nginx",
+        "round": 12,
+        "load_ms": 5.6000001430511475,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 13,
+        "load_ms": 6,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 13,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.2999999523162842
+      },
+      {
+        "server": "Barbican",
+        "round": 14,
+        "load_ms": 5.299999952316284,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 14,
+        "load_ms": 6.299999952316284,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "nginx",
+        "round": 15,
+        "load_ms": 6.1000001430511475,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 15,
+        "load_ms": 4.700000047683716,
+        "ttfb_ms": 0.2999999523162842
+      },
+      {
+        "server": "Barbican",
+        "round": 16,
+        "load_ms": 6.5,
+        "ttfb_ms": 0.7000000476837158
+      },
+      {
+        "server": "nginx",
+        "round": 16,
+        "load_ms": 6.099999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 17,
+        "load_ms": 8,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 17,
+        "load_ms": 6,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "Barbican",
+        "round": 18,
+        "load_ms": 11.700000047683716,
+        "ttfb_ms": 0.2999999523162842
+      },
+      {
+        "server": "nginx",
+        "round": 18,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 19,
+        "load_ms": 5.699999809265137,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "Barbican",
+        "round": 19,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 20,
+        "load_ms": 5.099999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 20,
+        "load_ms": 6.099999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 21,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 21,
+        "load_ms": 5.699999809265137,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "Barbican",
+        "round": 22,
+        "load_ms": 6.900000095367432,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 22,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "nginx",
+        "round": 23,
+        "load_ms": 5.6000001430511475,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "Barbican",
+        "round": 23,
+        "load_ms": 5.8999998569488525,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 24,
+        "load_ms": 6.299999952316284,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "nginx",
+        "round": 24,
+        "load_ms": 6.200000047683716,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 25,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 25,
+        "load_ms": 5.8999998569488525,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 26,
+        "load_ms": 9.899999856948853,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 26,
+        "load_ms": 9.399999856948853,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 27,
+        "load_ms": 5.200000047683716,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "Barbican",
+        "round": 27,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "Barbican",
+        "round": 28,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 28,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 29,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 29,
+        "load_ms": 5.300000190734863,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 30,
+        "load_ms": 5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 30,
+        "load_ms": 5.900000095367432,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 31,
+        "load_ms": 6,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 31,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 32,
+        "load_ms": 5.8999998569488525,
+        "ttfb_ms": 0.2999999523162842
+      },
+      {
+        "server": "nginx",
+        "round": 32,
+        "load_ms": 5.900000095367432,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 33,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 33,
+        "load_ms": 5.6000001430511475,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 34,
+        "load_ms": 6.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 34,
+        "load_ms": 6.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 35,
+        "load_ms": 5.800000190734863,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 35,
+        "load_ms": 6.5,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 36,
+        "load_ms": 6.099999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 36,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 37,
+        "load_ms": 5.8999998569488525,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "Barbican",
+        "round": 37,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 38,
+        "load_ms": 6.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 38,
+        "load_ms": 5.6000001430511475,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 39,
+        "load_ms": 6,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 39,
+        "load_ms": 6.200000047683716,
+        "ttfb_ms": 0.2999999523162842
+      }
+    ],
+    "trials": [
+      {
+        "server": "Barbican",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.0696026670000001,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 1379.2574931072663,
+        "p50_ms": 0.6768329999999878,
+        "p95_ms": 1.3193340000000262
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.04386170799999991,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2188.6972572978734,
+        "p50_ms": 0.46087499999998727,
+        "p95_ms": 0.5398749999999382
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.030066957999999887,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3192.8737187180814,
+        "p50_ms": 1.1782920000000559,
+        "p95_ms": 1.7302910000000793
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.03161220800000001,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3036.801478719866,
+        "p50_ms": 1.2864999999999327,
+        "p95_ms": 1.548958999999968
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05477362500000004,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1752.6683691283886,
+        "p50_ms": 2.2073330000000624,
+        "p95_ms": 2.918833000000177
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.04426308300000005,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 2168.850280944052,
+        "p50_ms": 1.797166000000061,
+        "p95_ms": 2.1903749999999036
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.029688750000000028,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 10778.493537114216,
+        "p50_ms": 0.08991700000001401,
+        "p95_ms": 0.1156660000001466
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.022722790999999916,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 14082.777067306617,
+        "p50_ms": 0.06729100000006838,
+        "p95_ms": 0.08804200000008677
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.010083542000000079,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 31734.88046164706,
+        "p50_ms": 0.17595799999980954,
+        "p95_ms": 0.3744160000001102
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.009868750000000091,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 32425.58581380591,
+        "p50_ms": 0.17804200000000492,
+        "p95_ms": 0.3939580000001115
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.04239325000000008,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2264.511449346295,
+        "p50_ms": 0.4385420000000977,
+        "p95_ms": 0.4753329999998641
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.04249483299999997,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2259.0981825955187,
+        "p50_ms": 0.4280830000000151,
+        "p95_ms": 0.5529579999999896
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.03135799999999995,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3061.4197334013697,
+        "p50_ms": 1.2757500000000164,
+        "p95_ms": 1.7690000000000055
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.0288103329999999,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3332.137813193632,
+        "p50_ms": 1.0766669999998157,
+        "p95_ms": 2.1145420000000286
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.043197499999999764,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 2222.3508304878874,
+        "p50_ms": 1.6667500000003201,
+        "p95_ms": 2.4485420000000886
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05456320799999958,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1759.4273415888733,
+        "p50_ms": 2.174417000000176,
+        "p95_ms": 3.1354169999999613
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.020757249999999658,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 15416.300328801035,
+        "p50_ms": 0.06224999999994907,
+        "p95_ms": 0.08158299999968222
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.028632708000000093,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 11176.029874645421,
+        "p50_ms": 0.08091700000022684,
+        "p95_ms": 0.09758300000021336
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.009592041999999764,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 33360.98820251286,
+        "p50_ms": 0.17070800000010422,
+        "p95_ms": 0.40037500000016735
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.010028250000000299,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 31909.8546605829,
+        "p50_ms": 0.1675000000000182,
+        "p95_ms": 0.39354199999979755
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.043766791999999895,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2193.4438329407426,
+        "p50_ms": 0.42416599999978644,
+        "p95_ms": 0.5477089999999407
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.04448733300000003,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2157.9176256756036,
+        "p50_ms": 0.4331669999996848,
+        "p95_ms": 0.8491670000003069
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.028751374999999826,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3338.9707448774393,
+        "p50_ms": 1.0516660000002958,
+        "p95_ms": 2.2990829999998823
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.032942000000000006,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 2914.21285896424,
+        "p50_ms": 1.230916999999863,
+        "p95_ms": 2.3351659999998446
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05411499999999978,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1773.9998152083597,
+        "p50_ms": 2.1032920000002377,
+        "p95_ms": 3.688083000000006
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.04343904199999997,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 2209.993489267099,
+        "p50_ms": 1.6636669999998048,
+        "p95_ms": 2.6921250000000327
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.027087582999999995,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 11813.53094515668,
+        "p50_ms": 0.08483399999977337,
+        "p95_ms": 0.1014580000000933
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.019397875000000113,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 16496.652339495853,
+        "p50_ms": 0.06041700000014316,
+        "p95_ms": 0.07695899999998801
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.009761709000000337,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 32781.14518676893,
+        "p50_ms": 0.17233299999998053,
+        "p95_ms": 0.3603330000000824
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.009621250000000145,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 33259.71157593818,
+        "p50_ms": 0.17566699999997581,
+        "p95_ms": 0.3761669999998958
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.044205999999999676,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2171.650907116697,
+        "p50_ms": 0.4385829999996531,
+        "p95_ms": 0.5009580000000824
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.0440492919999997,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2179.3766855549156,
+        "p50_ms": 0.424916999999823,
+        "p95_ms": 0.5985830000004171
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.03527416699999958,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 2721.5383994752065,
+        "p50_ms": 1.275666000000001,
+        "p95_ms": 2.4826670000002196
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.028925416999999926,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3318.8804157948784,
+        "p50_ms": 1.0535830000003443,
+        "p95_ms": 2.379750000000058
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.045216791999999714,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 2123.105062384802,
+        "p50_ms": 1.7239589999999225,
+        "p95_ms": 2.7850830000002134
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.054445333000000116,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1763.2365293825974,
+        "p50_ms": 2.1353329999997186,
+        "p95_ms": 3.5330830000002607
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.020632250000000112,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 15509.699620739291,
+        "p50_ms": 0.062457999999878666,
+        "p95_ms": 0.07916699999987031
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.025741958000000068,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 12431.066820946533,
+        "p50_ms": 0.07987500000035652,
+        "p95_ms": 0.09479199999987031
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.008791083000000071,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 36400.520845952364,
+        "p50_ms": 0.15950000000020736,
+        "p95_ms": 0.3898749999998472
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.00898849999999993,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 35601.04578072008,
+        "p50_ms": 0.16483400000015536,
+        "p95_ms": 0.34641599999986283
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.044782791000000086,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2143.68059373521,
+        "p50_ms": 0.4417920000000777,
+        "p95_ms": 0.706333000000086
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.04442824999999993,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2160.787336885881,
+        "p50_ms": 0.43174999999973807,
+        "p95_ms": 0.8248340000000098
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.029603500000000168,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3242.8597969834464,
+        "p50_ms": 1.1220410000000811,
+        "p95_ms": 1.9773329999998168
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.03376829099999986,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 2842.9037169811286,
+        "p50_ms": 1.2808749999999236,
+        "p95_ms": 2.2149170000002414
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05216033299999981,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1840.4790475551672,
+        "p50_ms": 2.113749999999982,
+        "p95_ms": 2.7622919999998885
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.04296487500000012,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 2234.3833189320285,
+        "p50_ms": 1.6590409999998883,
+        "p95_ms": 2.824000000000069
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.025053750000000038,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 12772.539041061698,
+        "p50_ms": 0.07679199999984121,
+        "p95_ms": 0.08916599999975006
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.01868125000000009,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 17129.474740715876,
+        "p50_ms": 0.05741699999998673,
+        "p95_ms": 0.06645800000023883
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.007808375000000069,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 40981.638305024695,
+        "p50_ms": 0.17141700000001947,
+        "p95_ms": 0.2971660000002885
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.010823541000000205,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 29565.185737273405,
+        "p50_ms": 0.12191699999993943,
+        "p95_ms": 0.27899999999999636
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.043998375000000124,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2181.898763306593,
+        "p50_ms": 0.4317080000000715,
+        "p95_ms": 0.6847909999996773
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.04160195900000008,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2307.583640472311,
+        "p50_ms": 0.4008330000001479,
+        "p95_ms": 0.793250000000171
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.035658334000000194,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 2692.2177575654396,
+        "p50_ms": 1.2771250000000691,
+        "p95_ms": 2.4524999999998727
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.027062916999999742,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3547.289451466038,
+        "p50_ms": 1.0160829999999805,
+        "p95_ms": 1.9600000000000364
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.04217716700000028,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 2276.1130447666,
+        "p50_ms": 1.615125000000262,
+        "p95_ms": 2.5677089999999225
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.0542834170000001,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1768.495892585388,
+        "p50_ms": 2.1127919999998994,
+        "p95_ms": 2.9177919999997357
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.01941300000000001,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 16483.79951578838,
+        "p50_ms": 0.05904199999986304,
+        "p95_ms": 0.07345900000018446
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.025406917000000247,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 12594.995292029997,
+        "p50_ms": 0.07766599999968093,
+        "p95_ms": 0.0898749999996653
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.006578666999999768,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 48642.07293058172,
+        "p50_ms": 0.11587499999995998,
+        "p95_ms": 0.24125000000003638
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.008904332999999952,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 35937.559837441135,
+        "p50_ms": 0.18383399999993344,
+        "p95_ms": 0.509375000000091
+      }
+    ],
+    "paced": [
+      {
+        "round": 0,
+        "server": "Barbican",
+        "samples": 375,
+        "requests": 1875,
+        "reused": 1871,
+        "p50_ms": 3.458375000001979,
+        "p95_ms": 7.414749999999913,
+        "max_ms": 13.005874999999833
+      },
+      {
+        "round": 0,
+        "server": "nginx",
+        "samples": 375,
+        "requests": 1875,
+        "reused": 1871,
+        "p50_ms": 4.240834000000177,
+        "p95_ms": 8.087292000000161,
+        "max_ms": 20.19929200000479
+      },
+      {
+        "round": 1,
+        "server": "nginx",
+        "samples": 375,
+        "requests": 1875,
+        "reused": 1871,
+        "p50_ms": 4.442582999996375,
+        "p95_ms": 8.446040999995603,
+        "max_ms": 12.150708000001032
+      },
+      {
+        "round": 1,
+        "server": "Barbican",
+        "samples": 375,
+        "requests": 1875,
+        "reused": 1871,
+        "p50_ms": 4.053583000000799,
+        "p95_ms": 7.160291000000143,
+        "max_ms": 10.806916000001365
+      }
+    ]
+  },
+  "gallery_auto": {
+    "metadata": {
+      "revision": "b4ae741360e464c1e14b2b133362130d44f4dcfa",
+      "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+      "nginx": "nginx version: nginx/1.28.0",
+      "chrome": "Google Chrome 158.0.8127.89",
+      "nginx_workers": "auto",
+      "node": "v25.5.0",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "binary_sha256": "85c0f51202491c10168f307fdfd85ec4537f30ca2328de505336dc5a8340a557",
+      "machdep.cpu.brand_string": "Apple M4 Max",
+      "hw.logicalcpu": "16",
+      "hw.memsize": "137438953472"
+    },
+    "assets": {
+      "/": {
+        "bytes": 12933,
+        "sha256": "b1b15394bdadf815dfbfb9134a8fd864d942292f18bdd0c8ca89c24550426fb1"
+      },
+      "/archivo/as11-40-5875.jpg": {
+        "bytes": 238465,
+        "sha256": "7dd5e5efabf515286e5cf6a98fd47f95dc4eab31a31781fe89e9b9dc5621a640"
+      },
+      "/archivo/as11-40-5878.jpg": {
+        "bytes": 275174,
+        "sha256": "f85a6d5e77b18badaa04bd2971722022d34da31d7bdc0bd65417c8c80a7bf3af"
+      },
+      "/archivo/as11-40-5903.jpg": {
+        "bytes": 262221,
+        "sha256": "24bf4ce093822101801f5ba3cad3f84525a5c6a42927b0a29579581c13c691ce"
+      },
+      "/archivo/as11-40-5927.jpg": {
+        "bytes": 189198,
+        "sha256": "1b94294ec9e48b09efc52ec18d92860d79cf70fb0bd9a60397fee60cbff70991"
+      }
+    },
+    "browser": [
+      {
+        "server": "Barbican",
+        "round": 0,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "load_ms": 7,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "load_ms": 5.8999998569488525,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "load_ms": 5.200000047683716,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "load_ms": 11.099999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "load_ms": 6.200000047683716,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "load_ms": 5.299999952316284,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "load_ms": 5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 6,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 6,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 7,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 7,
+        "load_ms": 6.1000001430511475,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "Barbican",
+        "round": 8,
+        "load_ms": 8.5,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 8,
+        "load_ms": 5.900000095367432,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 9,
+        "load_ms": 10.800000190734863,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 9,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 10,
+        "load_ms": 5.400000095367432,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 10,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 11,
+        "load_ms": 5.200000047683716,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "Barbican",
+        "round": 11,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.2999999523162842
+      },
+      {
+        "server": "Barbican",
+        "round": 12,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 12,
+        "load_ms": 6.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 13,
+        "load_ms": 7.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 13,
+        "load_ms": 6.099999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 14,
+        "load_ms": 10.699999809265137,
+        "ttfb_ms": 0.2999999523162842
+      },
+      {
+        "server": "nginx",
+        "round": 14,
+        "load_ms": 4,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "nginx",
+        "round": 15,
+        "load_ms": 9.599999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 15,
+        "load_ms": 4.6000001430511475,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 16,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 16,
+        "load_ms": 5.699999809265137,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "nginx",
+        "round": 17,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 17,
+        "load_ms": 6.099999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 18,
+        "load_ms": 5.400000095367432,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 18,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 19,
+        "load_ms": 6.200000047683716,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "Barbican",
+        "round": 19,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 20,
+        "load_ms": 6.599999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 20,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 21,
+        "load_ms": 5.6000001430511475,
+        "ttfb_ms": 0.2999999523162842
+      },
+      {
+        "server": "Barbican",
+        "round": 21,
+        "load_ms": 5.1000001430511475,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 22,
+        "load_ms": 8.200000047683716,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 22,
+        "load_ms": 5.6000001430511475,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 23,
+        "load_ms": 13.900000095367432,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 23,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 24,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.3000001907348633
+      },
+      {
+        "server": "nginx",
+        "round": 24,
+        "load_ms": 5.099999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 25,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 25,
+        "load_ms": 5.699999809265137,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 26,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 26,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 27,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 27,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "Barbican",
+        "round": 28,
+        "load_ms": 5.400000095367432,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 28,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 29,
+        "load_ms": 6.199999809265137,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 29,
+        "load_ms": 5.700000047683716,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 30,
+        "load_ms": 6.599999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "nginx",
+        "round": 30,
+        "load_ms": 5.699999809265137,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "nginx",
+        "round": 31,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 31,
+        "load_ms": 12.099999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 32,
+        "load_ms": 6.1000001430511475,
+        "ttfb_ms": 0.19999980926513672
+      },
+      {
+        "server": "nginx",
+        "round": 32,
+        "load_ms": 6.200000047683716,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "nginx",
+        "round": 33,
+        "load_ms": 6.099999904632568,
+        "ttfb_ms": 0.09999990463256836
+      },
+      {
+        "server": "Barbican",
+        "round": 33,
+        "load_ms": 5.799999952316284,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 34,
+        "load_ms": 9.599999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 34,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 35,
+        "load_ms": 6.200000047683716,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "Barbican",
+        "round": 35,
+        "load_ms": 5.599999904632568,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 36,
+        "load_ms": 7.299999952316284,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 36,
+        "load_ms": 5.800000190734863,
+        "ttfb_ms": 0.3000001907348633
+      },
+      {
+        "server": "nginx",
+        "round": 37,
+        "load_ms": 5.300000190734863,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 37,
+        "load_ms": 6,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "Barbican",
+        "round": 38,
+        "load_ms": 6,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 38,
+        "load_ms": 6.1000001430511475,
+        "ttfb_ms": 0.20000004768371582
+      },
+      {
+        "server": "nginx",
+        "round": 39,
+        "load_ms": 5.5,
+        "ttfb_ms": 0.10000014305114746
+      },
+      {
+        "server": "Barbican",
+        "round": 39,
+        "load_ms": 8.700000047683716,
+        "ttfb_ms": 0.20000004768371582
+      }
+    ],
+    "trials": [
+      {
+        "server": "Barbican",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.061564791999999896,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 1559.3328082713276,
+        "p50_ms": 0.5792500000000018,
+        "p95_ms": 1.0811250000001564
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.04038737500000002,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2376.980430146796,
+        "p50_ms": 0.4126249999999345,
+        "p95_ms": 0.5213750000000346
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.029367042000000083,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3268.9707053233255,
+        "p50_ms": 1.1315420000000813,
+        "p95_ms": 1.8852909999998246
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.02534912499999996,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3787.112967410124,
+        "p50_ms": 1.0327079999999569,
+        "p95_ms": 1.4274159999999938
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05236095899999987,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1833.427076841741,
+        "p50_ms": 2.1006250000000364,
+        "p95_ms": 2.8342079999999896
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.053839375000000016,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1783.0816200968152,
+        "p50_ms": 2.1499579999999696,
+        "p95_ms": 2.75324999999998
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.028148459000000004,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 11368.295507757633,
+        "p50_ms": 0.08291699999995217,
+        "p95_ms": 0.11358300000006238
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.01969470799999999,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 16248.019518745856,
+        "p50_ms": 0.060791999999992186,
+        "p95_ms": 0.07333399999993162
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.00890099999999984,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 35951.016739692815,
+        "p50_ms": 0.1569170000000213,
+        "p95_ms": 0.3194170000001577
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.00883358300000009,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 36225.39121441399,
+        "p50_ms": 0.15179200000011406,
+        "p95_ms": 0.3342090000001008
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.03415779199999997,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2810.486111046056,
+        "p50_ms": 0.34645799999998417,
+        "p95_ms": 0.4178750000000946
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.043080375000000004,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2228.3928586972606,
+        "p50_ms": 0.4236249999999018,
+        "p95_ms": 0.5574159999998756
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.0231741669999999,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 4142.543721204755,
+        "p50_ms": 0.8688750000001164,
+        "p95_ms": 1.5408750000001419
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.025747540999999957,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3728.5113945444405,
+        "p50_ms": 1.0021670000000995,
+        "p95_ms": 1.710459000000128
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05526099999999997,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1737.210691084129,
+        "p50_ms": 2.207792000000154,
+        "p95_ms": 2.9548329999997804
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05374599999999964,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1786.179436609248,
+        "p50_ms": 2.1536659999997028,
+        "p95_ms": 3.0542499999996835
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.020085625000000162,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 15931.792015433795,
+        "p50_ms": 0.06133300000010422,
+        "p95_ms": 0.07416699999976117
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.026015791000000264,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 12300.221815281217,
+        "p50_ms": 0.07879199999979392,
+        "p95_ms": 0.0970420000003287
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.00884887499999968,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 36162.78905510718,
+        "p50_ms": 0.15691700000024866,
+        "p95_ms": 0.3506250000000364
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.009038250000000062,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 35405.083948773026,
+        "p50_ms": 0.16916700000001583,
+        "p95_ms": 0.3445000000001528
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.047097249999999806,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2038.3355716098158,
+        "p50_ms": 0.4173329999998714,
+        "p95_ms": 0.8101660000002084
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.03670595800000001,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2615.379225356275,
+        "p50_ms": 0.3455829999998059,
+        "p95_ms": 0.7561670000000049
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.029068874999999935,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3302.501386792582,
+        "p50_ms": 1.058875000000171,
+        "p95_ms": 2.0962500000000546
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.026574208999999883,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3612.5252119451766,
+        "p50_ms": 1.0245829999998932,
+        "p95_ms": 2.006249999999909
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.050823875000000046,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1888.8760449690212,
+        "p50_ms": 1.999166999999943,
+        "p95_ms": 3.213832999999795
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.0553957919999998,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1732.9836172393807,
+        "p50_ms": 2.1585000000000036,
+        "p95_ms": 3.325166999999965
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.026022666000000298,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 12296.97218570904,
+        "p50_ms": 0.07950000000028012,
+        "p95_ms": 0.09437500000012733
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.02042408299999988,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 15667.778083353944,
+        "p50_ms": 0.06220899999971152,
+        "p95_ms": 0.07454099999995378
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.008238499999999932,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 38842.022212781776,
+        "p50_ms": 0.14858300000014424,
+        "p95_ms": 0.310624999999618
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.00877095799999961,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 36484.041994046056,
+        "p50_ms": 0.1465000000002874,
+        "p95_ms": 0.34683399999994435
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.03795420800000011,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2529.363805984299,
+        "p50_ms": 0.3550000000000182,
+        "p95_ms": 0.5640830000002097
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.04349158299999999,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2207.323656165838,
+        "p50_ms": 0.4157079999999951,
+        "p95_ms": 0.8339579999997113
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.026308415999999852,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3649.0224268918564,
+        "p50_ms": 0.9329170000000886,
+        "p95_ms": 1.965541999999914
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.027864666999999826,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3445.2233001743966,
+        "p50_ms": 1.0362500000001091,
+        "p95_ms": 2.031833000000006
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05732500000000027,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1674.6620148277286,
+        "p50_ms": 2.372707999999875,
+        "p95_ms": 2.948541000000205
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.053654207999999926,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1789.235245071554,
+        "p50_ms": 2.186999999999898,
+        "p95_ms": 2.821541999999681
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.021376000000000204,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 14970.059880239378,
+        "p50_ms": 0.06208299999980227,
+        "p95_ms": 0.08379199999990306
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.02474641700000029,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 12931.16494399962,
+        "p50_ms": 0.07779100000016115,
+        "p95_ms": 0.09379200000012133
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.008828250000000025,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 36247.274374876004,
+        "p50_ms": 0.1602499999999054,
+        "p95_ms": 0.3956669999997757
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.009916541000000051,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 32269.31648848105,
+        "p50_ms": 0.17908299999999144,
+        "p95_ms": 0.3993749999999636
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.04395883400000002,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2183.861382674526,
+        "p50_ms": 0.43166599999995015,
+        "p95_ms": 0.7994170000001759
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.03612262499999997,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2657.6141684055374,
+        "p50_ms": 0.33912499999996726,
+        "p95_ms": 0.7253329999998641
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.026901624999999967,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3568.557661479562,
+        "p50_ms": 0.996375000000171,
+        "p95_ms": 2.05462499999976
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.025710458000000016,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3733.889143476166,
+        "p50_ms": 0.9062920000001213,
+        "p95_ms": 2.3272500000002765
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05449183399999993,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1761.7318587588761,
+        "p50_ms": 2.155040999999983,
+        "p95_ms": 2.885457999999744
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05416837499999974,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1772.2517982125264,
+        "p50_ms": 2.1895419999996193,
+        "p95_ms": 2.941458000000239
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.024625624999999672,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 12994.594045836573,
+        "p50_ms": 0.07450000000017099,
+        "p95_ms": 0.08983299999999872
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.02014341599999989,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 15886.084068362672,
+        "p50_ms": 0.058540999999877386,
+        "p95_ms": 0.08116700000027777
+      },
+      {
+        "server": "Barbican",
+        "round": 4,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.008096874999999728,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 39521.4203010434,
+        "p50_ms": 0.1523749999996653,
+        "p95_ms": 0.2796669999997903
+      },
+      {
+        "server": "nginx",
+        "round": 4,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.008451415999999882,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 37863.47755216457,
+        "p50_ms": 0.15191700000013952,
+        "p95_ms": 0.3506250000000364
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.034588624999999866,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2775.4789327416274,
+        "p50_ms": 0.3326670000001286,
+        "p95_ms": 0.5322080000000824
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 1,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.04662879100000009,
+        "requests": 480,
+        "reused": 480,
+        "per_second": 2058.813834568428,
+        "p50_ms": 0.40654200000017227,
+        "p95_ms": 0.8571670000001177
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.027597749999999907,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3478.544446558155,
+        "p50_ms": 0.97524999999996,
+        "p95_ms": 2.4805829999995694
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": true,
+        "samples": 96,
+        "seconds": 0.027353957999999692,
+        "requests": 480,
+        "reused": 468,
+        "per_second": 3509.546954777114,
+        "p50_ms": 0.9902920000004087,
+        "p95_ms": 1.9534170000001723
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.055928249999999936,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1716.4849606415382,
+        "p50_ms": 2.207292000000052,
+        "p95_ms": 3.12695900000017
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "workload": "gallery",
+        "clients": 4,
+        "reuse": false,
+        "samples": 96,
+        "seconds": 0.05205258400000003,
+        "requests": 480,
+        "reused": 0,
+        "per_second": 1844.2888445269105,
+        "p50_ms": 2.0495419999997466,
+        "p95_ms": 3.0477920000002996
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.01837054100000023,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 17419.19304390633,
+        "p50_ms": 0.05745799999976953,
+        "p95_ms": 0.06849999999985812
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "workload": "html",
+        "clients": 1,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.025054375000000163,
+        "requests": 320,
+        "reused": 320,
+        "per_second": 12772.220420585143,
+        "p50_ms": 0.07666699999981574,
+        "p95_ms": 0.09045800000012605
+      },
+      {
+        "server": "nginx",
+        "round": 5,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.007899374999999964,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 40509.53398211902,
+        "p50_ms": 0.13675000000012005,
+        "p95_ms": 0.2862919999997757
+      },
+      {
+        "server": "Barbican",
+        "round": 5,
+        "workload": "html",
+        "clients": 8,
+        "reuse": true,
+        "samples": 320,
+        "seconds": 0.007919542000000092,
+        "requests": 320,
+        "reused": 313,
+        "per_second": 40406.3770354392,
+        "p50_ms": 0.1685419999998885,
+        "p95_ms": 0.2870419999999285
+      }
+    ],
+    "paced": [
+      {
+        "round": 0,
+        "server": "Barbican",
+        "samples": 375,
+        "requests": 1875,
+        "reused": 1871,
+        "p50_ms": 4.07629100000122,
+        "p95_ms": 7.397541000002093,
+        "max_ms": 11.239333000001352
+      },
+      {
+        "round": 0,
+        "server": "nginx",
+        "samples": 375,
+        "requests": 1875,
+        "reused": 1871,
+        "p50_ms": 3.8176669999993464,
+        "p95_ms": 7.603417000002082,
+        "max_ms": 17.08570800000234
+      },
+      {
+        "round": 1,
+        "server": "nginx",
+        "samples": 375,
+        "requests": 1875,
+        "reused": 1871,
+        "p50_ms": 4.022832999995444,
+        "p95_ms": 6.787249999993946,
+        "max_ms": 10.038749999999709
+      },
+      {
+        "round": 1,
+        "server": "Barbican",
+        "samples": 375,
+        "requests": 1875,
+        "reused": 1871,
+        "p50_ms": 3.8296249999984866,
+        "p95_ms": 7.096874999995634,
+        "max_ms": 10.312624999998661
+      }
+    ]
+  },
+  "scale_single": {
+    "metadata": {
+      "revision": "b4ae741360e464c1e14b2b133362130d44f4dcfa",
+      "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+      "nginx": "nginx version: nginx/1.28.0",
+      "chrome": "Google Chrome 158.0.8127.89",
+      "node": "v25.5.0",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "binary_sha256": "85c0f51202491c10168f307fdfd85ec4537f30ca2328de505336dc5a8340a557",
+      "machdep.cpu.brand_string": "Apple M4 Max",
+      "hw.logicalcpu": "16",
+      "hw.memsize": "137438953472",
+      "python": "3.15.2"
+    },
+    "assets": {
+      "/": {
+        "bytes": 12933,
+        "sha256": "b1b15394bdadf815dfbfb9134a8fd864d942292f18bdd0c8ca89c24550426fb1"
+      },
+      "/archivo/as11-40-5875.jpg": {
+        "bytes": 238465,
+        "sha256": "7dd5e5efabf515286e5cf6a98fd47f95dc4eab31a31781fe89e9b9dc5621a640"
+      },
+      "/archivo/as11-40-5878.jpg": {
+        "bytes": 275174,
+        "sha256": "f85a6d5e77b18badaa04bd2971722022d34da31d7bdc0bd65417c8c80a7bf3af"
+      },
+      "/archivo/as11-40-5903.jpg": {
+        "bytes": 262221,
+        "sha256": "24bf4ce093822101801f5ba3cad3f84525a5c6a42927b0a29579581c13c691ce"
+      },
+      "/archivo/as11-40-5927.jpg": {
+        "bytes": 189198,
+        "sha256": "1b94294ec9e48b09efc52ec18d92860d79cf70fb0bd9a60397fee60cbff70991"
+      }
+    },
+    "connections": [
+      {
+        "server": "Barbican",
+        "round": 0,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.05776395904831588,
+        "per_second": 3323.8718945736423,
+        "p50_ms": 6.674938020296395,
+        "p95_ms": 18.503000028431416
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.06457162508741021,
+        "per_second": 2973.442278091821,
+        "p50_ms": 10.905229020863771,
+        "p95_ms": 12.270333943888545
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.17449208395555615,
+        "per_second": 4401.34579512279,
+        "p50_ms": 28.117167064920068,
+        "p95_ms": 34.362250007689
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.22199404193088412,
+        "per_second": 3459.55230744035,
+        "p50_ms": 37.07324992865324,
+        "p95_ms": 38.12541696242988
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.3757019171025604,
+        "per_second": 4088.347517217213,
+        "p50_ms": 61.52106251101941,
+        "p95_ms": 67.89079215377569
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.4507189579308033,
+        "per_second": 3407.888603247558,
+        "p50_ms": 75.54052048362792,
+        "p95_ms": 76.22479111887515
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.17917799996212125,
+        "per_second": 4286.240499181582,
+        "p50_ms": 28.906624880619347,
+        "p95_ms": 34.886875189840794
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.22792500001378357,
+        "per_second": 3369.5294502733614,
+        "p50_ms": 37.83089551143348,
+        "p95_ms": 39.958333130925894
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.05591999995522201,
+        "per_second": 3433.4763975991445,
+        "p50_ms": 9.255749988369644,
+        "p95_ms": 9.681582916527987
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.041195667115971446,
+        "per_second": 4660.684325356201,
+        "p50_ms": 6.616916507482529,
+        "p95_ms": 8.066084003075957
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.220659667160362,
+        "per_second": 3480.4729377293243,
+        "p50_ms": 36.704437574371696,
+        "p95_ms": 37.960374960675836
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.17232416686601937,
+        "per_second": 4456.716744768096,
+        "p50_ms": 27.541561983525753,
+        "p95_ms": 33.67541707120836
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.45692349993623793,
+        "per_second": 3361.613049480588,
+        "p50_ms": 77.03304139431566,
+        "p95_ms": 79.40608309581876
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.3769986249972135,
+        "per_second": 4074.285416853584,
+        "p50_ms": 60.97306252922863,
+        "p95_ms": 71.92120794206858
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.22703029098920524,
+        "per_second": 3382.808508299523,
+        "p50_ms": 37.62391651980579,
+        "p95_ms": 38.9376669190824
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.1781794170383364,
+        "per_second": 4310.262165886198,
+        "p50_ms": 28.714729356579483,
+        "p95_ms": 34.61333294399083
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.041894624941051006,
+        "per_second": 4582.926813885049,
+        "p50_ms": 6.749937543645501,
+        "p95_ms": 7.86566617898643
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.05913320789113641,
+        "per_second": 3246.906549590036,
+        "p50_ms": 9.378666407428682,
+        "p95_ms": 12.147834058851004
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.17445129109546542,
+        "per_second": 4402.374984887474,
+        "p50_ms": 27.731375070288777,
+        "p95_ms": 35.32208316028118
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.24154799990355968,
+        "per_second": 3179.4922760968057,
+        "p50_ms": 38.679354009218514,
+        "p95_ms": 48.040208173915744
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.37886287504807115,
+        "per_second": 4054.237301042252,
+        "p50_ms": 61.64866650942713,
+        "p95_ms": 70.58383291587234
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.4606001670472324,
+        "per_second": 3334.7795113641164,
+        "p50_ms": 75.77995851170272,
+        "p95_ms": 80.80779202282429
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.17895320802927017,
+        "per_second": 4291.6246568454,
+        "p50_ms": 28.561354614794254,
+        "p95_ms": 34.42358411848545
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.22750208294019103,
+        "per_second": 3375.793267800114,
+        "p50_ms": 37.57037501782179,
+        "p95_ms": 39.29287497885525
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.055288291070610285,
+        "per_second": 3472.7063593770913,
+        "p50_ms": 9.189332951791584,
+        "p95_ms": 9.621249977499247
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.04057183302938938,
+        "per_second": 4732.347189265993,
+        "p50_ms": 6.4274584874510765,
+        "p95_ms": 7.990290876477957
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.228277875110507,
+        "per_second": 3364.3207850441877,
+        "p50_ms": 38.498250069096684,
+        "p95_ms": 40.366957895457745
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.1787412918638438,
+        "per_second": 4296.712818798603,
+        "p50_ms": 28.52993702981621,
+        "p95_ms": 34.992916975170374
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.4532007079105824,
+        "per_second": 3389.226833032786,
+        "p50_ms": 75.96393814310431,
+        "p95_ms": 77.78424979187548
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.3706910000182688,
+        "per_second": 4143.612874130478,
+        "p50_ms": 59.69020805787295,
+        "p95_ms": 71.75808399915695
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.22427424998022616,
+        "per_second": 3424.3788578836543,
+        "p50_ms": 36.86637454666197,
+        "p95_ms": 38.944791071116924
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.1792519581504166,
+        "per_second": 4284.47202431978,
+        "p50_ms": 29.11222947295755,
+        "p95_ms": 32.758875051513314
+      }
+    ]
+  },
+  "scale_auto": {
+    "metadata": {
+      "revision": "b4ae741360e464c1e14b2b133362130d44f4dcfa",
+      "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+      "nginx": "nginx version: nginx/1.28.0",
+      "chrome": "Google Chrome 158.0.8127.89",
+      "nginx_workers": "auto",
+      "node": "v25.5.0",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "binary_sha256": "85c0f51202491c10168f307fdfd85ec4537f30ca2328de505336dc5a8340a557",
+      "machdep.cpu.brand_string": "Apple M4 Max",
+      "hw.logicalcpu": "16",
+      "hw.memsize": "137438953472",
+      "python": "3.15.2"
+    },
+    "assets": {
+      "/": {
+        "bytes": 12933,
+        "sha256": "b1b15394bdadf815dfbfb9134a8fd864d942292f18bdd0c8ca89c24550426fb1"
+      },
+      "/archivo/as11-40-5875.jpg": {
+        "bytes": 238465,
+        "sha256": "7dd5e5efabf515286e5cf6a98fd47f95dc4eab31a31781fe89e9b9dc5621a640"
+      },
+      "/archivo/as11-40-5878.jpg": {
+        "bytes": 275174,
+        "sha256": "f85a6d5e77b18badaa04bd2971722022d34da31d7bdc0bd65417c8c80a7bf3af"
+      },
+      "/archivo/as11-40-5903.jpg": {
+        "bytes": 262221,
+        "sha256": "24bf4ce093822101801f5ba3cad3f84525a5c6a42927b0a29579581c13c691ce"
+      },
+      "/archivo/as11-40-5927.jpg": {
+        "bytes": 189198,
+        "sha256": "1b94294ec9e48b09efc52ec18d92860d79cf70fb0bd9a60397fee60cbff70991"
+      }
+    },
+    "connections": [
+      {
+        "server": "Barbican",
+        "round": 0,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.05741179105825722,
+        "per_second": 3344.260760044442,
+        "p50_ms": 6.721792044118047,
+        "p95_ms": 18.988958094269037
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.03646816685795784,
+        "per_second": 5264.865677176286,
+        "p50_ms": 5.9244586154818535,
+        "p95_ms": 6.65395800024271
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.17905658320523798,
+        "per_second": 4289.146962665451,
+        "p50_ms": 28.71591702569276,
+        "p95_ms": 34.988334169611335
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.15816012490540743,
+        "per_second": 4855.838350275243,
+        "p50_ms": 25.55814548395574,
+        "p95_ms": 28.865333879366517
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.38898295909166336,
+        "per_second": 3948.759101393034,
+        "p50_ms": 62.85329186357558,
+        "p95_ms": 76.72916701994836
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.3420743749011308,
+        "per_second": 4490.251573050298,
+        "p50_ms": 55.51929154898971,
+        "p95_ms": 60.981000075116754
+      },
+      {
+        "server": "Barbican",
+        "round": 0,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.1821730830706656,
+        "per_second": 4215.770996761854,
+        "p50_ms": 29.841228504665196,
+        "p95_ms": 33.99041690863669
+      },
+      {
+        "server": "nginx",
+        "round": 0,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.17123929201625288,
+        "per_second": 4484.951969592976,
+        "p50_ms": 28.105541481636465,
+        "p95_ms": 29.96166585944593
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.03772575012408197,
+        "per_second": 5089.362023776915,
+        "p50_ms": 5.913250031881034,
+        "p95_ms": 6.882500136271119
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.040149916894733906,
+        "per_second": 4782.077146096979,
+        "p50_ms": 6.373062613420188,
+        "p95_ms": 7.994958898052573
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.15944024990312755,
+        "per_second": 4816.8514566843705,
+        "p50_ms": 25.583229027688503,
+        "p95_ms": 28.49758299998939
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.17372583295218647,
+        "per_second": 4420.758772308619,
+        "p50_ms": 27.754895854741335,
+        "p95_ms": 33.71570794843137
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.3513226250652224,
+        "per_second": 4372.049763987858,
+        "p50_ms": 57.3046033969149,
+        "p95_ms": 62.19850014895201
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.3787547091487795,
+        "per_second": 4055.395122220488,
+        "p50_ms": 60.66854146774858,
+        "p95_ms": 71.41424994915724
+      },
+      {
+        "server": "nginx",
+        "round": 1,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.1932491660118103,
+        "per_second": 3974.143929568442,
+        "p50_ms": 31.58212499693036,
+        "p95_ms": 34.68954190611839
+      },
+      {
+        "server": "Barbican",
+        "round": 1,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.18757833307608962,
+        "per_second": 4094.2895024473164,
+        "p50_ms": 30.15027055516839,
+        "p95_ms": 36.27458307892084
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.041834082920104265,
+        "per_second": 4589.5591966647435,
+        "p50_ms": 6.686707958579063,
+        "p95_ms": 8.482666919007897
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.04614062514156103,
+        "per_second": 4161.1919953606475,
+        "p50_ms": 7.53549940418452,
+        "p95_ms": 7.934332825243473
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.1855100840330124,
+        "per_second": 4139.936672463211,
+        "p50_ms": 30.352500034496188,
+        "p95_ms": 35.687875002622604
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.19046670920215547,
+        "per_second": 4032.2007095994322,
+        "p50_ms": 31.38572897296399,
+        "p95_ms": 33.86758407577872
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.3789309998974204,
+        "per_second": 4053.508423475005,
+        "p50_ms": 61.24433339573443,
+        "p95_ms": 72.18204205855727
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.39175766706466675,
+        "per_second": 3920.7911653875944,
+        "p50_ms": 63.60820843838155,
+        "p95_ms": 70.41966682299972
+      },
+      {
+        "server": "Barbican",
+        "round": 2,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.1876256251707673,
+        "per_second": 4093.257513737825,
+        "p50_ms": 30.398249509744346,
+        "p95_ms": 35.77208402566612
+      },
+      {
+        "server": "nginx",
+        "round": 2,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.1719875829294324,
+        "per_second": 4465.438649225714,
+        "p50_ms": 27.276687556877732,
+        "p95_ms": 34.12399999797344
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.039346792036667466,
+        "per_second": 4879.686247892186,
+        "p50_ms": 6.253603962250054,
+        "p95_ms": 7.153750164434314
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "active": 32,
+        "idle": 0,
+        "galleries": 192,
+        "seconds": 0.04123599990271032,
+        "per_second": 4656.125726379692,
+        "p50_ms": 6.529729696922004,
+        "p95_ms": 8.196542039513588
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.16492845793254673,
+        "per_second": 4656.564486367177,
+        "p50_ms": 26.829645968973637,
+        "p95_ms": 30.255375197157264
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "active": 128,
+        "idle": 0,
+        "galleries": 768,
+        "seconds": 0.18396224989555776,
+        "per_second": 4174.769554275523,
+        "p50_ms": 30.08549998048693,
+        "p95_ms": 34.61433411575854
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.34625829197466373,
+        "per_second": 4435.99485008836,
+        "p50_ms": 55.509582976810634,
+        "p95_ms": 64.23629191704094
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "active": 256,
+        "idle": 0,
+        "galleries": 1536,
+        "seconds": 0.380514542106539,
+        "per_second": 4036.639418553261,
+        "p50_ms": 61.42654153518379,
+        "p95_ms": 72.56979099474847
+      },
+      {
+        "server": "nginx",
+        "round": 3,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.16860166611149907,
+        "per_second": 4555.115128530871,
+        "p50_ms": 25.37027047947049,
+        "p95_ms": 29.72545800730586
+      },
+      {
+        "server": "Barbican",
+        "round": 3,
+        "active": 128,
+        "idle": 256,
+        "galleries": 768,
+        "seconds": 0.179139707935974,
+        "per_second": 4287.156704947233,
+        "p50_ms": 28.99887494277209,
+        "p95_ms": 35.6392920948565
+      }
+    ]
+  }
+}
