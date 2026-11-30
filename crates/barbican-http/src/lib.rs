@@ -551,6 +551,12 @@ async fn read_response(
     host: String,
     group: Option<(Arc<tokio::sync::OnceCell<StaticResponse>>, Option<String>)>,
 ) -> StaticResponse {
+    // Let runnable GETs join before the blocking worker seals this disk read.
+    // The Debian comparison found a sustained gain on x86-64.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if group.is_some() {
+        tokio::task::yield_now().await;
+    }
     let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
         return empty(StatusCode::SERVICE_UNAVAILABLE);
     };

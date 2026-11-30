@@ -42,7 +42,8 @@ The [Debian static benchmark](benches/README.md#debian-static-http-comparison)
 measures complete galleries and the 1 KiB HTTP/1.1 release workload against
 nginx at 32, 128 and 256 active connections. The first native Debian CI runs
 reached 95–107% of nginx on the gallery and 56–71% on the 1 KiB workload.
-The latter has a 90% target. [Measured results](docs/validation.md#debian-static-performance)
+Letting ready Linux x86-64 GETs join a pending disk read raised 1 KiB throughput
+to 76–79% of nginx there. The target is 90%. [Measured results](docs/validation.md#debian-static-performance)
 
 | Implemented | Verified behavior |
 | --- | --- |

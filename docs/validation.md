@@ -451,3 +451,29 @@ accounted for 27.0% and 26.4% of samples, including the write stack at 19.9%
 and 19.4%. Blocking task submission appeared in 8.3% and 9.6%.
 These inclusive shares overlap and measure sampled CPU time. The client
 verified all 2,824,745 and 2,602,263 responses in the two runs.
+
+### Scheduling concurrent reads
+
+A Linux candidate gave runnable connections one scheduling turn to join a
+pending full GET before submitting its disk read. The worker seals the group
+before opening the file, so a later request still sees completed edits. Ranges,
+conditional requests and HEAD retain their independent reads.
+
+| Candidate host | Workload, relative to nginx | 32 active | 128 active | 256 active |
+| --- | --- | ---: | ---: | ---: |
+| CI amd64 | gallery | 101.0% | 99.1% | 96.9% |
+| CI amd64 | 1 KiB | 75.8% | 79.3% | 76.4% |
+| CI arm64 | gallery | 102.6% | 96.5% | 94.5% |
+| CI arm64 | 1 KiB | 52.9% | 58.8% | 56.3% |
+
+On amd64 the 1 KiB medians rose to 159,541, 171,608 and 167,828 requests/s
+from 147,715, 154,839 and 153,509 in the baseline run. Each ratio uses nginx
+measured on the same runner as that Barbican binary. The two revisions ran in
+separate jobs. On arm64 the candidate lost relative throughput at 32 and 256
+connections. The scheduling change therefore applies only to Linux x86-64.
+Both jobs completed six alternating rounds per workload and concurrency
+without response errors. Both failed the 90% throughput threshold.
+
+[Benchmark run](https://github.com/vicktor/barbican/actions/runs/46535570690) ·
+[amd64 trials](../benches/results/2026-12-01-debian13-yield-amd64.json) ·
+[arm64 trials](../benches/results/2026-12-01-debian13-yield-arm64.json)
