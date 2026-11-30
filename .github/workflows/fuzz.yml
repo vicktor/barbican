@@ -17,7 +17,7 @@ jobs:
       ASAN_OPTIONS: quarantine_size_mb=64
     strategy:
       matrix:
-        target: [config_parser, config_lexer]
+        target: [config_parser, config_lexer, config_includes]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - run: rustup toolchain install nightly-2026-11-29 --profile minimal

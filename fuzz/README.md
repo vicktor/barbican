@@ -1,22 +1,28 @@
 # Configuration fuzzing
 
-The standalone, unpublished workspace contains byte-oriented config_lexer and
-config_parser targets, both forbidding unsafe in owned code. Committed seeds
+The standalone, unpublished workspace contains byte-oriented config_lexer,
+config_parser and config_includes targets. All forbid unsafe in owned code. Committed seeds
 include real nginx syntax, variables/PCRE-shaped values, malformed quotes and
-non-UTF-8 comments. Fuzzing does not access the filesystem or network.
+non-UTF-8 comments. The parser and lexer operate in memory. The include target
+generates four files in a fresh temporary directory. Eight input bytes select
+literal, wildcard, repeated, missing and cyclic includes from fixed paths. An
+independent graph traversal checks success, directive order and unique dump order.
 
 ```sh
 rustup toolchain install nightly-2026-11-29 --profile minimal
 cargo install cargo-fuzz --version 0.13.2 --locked
 ASAN_OPTIONS=quarantine_size_mb=64 cargo +nightly-2026-11-29 fuzz run config_parser -- -max_total_time=3600 -max_len=65536
 ASAN_OPTIONS=quarantine_size_mb=64 cargo +nightly-2026-11-29 fuzz run config_lexer -- -max_total_time=3600 -max_len=65536
+ASAN_OPTIONS=quarantine_size_mb=64 cargo +nightly-2026-11-29 fuzz run config_includes -- -max_total_time=60 -max_len=8
 ```
 
 Run from the repository root. CI runs brief bounded smoke campaigns daily and
 on changes; a smoke test is not the phase 1 one-hour acceptance gate. Record
 compiler, sanitizer, command, seed revision and elapsed duration with results.
-Loader graph/property tests are separate; filesystem-include fuzzing remains
-pending. HTTP/FastCGI/uwsgi/rewrite/location targets follow their implementations.
+With the pinned nightly and cargo-fuzz on PATH, `sh scripts/fuzz-parser-hour.sh`
+saves the metadata, log, evolving corpus and any finding in a fresh temporary
+directory, keeping the committed seeds intact.
+HTTP/FastCGI/uwsgi/rewrite/location targets follow their implementations.
 
 libfuzzer-sys 0.4.13 is test tooling only, reviewed 2026-11-30: maintained by
 rust-fuzz/libfuzzer (registry updated 2026-06-04, not yanked), license
