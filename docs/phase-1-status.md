@@ -8,7 +8,7 @@ Phase 1 is started, not closed. No work from serving phases 2–8 is implemented
 - Lexer/parser for nginx byte syntax, nested blocks and source locations.
 - Unmodified source retention for future safe managed-block edits.
 - Bounded include loading, symlink-cycle detection, raw -T dumps and strict/lenient -t.
-- Eight portable complete configs plus original nginx.org, Debian and Certbot inputs.
+- Eight portable complete configs including actual output from the Certbot nginx plugin, plus original upstream inputs.
 - Property/unit/process tests, generated compatibility matrix and nginx differential harness.
 - Config lexer/parser fuzz targets, seed corpus and CI smoke campaigns.
 
@@ -19,16 +19,13 @@ Phase 1 is started, not closed. No work from serving phases 2–8 is implemented
 2. Expand nginx differential coverage beyond the current reference: malformed
    globs/escapes, non-UTF-8 globs, long tokens, EOF/error precedence, -g includes,
    context/arity validation and exact diagnostic wording/stream behavior.
-3. Add actual emitted Certbot installation snapshots in addition to upstream
-   parser fixtures and the representative managed-output example. Keep provenance
-   and normalization explicit. Real import/renewal is a phase 4 gate.
-4. Resolve the brief's phase-1 gate tension explicitly: strict -t must reject
+3. Resolve the brief's phase-1 gate tension explicitly: strict -t must reject
    unimplemented serving directives, while the corpus contains future-phase
    directives. Current syntax/loading tests and explicit lenient CLI checks pass;
    default strict -t deliberately fails the corpus. Do not close this gate by
    silently treating future semantics as supported. Agree on syntax-only acceptance
    or implement the corresponding semantics before claiming strict corpus success.
-5. Complete the compatibility registry's context/argument metadata and ignored
+4. Complete the compatibility registry's context/argument metadata and ignored
    directive checks as semantic implementation expands. Include loading remains
    marked unsupported for full nginx parity despite the implemented common subset.
 

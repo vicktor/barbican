@@ -12,7 +12,7 @@ loader and CLI. They are syntax/loading fixtures, not claims of working hosting.
 | fastapi | Barbican-authored FastAPI/gunicorn Unix upstream configuration |
 | websocket | Barbican-authored map/Upgrade/Connection fixture following nginx documentation |
 | stream | Barbican-authored SNI routing fixture with map/upstream/ssl_preread |
-| certbot | Barbican-authored representative Certbot-managed output with local certificate paths; not an actual issuance in this task |
+| certbot | Output of the official Certbot nginx plugin enabling TLS, installing certificate paths and adding an HTTP redirect, with ports 8443/8080 supplied to the plugin |
 
 `originals/` contains unmodified official nginx/Debian files and actual Certbot
 parser fixtures, including non-UTF-8 comments and multiline quotes. Raw originals
@@ -33,5 +33,13 @@ Filesystem paths, user/log settings and privileged listener ports are normalized
 portable distribution cases. Original files retain all bytes. The certbot case
 requires temporary test certificates for reference nginx -t; the differential
 harness creates these. Imported production Certbot installations and renewal
-behavior belong to phase 4. Expand with actual emitted configuration snapshots
-before claiming complete phase 1 ecosystem coverage.
+behavior belong to phase 4.
+
+To reproduce the checked-in Certbot output, install `certbot==5.10.0` and
+`certbot-nginx==5.1.0` in a disposable Python 3.11+ environment. From the
+repository root, run `python tests/compat/generate_certbot_fixture.py > /tmp/barbican-generated.conf`
+and `cmp /tmp/barbican-generated.conf tests/configs/certbot/nginx.conf`.
+The script calls the plugin's configuration editor offline. The options file
+comes from the [nginx plugin](https://github.com/certbot/certbot/tree/v5.1.0/certbot-nginx).
+The public DH parameters come from [Certbot](https://github.com/certbot/certbot/tree/v5.10.0/certbot).
+Both packages use Apache-2.0. The reference test generates its own temporary key.

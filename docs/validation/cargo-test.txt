@@ -1,6 +1,4 @@
-   Compiling barbican-config v0.1.0-dev (<repository>/crates/barbican-config)
-   Compiling barbican-cli v0.1.0-dev (<repository>/crates/barbican-cli)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
      Running unittests src/lib.rs (target/debug/build/barbican-acme/cca257969751fd29/out/barbican_acme-cca257969751fd29)
 
 running 0 tests
@@ -24,14 +22,14 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 running 8 tests
 test reports_version_on_stderr ... ok
 test does_not_pretend_to_serve ... ok
-test quiet_mode_keeps_security_warnings ... ok
 test syntax_errors_fail_even_in_lenient_mode ... ok
+test quiet_mode_keeps_security_warnings ... ok
 test strict_validation_fails_with_source_and_alternative ... ok
 test lenient_dump_preserves_raw_sources_and_stderr_explains_limits ... ok
 test invalid_arguments_signals_and_admin_commands_never_report_success ... ok
 test all_corpus_configs_succeed_only_with_explicit_lenient_policy ... ok
 
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
 
      Running unittests src/lib.rs (target/debug/build/barbican-config/deecf45d84c1b92f/out/barbican_config-deecf45d84c1b92f)
 
@@ -43,8 +41,8 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 5 tests
 test arbitrary_data_rows_are_not_reported_as_directives_or_secrets ... ok
-test strict_is_default_and_lenient_is_explicit ... ok
 test malformed_policy_cannot_weaken_validation ... ok
+test strict_is_default_and_lenient_is_explicit ... ok
 test workers_emit_notices_and_validate_values_and_context ... ok
 test matrix_is_generated_and_makes_no_nginx_support_claims ... ok
 
@@ -62,14 +60,14 @@ test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 running 10 tests
 test included_syntax_error_retains_child_filename_and_line ... ok
-test symlinks_cannot_bypass_cycle_detection ... ok
 test includes_cannot_bypass_block_depth_limits ... ok
-test unmatched_glob_is_allowed_but_missing_literal_fails_at_include ... ok
 test include_cycles_are_detected ... ok
-test include_expansion_has_a_global_node_budget ... ok
+test unmatched_glob_is_allowed_but_missing_literal_fails_at_include ... ok
 test repeated_includes_expand_twice_but_dump_once ... ok
-test repeated_include_reads_count_against_budgets ... ok
+test include_expansion_has_a_global_node_budget ... ok
+test symlinks_cannot_bypass_cycle_detection ... ok
 test invalid_include_shapes_and_directories_fail ... ok
+test repeated_include_reads_count_against_budgets ... ok
 test relative_includes_use_main_config_directory_and_globs_are_ordered ... ok
 
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
@@ -77,19 +75,19 @@ test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
      Running tests/syntax.rs (target/debug/build/barbican-config/76de94bf0dd30659/out/syntax-76de94bf0dd30659)
 
 running 11 tests
-test empty_quotes_are_arguments_and_empty_blocks_are_blocks ... ok
+test lexer_exposes_punctuation_and_half_open_spans ... ok
 test braces_in_variables_and_words_are_preserved ... ok
-test accepts_nested_locations_all_modifiers_and_data_blocks ... ok
+test empty_quotes_are_arguments_and_empty_blocks_are_blocks ... ok
 test multiline_quotes_and_non_utf8_values_are_accepted ... ok
 test nginx_quoting_and_escape_rules_are_not_shell_rules ... ok
-test reports_syntax_error_file_line_and_column ... ok
 test retains_original_bytes_comments_markers_and_spans ... ok
-test lexer_exposes_punctuation_and_half_open_spans ... ok
+test accepts_nested_locations_all_modifiers_and_data_blocks ... ok
+test reports_syntax_error_file_line_and_column ... ok
 test rejects_resource_exhaustion_before_deep_recursion ... ok
 test quoted_byte_values_roundtrip ... ok
 test arbitrary_bytes_never_panic ... ok
 
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
 
      Running unittests src/lib.rs (target/debug/build/barbican-control/5b805d91e43a7182/out/barbican_control-5b805d91e43a7182)
 

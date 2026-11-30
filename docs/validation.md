@@ -61,8 +61,10 @@ final build by linking its existing libLLVM into the rust-objcopy lookup directo
 inside the temporary toolchain. This
 is development-host evidence only, not the release performance acceptance gate.
 
-See [phase-1-status.md](phase-1-status.md) for remaining criteria. The corpus's
-representative Certbot-managed output is not represented as an actual issuance.
+The Certbot case uses a byte-for-byte snapshot generated offline by the official
+nginx plugin. The Debian and Certbot fixtures use unprivileged ports so Linux CI
+can validate both binaries without root. See [phase-1-status.md](phase-1-status.md)
+for remaining criteria.
 
 Raw command outputs (repository paths normalized):
 
