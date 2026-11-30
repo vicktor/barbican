@@ -65,3 +65,7 @@ observable rollback after parse, resource-open and listener-bind failures.
 
 The listen backlog comparison reads the effective TCP accept queue using `ss`
 from iproute2 on Linux and exercises configuration and reload on macOS.
+
+Run `python3 tests/compat/binary_upgrade.py --nginx /path/to/nginx` for the
+SIGUSR2 reference. It starts a private daemonized copy of nginx, replaces that
+copy on disk and checks recovery and takeover while a download is in progress.

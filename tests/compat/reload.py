@@ -30,6 +30,20 @@ def fetch(port):
         conn.close()
 
 
+def wait_for_root(port, root, name):
+    def switched():
+        try:
+            return fetch(port) == root
+        except ConnectionResetError:
+            # A retiring nginx worker can close a newly accepted probe during HUP.
+            # The separately held download must still complete without reconnecting.
+            if name != "nginx":
+                raise
+            return False
+
+    until(switched, f"{name} did not serve the new root on port {port}")
+
+
 def compare(nginx, barbican, running):
     with tempfile.TemporaryDirectory(prefix="barbican-reload-") as tmp:
         prefix = Path(tmp)
@@ -66,7 +80,7 @@ def compare(nginx, barbican, running):
                 with sock, closing(response):
                     write("new", port)
                     reload_cli()
-                    until(lambda: fetch(port) == b"new", "new requests still use old root")
+                    wait_for_root(port, b"new", name)
                     assert response.read() == BODY[1:]
                 for invalid in ("parse", "log"):
                     marker = "bad_reload_directive" if invalid == "parse" else "unavailable-dir"

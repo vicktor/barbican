@@ -6,7 +6,7 @@ import signal
 import socket
 import tempfile
 
-from reload import fetch, until
+from reload import fetch, until, wait_for_root
 from shutdown import BODY, closed_listener, download
 
 
@@ -72,7 +72,7 @@ def compare(nginx, barbican, running):
                 sock, response = download(a)
                 with sock, closing(response):
                     proc.send_signal(signal.SIGHUP)
-                    until(lambda: fetch(b) == b"new", "retained socket did not switch generation")
+                    wait_for_root(b, b"new", name)
                     assert fetch(c) == fetch(d) == b"new"
                     assert response.read() == BODY[1:]
                 closed_listener(a)

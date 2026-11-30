@@ -570,3 +570,15 @@ requests sharing an actual representation.
 [amd64 trials](../benches/results/2026-12-01-debian13-paired-amd64.json) ·
 [arm64 trials](../benches/results/2026-12-01-debian13-paired-arm64.json) ·
 [Compatibility CI](https://github.com/vicktor/barbican/actions/runs/46538045707)
+
+### Binary upgrade reference behavior
+
+On macOS and Debian arm64, nginx 1.28.0 recovered the original PID and served
+the original root after each of three SIGUSR2 outcomes: a missing executable,
+an invalid replacement configuration and a serving successor receiving SIGQUIT.
+During a successful takeover, the original PID moved to `.oldbin`, the new PID
+served the edited root on the same socket, and the original generation finished
+a backpressured 1,048,576-byte download after SIGQUIT. The harness verifies the
+full body and the removal of both PID files at their respective shutdowns.
+Run `python3 tests/compat/binary_upgrade.py --nginx /path/to/nginx`.
+This establishes the reference behavior for Barbican's pending implementation.

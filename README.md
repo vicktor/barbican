@@ -86,6 +86,8 @@ immediate shutdown. Both commands close the listeners and idle keep-alive socket
 See the [in-flight download measurements](docs/validation.md#fast-and-graceful-shutdown).
 Use `-s reload` to apply edited configuration and includes while existing
 downloads finish. If loading fails, the current generation stays in service.
+Binary replacement via SIGUSR2 is pending. The [nginx reference test](docs/validation.md#binary-upgrade-reference-behavior)
+covers failed startup, successor exit and an in-flight download during takeover.
 Linux service supervision uses systemd readiness and reload notifications.
 The hardened unit runs as an unprivileged dynamic user and supports optional
 socket activation. Linux root startup also supports `user www-data;`: it binds
