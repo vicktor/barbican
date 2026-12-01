@@ -114,7 +114,7 @@ Startup always validates the complete serving configuration.
 | `server` | Supported within the stated scope | Name-based virtual servers grouped by listen address and port. Inside an upstream, numeric TCP peers support weight, max_conns, max_fails, fail_timeout, backup and down. |
 | `server_name` | Supported within the stated scope | Exact names, empty names, leading/trailing wildcards, .domain and ordered PCRE2 patterns. |
 | `server_names_hash_bucket_size` | Accepted and ignored | One decimal byte count at http scope. Emits a notice. Barbican's virtual host lookup does not use nginx hash buckets. |
-| `server_tokens` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `server_tokens` | Supported within the stated scope | Explicit off in http, server or location. Built-in Server fields and generated error-page signatures use only the product name. |
 | `set` | Supported within the stated scope | Assign request-local variables in server and location rewrite order. Values can feed conditions, returns, map, geo, proxy_set_header and hash keys. |
 | `set_real_ip_from` | Supported within the stated scope | Trust numeric IPv4 and IPv6 transport peers or CIDRs in http, server and location. A local list replaces inherited networks. |
 | `split_clients` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

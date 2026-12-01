@@ -203,6 +203,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "scgi_pass",
             "server",
             "server_name",
+            "server_tokens",
             "set",
             "set_real_ip_from",
             "ssl_certificate",

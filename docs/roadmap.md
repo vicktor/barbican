@@ -256,6 +256,8 @@ Ordered IPv4 and IPv6 access rules passed the nginx differential for first
 match, scope inheritance, trusted real-IP selection, IPv4-mapped IPv6, rewrite
 returns and mixed traffic. Eleven security response-header comparisons covered
 inheritance, duplicate CSP, internal error pages, conditional and range responses.
+Explicit `server_tokens off` also matched nginx version suppression in the
+Server field and generated redirect page across HTTP, server and location scopes.
 The first `secure` measure applies and selectively removes browser headers using
 feature-specific comments and v1 history. The byte comparison preserves later
 application edits. Batch apply and undo across enabled and disabled managed sites

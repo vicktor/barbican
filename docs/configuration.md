@@ -1000,6 +1000,15 @@ A matching denial returns 403 before content lookup. A rewrite-phase `return`
 finishes earlier, as it does in nginx. This implementation covers TCP HTTP
 listeners. [Differential test](../tests/compat/http_access.py)
 
+### Omit the server version
+
+Use `server_tokens off;` in an `http`, `server` or `location` block.
+Barbican sends its product name in the built-in Server field and generated
+page footer. This matches the version suppression of nginx with the same
+setting. Barbican also omits its version by default. Strict validation
+rejects `on`, `build` and duplicate declarations in the same scope.
+[HTTP differential](../tests/compat/security_headers.py)
+
 ### Add security response headers
 
 Use `add_header NAME VALUE [always];` with literal security fields in HTTP,

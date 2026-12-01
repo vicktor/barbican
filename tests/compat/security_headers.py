@@ -36,18 +36,18 @@ def run(args):
         )
         always = tuple(h for h in child if h[0] != "x-content-type-options")
         conf.write_text(f"""pid logs/service.pid; error_log stderr; events {{}} http {{ access_log off;
-         root "{base}";
+         root "{base}"; server_tokens off;
          add_header Referrer-Policy same-origin always;
          server {{ listen 127.0.0.1:{http}; server_name parent;
              location = / {{return 200 ready;}}
          }}
-         server {{ listen 127.0.0.1:{http}; server_name child;
+         server {{ listen 127.0.0.1:{http}; server_name child; server_tokens off;
              add_header X-Content-Type-Options nosniff;
              add_header X-Frame-Options DENY always;
              add_header Content-Security-Policy-Report-Only "default-src 'self'" always;
              add_header Content-Security-Policy-Report-Only "object-src 'none'" always;
              location /empty {{ add_header Permissions-Policy "" always; return 200 ok; }}
-             location /redirect {{ return 308 https://example.test/; }}
+             location /redirect {{ server_tokens off; return 308 https://example.test/; }}
              location /internal {{ error_page 404 /custom; }}
              location = /custom {{ add_header Strict-Transport-Security max-age=60 always; return 404; }}
          }}
@@ -77,7 +77,12 @@ def run(args):
                         values = [
                             (n.lower(), v) for n, v in reply.getheaders() if n.lower() in FIELDS
                         ]
-                        reply.read()
+                        body = reply.read()
+                        product = "nginx" if binary == args.nginx else "Barbican"
+                        assert reply.getheader("Server") == product
+                        if path == "/redirect":
+                            assert f"<hr><center>{product}</center>".encode() in body
+
                         assert reply.status == status and sorted(
                             values, key=lambda h: h[0]
                         ) == sorted(wanted, key=lambda h: h[0]), (
@@ -100,6 +105,14 @@ def run(args):
                 [args.barbican, "-p", base, "-c", conf, "-t"], capture_output=True
             )
             assert result.returncode and b"add_header" in result.stderr
+        for invalid in ("server_tokens on;", "server_tokens build;", "server_tokens off;" * 2):
+            conf.write_text(
+                f"events {{}} http {{ server {{ listen 127.0.0.1:{http}; {invalid} }} }}"
+            )
+            result = subprocess.run(
+                [args.barbican, "-p", base, "-c", conf, "-t"], capture_output=True
+            )
+            assert result.returncode and b"server_tokens" in result.stderr
         print(f"{len(cases)} final response header sets matched for each server.")
 
 

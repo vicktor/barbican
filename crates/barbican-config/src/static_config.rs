@@ -907,6 +907,7 @@ fn settings(
 ) -> Result<FileSettings, ConfigError> {
     let mut files = FileSettings::default();
     let mut logging_off = false;
+    let mut server_tokens = None;
     for node in nodes {
         if location.is_none() && TLS_POLICY_DIRECTIVES.contains(&node.name.value.as_slice()) {
             continue;
@@ -927,9 +928,9 @@ fn settings(
                 files.gateway.set(node, location.is_some(), &state.maps)?;
             } else if matches!(
                 node.name.value.as_slice(),
-                b"expires" | b"gzip_static" | b"gzip_vary" | b"add_header"
+                b"expires" | b"gzip_static" | b"gzip_vary" | b"add_header" | b"server_tokens"
             ) {
-                files.static_policy(node)?;
+                files.static_policy(node, &mut server_tokens)?;
             } else if matches!(node.name.value.as_slice(), b"allow" | b"deny") {
                 crate::AddressAccess::add(&mut files.address_access, node)?;
             } else if node.name.value == b"limit_req" {
@@ -1321,8 +1322,22 @@ impl FileSettings {
         Ok(())
     }
 
-    fn static_policy(&mut self, node: &Directive) -> Result<(), ConfigError> {
+    fn static_policy(
+        &mut self,
+        node: &Directive,
+        server_tokens: &mut Option<()>,
+    ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
+            b"server_tokens" => {
+                // Both the built-in Server field and generated page footer use only the product name.
+                if argument(node)? != b"off" {
+                    return Err(error(
+                        node,
+                        "use server_tokens off to omit the server version",
+                    ));
+                }
+                set_once(server_tokens, (), node)
+            }
             b"add_header" => crate::ResponseHeader::add(&mut self.response_headers, node),
             b"expires" => set_once(
                 &mut self.expires,

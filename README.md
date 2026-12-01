@@ -30,7 +30,7 @@ A running Barbican daemon can create any of the seven site types with HTTPS in o
 
 Use `allow` and `deny` to restrict HTTP content by client IPv4 or IPv6 address. Barbican matched nginx on 17 access decisions and 32 concurrent requests mixing allowed and denied clients. [Address-based access](docs/configuration.md#allow-or-deny-http-clients-by-address)
 
-The `add_header` directive supports literal security headers such as CSP Report-Only, HSTS and Referrer-Policy. The nginx comparison covers inheritance, repeated fields and `always` on errors. [Security response headers](docs/configuration.md#add-security-response-headers)
+Use `server_tokens off;` to keep version identifiers out of the built-in Server field and generated page signatures. The `add_header` directive supports literal security headers such as CSP Report-Only, HSTS and Referrer-Policy. The nginx comparison covers inheritance, repeated fields and `always` on errors. [Security response headers](docs/configuration.md#add-security-response-headers)
 
 For a managed site, `barbican secure DOMAIN --only headers --dry-run` previews missing browser security headers. Apply with `--yes`. Use `--undo headers` to remove that measure and preserve later application edits. Use `secure --all` in place of a domain to preview or commit the same measure across managed sites in one transaction. [Apply or undo security headers](docs/administration.md#apply-or-undo-security-headers)
 
