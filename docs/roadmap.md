@@ -73,7 +73,9 @@ matched on idle cache eviction, request count, age, idle timeout, and an
 active exchange alongside a full cache. [Connection comparison](validation.md#upstream-persistent-connection-reference)
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
-The [nginx read-timeout reference](validation.md#upstream-read-timeout-reference) records header, body and retry behavior before implementing the origin I/O deadlines.
+Origin read timeouts cover header completion, body progress, failover,
+incomplete transfers and response waits beyond 15 seconds. The current proxy
+buffers responses up to 1 MiB. [Timeout comparison](validation.md#upstream-read-timeout-reference)
 
 ## Release requirements
 

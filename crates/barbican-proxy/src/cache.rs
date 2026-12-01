@@ -1,16 +1,25 @@
 //! Idle HTTP/1 connections owned by one serving generation and upstream group.
-use crate::ProxyError;
+use crate::{
+    ProxyError,
+    io_time::{Progress, Socket},
+};
 use http_body_util::Full;
 use hyper::{body::Bytes, client::conn::http1};
 use hyper_util::rt::TokioIo;
-use std::{collections::VecDeque, future::Future, net::SocketAddr, sync::Mutex, time::Duration};
+use std::{
+    collections::VecDeque,
+    future::Future,
+    net::SocketAddr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tokio::{
     net::TcpStream,
     sync::oneshot,
     time::{Instant, sleep, timeout_at},
 };
 
-type Connection = http1::Connection<TokioIo<TcpStream>, Full<Bytes>>;
+type Connection = http1::Connection<TokioIo<Socket>, Full<Bytes>>;
 
 pub(super) struct Driver {
     connection: Connection,
@@ -36,6 +45,7 @@ impl Driver {
 pub(super) struct Live {
     pub(super) client: http1::SendRequest<Full<Bytes>>,
     pub(super) driver: Driver,
+    pub(super) progress: Arc<Progress>,
     created: Instant,
     requests: u64,
 }
@@ -49,10 +59,15 @@ impl Live {
         let stream = timeout_at(deadline, TcpStream::connect(address))
             .await
             .map_err(|_| ProxyError::ConnectTimeout)??;
+        let progress = Arc::<Progress>::default();
+        let io = Socket {
+            stream,
+            progress: Arc::clone(&progress),
+        };
         let (client, connection) = http1::Builder::new()
             .max_buf_size(8192)
             .max_headers(64)
-            .handshake(TokioIo::new(stream))
+            .handshake(TokioIo::new(io))
             .await?;
         Ok(Self {
             client,
@@ -60,6 +75,7 @@ impl Live {
                 connection,
                 finished: false,
             },
+            progress,
             created,
             requests: 0,
         })

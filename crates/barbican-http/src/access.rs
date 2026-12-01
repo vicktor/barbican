@@ -285,7 +285,9 @@ impl Sent {
 /// Observe successful writes only, preserving Hyper's vectored-write path.
 pub(super) struct Meter<'a, W> {
     pub(super) inner: &'a mut W,
-    pub(super) sent: Option<&'a mut Sent>,
+    pub(super) sent: &'a mut Sent,
+    pub(super) logging: bool,
+    pub(super) incomplete: &'a std::sync::OnceLock<usize>,
 }
 
 impl<W: AsyncWrite + Unpin> AsyncWrite for Meter<'_, W> {
@@ -296,9 +298,9 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Meter<'_, W> {
     ) -> Poll<io::Result<usize>> {
         let result = Pin::new(&mut *self.inner).poll_write(cx, buf);
         if let Poll::Ready(Ok(n)) = result
-            && let Some(sent) = &mut self.sent
+            && (self.logging || self.incomplete.get().is_some())
         {
-            sent.observe(&buf[..n]);
+            self.sent.observe(&buf[..n]);
         }
         result
     }
@@ -312,21 +314,34 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Meter<'_, W> {
     ) -> Poll<io::Result<usize>> {
         let result = Pin::new(&mut *self.inner).poll_write_vectored(cx, bufs);
         if let Poll::Ready(Ok(mut n)) = result
-            && let Some(sent) = &mut self.sent
+            && (self.logging || self.incomplete.get().is_some())
         {
             for buf in bufs {
                 if n == 0 {
                     break;
                 }
                 let len = n.min(buf.len());
-                sent.observe(&buf[..len]);
+                self.sent.observe(&buf[..len]);
                 n -= len;
             }
         }
         result
     }
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut *self.inner).poll_flush(cx)
+        let result = Pin::new(&mut *self.inner).poll_flush(cx);
+        if matches!(result, Poll::Ready(Ok(())))
+            && self.sent.in_body
+            && self
+                .incomplete
+                .get()
+                .is_some_and(|len| self.sent.body >= *len)
+        {
+            return Poll::Ready(Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "origin body timed out",
+            )));
+        }
+        result
     }
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         Pin::new(&mut *self.inner).poll_shutdown(cx)

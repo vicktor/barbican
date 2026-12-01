@@ -417,10 +417,10 @@ a direct request. A literal replacement path is supported in prefix and
 exact locations. Upstream requests default to HTTP/1.0. Set `proxy_http_version 1.1;` in
 http, server or location to change the request line. A nearer declaration
 overrides the inherited version. Both versions use Connection: close by default.
-Client keep-alive is independent. The transport buffers up to 1 MiB per body
-and allows ten seconds for the complete origin exchange. Larger requests
+Client keep-alive is independent. The transport buffers up to 1 MiB per body. Larger requests
 receive 413. A failed connection, incomplete response or oversized response
-produces 502. An expired upstream deadline produces 504. Proxy exchanges
+produces 502. A timeout before complete response headers produces 504 when
+the retry policy permits no further attempt. Proxy exchanges
 always contact the origin separately for each client request.
 
 The first implementation accepts fixed-length request bodies. DNS names,
@@ -569,3 +569,15 @@ socket after serving that many requests. The idle timeout closes an unused
 socket even when no new request arrives. The age limit is checked when
 returning the socket after an exchange. These settings apply to connections
 from Barbican to the origin.
+
+### Origin read intervals
+
+Set `proxy_read_timeout` in `http`, `server` or `location`. The nearest
+declaration applies, including on a reused connection. The default is 60
+seconds. After flushing the request, the proxy waits up to this interval for
+the complete response headers. A header timeout can retry a different origin.
+During the body, completed socket reads extend the timer. Like nginx 1.28.0,
+Barbican keeps an existing timer if the new deadline differs by less than
+300 ms. A timeout after headers preserves the origin status, closes the client
+connection with incomplete framing and skips further origin attempts. The
+current transport holds the complete bounded body until it can deliver it.

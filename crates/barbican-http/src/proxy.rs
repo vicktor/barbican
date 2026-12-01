@@ -34,11 +34,18 @@ impl Upstream {
         let method = self.parts.method.clone();
         let mut response = match self.forward(&method, body).await {
             Ok(response) => response,
+            Err(ProxyError::BodyTimeout(parts, prefix)) => {
+                let sent = prefix.len();
+                let mut response =
+                    hyper::Response::from_parts(*parts, http_body_util::Full::new(prefix));
+                response
+                    .extensions_mut()
+                    .insert(crate::exchange::Incomplete(sent));
+                response
+            }
             Err(error) => {
                 let status = match error {
-                    ProxyError::Timeout | ProxyError::ConnectTimeout | ProxyError::BodyTimeout => {
-                        StatusCode::GATEWAY_TIMEOUT
-                    }
+                    ProxyError::Timeout | ProxyError::ConnectTimeout => StatusCode::GATEWAY_TIMEOUT,
                     ProxyError::RequestSize => StatusCode::PAYLOAD_TOO_LARGE,
                     ProxyError::RequestTarget => StatusCode::METHOD_NOT_ALLOWED,
                     _ => StatusCode::BAD_GATEWAY,
@@ -61,10 +68,12 @@ impl Upstream {
         (response, if intercept { self.resume } else { None })
     }
     fn origin(&self, addr: std::net::SocketAddr) -> Origin {
-        let origin = Origin::new(addr, self.pass.host.clone()).response_headers(
-            Arc::clone(&self.pass.hide_headers),
-            Arc::clone(&self.pass.pass_headers),
-        );
+        let origin = Origin::new(addr, self.pass.host.clone())
+            .read_timeout(self.pass.read_timeout)
+            .response_headers(
+                Arc::clone(&self.pass.hide_headers),
+                Arc::clone(&self.pass.pass_headers),
+            );
         if self.pass.http11 {
             origin.http11()
         } else {

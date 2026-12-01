@@ -16,6 +16,8 @@ pub struct ProxyRedirect {
 /// Destination and optional prefix replacement for one proxy location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyPass {
+    /// Interval for origin response headers and successive body reads.
+    pub read_timeout: std::time::Duration,
     /// Effective upstream retry conditions.
     pub retry: crate::RetryPolicy,
     /// Elapsed time budget for beginning another attempt, or zero for unlimited.
@@ -127,6 +129,7 @@ impl ProxyPass {
             }]),
             intercept_errors: false,
             next_upstream_tries: 0,
+            read_timeout: std::time::Duration::from_secs(60),
             next_upstream_timeout: std::time::Duration::ZERO,
             retry: crate::RetryPolicy::default(),
             http11: false,

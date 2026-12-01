@@ -11,7 +11,8 @@ for reload and write access to its PID and log directories. It limits headers
 to 8 KiB and 64 fields, allows up to 512 connections and 32 simultaneous
 responses, and caps each file at 1 MiB. The filesystem pool permits two
 concurrent reads on macOS and eight on Linux. Header reading has a five-second deadline
-and response handling has a 15-second deadline. The static reader opens path
+and frontend response work has a 15-second deadline. Origin exchanges use
+separate I/O timers and retain their admission slot while awaiting the origin. The static reader opens path
 components relative to the retained root descriptor and refuses symlinks in
 request paths. Use a document root whose contents are intended for local clients.
 

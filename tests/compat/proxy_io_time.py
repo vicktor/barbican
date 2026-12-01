@@ -15,10 +15,18 @@ from static_http import running
 class Paced(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
+    def handle(self):
+        try:
+            super().handle()
+        except ConnectionResetError:
+            pass  # The proxy closed an origin socket after timing out.
+
     def do_GET(self):
         mode = self.headers["X-Test-Pace"] if self.server.label == "A" else "fast"
         self.server.records.append(self.server.label)
         head = b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nX-Origin: " + self.server.label.encode() + b"\r\n\r\n"
+        if mode == "chunk-gap":
+            head = head.replace(b"Content-Length: 4", b"Transfer-Encoding: chunked")
         try:
             if mode == "late":
                 time.sleep(1.0)
@@ -33,9 +41,14 @@ class Paced(BaseHTTPRequestHandler):
             for i, byte in enumerate(b"test"):
                 if mode == "body" and i:
                     time.sleep(0.36)
-                if mode == "gap" and i == 2:
+                if mode == "trickle" and i:
+                    time.sleep(0.08)
+                if mode in ("gap", "chunk-gap") and i == 2:
                     time.sleep(1.1)
-                self.wfile.write(bytes([byte]))
+                data = bytes([byte])
+                self.wfile.write(b"1\r\n" + data + b"\r\n" if mode == "chunk-gap" else data)
+            if mode == "chunk-gap":
+                self.wfile.write(b"0\r\n\r\n")
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
 
@@ -66,6 +79,7 @@ http {{
         proxy_set_header Connection "";
         location /direct {{ proxy_pass http://{a}; }}
         location /pool {{ proxy_pass http://pool; proxy_next_upstream timeout; }}
+        location /short {{ proxy_pass http://pool; proxy_read_timeout 180ms; }}
         location /noretry {{ proxy_pass http://pool; proxy_next_upstream error; }}
         location /wide {{ proxy_pass http://pool; proxy_read_timeout 25s; }}
     }}
@@ -92,6 +106,8 @@ http {{
             ("default.test", "/pool", "headers", "AB", 200),
             ("default.test", "/pool", "body", "A", 200),
             ("default.test", "/pool", "gap", "A", 200),
+            ("default.test", "/pool", "chunk-gap", "A", 200),
+            ("default.test", "/short", "trickle", "A", 200),
         ]
         if slow:
             cases.append(("default.test", "/wide", "long", "A", 200))
@@ -107,10 +123,11 @@ http {{
                     incomplete = True
                     body = err.partial
                 assert response.status == expected, (name, path, mode, response.status)
-                assert incomplete == (mode == "gap"), (name, path, mode, incomplete)
+                assert incomplete == (mode in ("gap", "trickle", "chunk-gap")), (name, path, mode, incomplete)
                 if expected == 200:
                     assert response.getheader("X-Origin") == trace[-1]
-                    assert body == (b"" if mode == "gap" else b"test"), (name, mode, body)
+                    expected_body = {"gap": b"", "trickle": b"", "chunk-gap": b"te"}.get(mode, b"test")
+                    assert body == expected_body, (name, mode, body)
                 assert seen == list(trace), (name, mode, trace, seen)
         print(f"{name}: checked {len(cases)} pacing and timeout cases.")
 

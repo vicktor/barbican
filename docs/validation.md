@@ -853,7 +853,7 @@ closed unexpectedly between requests.
 
 ### Upstream read timeout reference
 
-Run `python3 tests/compat/proxy_io_time.py --nginx /path/to/nginx --long`.
+Run `python3 tests/compat/proxy_io_time.py --nginx /path/to/nginx --barbican /path/to/barbican --long`.
 nginx 1.28.0 on macOS applied the 650 ms deadline to the complete origin
 response header, including a header sent in smaller fragments. After the
 headers, body data every 360 ms kept the response alive past 650 ms. With
@@ -862,3 +862,8 @@ a 1.1 second gap after two of four bytes, the client received the origin's
 the client in this small response. The backup received no request after
 the origin headers were accepted. An explicit 25 second interval allowed
 a response after 16 seconds.
+The paired tests cover the same behavior and the 300 ms timer update
+granularity. A short 180 ms interval expired despite body fragments every
+80 ms. A chunked response with the same long gap retained the two received
+payload bytes and ended without a final chunk. The fixture checks the
+origin trace, status, framing and client-visible body.

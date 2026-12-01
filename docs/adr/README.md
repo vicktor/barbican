@@ -14,6 +14,7 @@
 | [010](010-listener-sets.md) | Publish all listening sockets and their per-address routes as one generation |
 | [011](011-binary-handoff.md) | Transfer listening descriptors and confirm readiness through a private socket pair |
 | [012](012-upstream-connection-reuse.md) | Cache idle HTTP connections in their named upstream group and serving generation |
+| [013](013-origin-io-deadlines.md) | Apply origin socket timers independently of frontend response deadlines |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

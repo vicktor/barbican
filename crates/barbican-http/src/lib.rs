@@ -4,6 +4,7 @@
 mod access;
 mod diagnostics;
 mod error_page;
+mod exchange;
 mod hash_ring;
 mod lifecycle;
 mod listeners;
@@ -219,36 +220,25 @@ async fn serve_connection(
         };
         let buffered = pending.len().min(end + body_bytes);
         let head = &pending[..end];
-        let reuse = AtomicBool::new(false);
+        let reply = Reply::default();
         scope.store(site.routes.listener().default_files(), Ordering::Relaxed);
         let mut sent = access::Sent::default();
-        let silent_close = AtomicBool::new(false);
+        let origin = site.routes.has_proxy.then(|| watch::channel(false));
         let service = service_fn(|mut request: Request<Incoming>| {
-            if site.routes.has_proxy {
+            if let Some((tx, _)) = &origin {
+                request.extensions_mut().insert(tx.clone());
                 request.extensions_mut().insert(peer);
             }
-            async {
-                let mut response =
-                    handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS).await;
-                if let Some(id) = response.extensions().get::<LogScope>() {
-                    scope.store(id.0, Ordering::Relaxed);
-                }
-                if let Some(issues) = response.extensions_mut().remove::<diagnostics::Issues>() {
-                    site.logs.request_errors(issues, peer, head).await;
-                }
-                if response.status().as_u16() == 444 {
-                    silent_close.store(true, Ordering::Relaxed);
-                    return Err(io::Error::other("connection closed by return 444"));
-                }
-                Ok::<_, io::Error>(response)
-            }
+            reply.serve(request, &site, peer, head, &scope, number < MAX_REQUESTS)
         });
         let send_response = async {
             let _response = site.responses.acquire().await.map_err(io::Error::other)?;
             let (read, mut write) = stream.split();
             let meter = access::Meter {
                 inner: &mut write,
-                sent: site.logs.has_access.then_some(&mut sent),
+                sent: &mut sent,
+                logging: site.logs.has_access,
+                incomplete: &reply.incomplete,
             };
             // Expose exactly one request to Hyper and retain any pipelined bytes.
             let prefix = &pending[..buffered];
@@ -260,8 +250,13 @@ async fn serve_connection(
                 .map_err(io::Error::other)?;
             Ok::<_, io::Error>(())
         };
-        let result = timeout(RESPONSE_TIMEOUT, send_response).await;
-        let status = if silent_close.load(Ordering::Relaxed) {
+        let result = exchange::frontend(
+            send_response,
+            origin.as_ref().map(|(_, rx)| rx.clone()),
+            RESPONSE_TIMEOUT,
+        )
+        .await;
+        let status = if reply.silent_close.load(Ordering::Relaxed) {
             444
         } else if sent.status != 0 {
             sent.status
@@ -273,10 +268,49 @@ async fn serve_connection(
         site.logs
             .record(scope.load(Ordering::Relaxed), peer, head, status, sent.body)
             .await;
-        if !matches!(result, Ok(Ok(()))) || !reuse.load(Ordering::Relaxed) {
+        if !matches!(result, Ok(Ok(()))) || !reply.reuse.load(Ordering::Relaxed) {
             return;
         }
         pending.drain(..buffered);
+    }
+}
+
+#[derive(Default)]
+struct Reply {
+    reuse: AtomicBool,
+    silent_close: AtomicBool,
+    incomplete: std::sync::OnceLock<usize>,
+}
+
+impl Reply {
+    async fn serve(
+        &self,
+        request: Request<Incoming>,
+        site: &Arc<Site>,
+        peer: IpAddr,
+        head: &[u8],
+        scope: &AtomicUsize,
+        within_budget: bool,
+    ) -> io::Result<Response<exchange::WireBody>> {
+        let mut response = handle(request, Arc::clone(site), &self.reuse, within_budget).await;
+        if let Some(id) = response.extensions().get::<LogScope>() {
+            scope.store(id.0, Ordering::Relaxed);
+        }
+        if let Some(issues) = response.extensions_mut().remove::<diagnostics::Issues>() {
+            site.logs.request_errors(issues, peer, head).await;
+        }
+        if response.status().as_u16() == 444 {
+            self.silent_close.store(true, Ordering::Relaxed);
+            return Err(io::Error::other("connection closed by return 444"));
+        }
+        let incomplete = response.extensions_mut().remove::<exchange::Incomplete>();
+        if let Some(prefix) = incomplete {
+            let _ = self.incomplete.set(prefix.0);
+        }
+        Ok(response.map(|body| exchange::WireBody {
+            body,
+            incomplete: incomplete.is_some(),
+        }))
     }
 }
 
@@ -679,7 +713,18 @@ async fn read_response(
             Ok(response) => break response,
             Err(upstream) => upstream,
         };
+        let origin = upstream
+            .parts
+            .extensions
+            .get::<watch::Sender<bool>>()
+            .cloned();
+        if let Some(tx) = &origin {
+            tx.send_replace(true);
+        }
         let (response, resume) = upstream.execute().await;
+        if let Some(tx) = origin {
+            tx.send_replace(false);
+        }
         let Some(resume) = resume else {
             break response;
         };

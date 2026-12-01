@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod cache;
+mod io_time;
 pub use cache::ConnectionCache;
 
 use http_body_util::{BodyExt, Full, Limited};
@@ -16,7 +17,7 @@ use tokio::time::{Instant, timeout_at};
 
 /// Maximum buffered request or response body in the initial HTTP transport.
 pub const MAX_BODY: usize = 1024 * 1024;
-const DEADLINE: Duration = Duration::from_secs(10);
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// One numeric endpoint supplied by the configuration.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +25,7 @@ pub struct Origin {
     address: SocketAddr,
     host: HeaderValue,
     version: Version,
+    read_timeout: Duration,
     overrides: HeaderMap,
     hide: Arc<[HeaderName]>,
     pass: Arc<[HeaderName]>,
@@ -37,10 +39,18 @@ impl Origin {
             address,
             host,
             version: Version::HTTP_10,
+            read_timeout: DEFAULT_TIMEOUT,
             overrides: HeaderMap::new(),
             hide: Arc::default(),
             pass: Arc::default(),
         }
+    }
+
+    /// Set the interval for receiving headers and successive origin body reads.
+    #[must_use]
+    pub fn read_timeout(mut self, interval: Duration) -> Self {
+        self.read_timeout = interval;
+        self
     }
 
     /// Select HTTP/1.1 for this configured origin.
@@ -160,7 +170,7 @@ impl Origin {
         retry: impl Fn(StatusCode) -> bool,
         cache: Option<&ConnectionCache>,
     ) -> Result<Response<Full<Bytes>>, ProxyError> {
-        let deadline = Instant::now() + DEADLINE;
+        let deadline = Instant::now() + DEFAULT_TIMEOUT;
         let cached = match cache {
             Some(cache) => timeout_at(deadline, cache.take(self.address))
                 .await
@@ -172,12 +182,14 @@ impl Origin {
             Some(live) => live,
             None => cache::Live::connect(self.address, deadline).await?,
         };
+        let mut timers = io_time::Timeouts::new(DEFAULT_TIMEOUT, self.read_timeout);
         let response = loop {
-            let result = live
-                .driver
-                .drive(timeout_at(deadline, live.client.try_send_request(req)))
-                .await
-                .map_err(|_| ProxyError::Timeout)?;
+            let result = timers
+                .headers(
+                    &live.progress,
+                    live.driver.drive(live.client.try_send_request(req)),
+                )
+                .await?;
             match result {
                 Ok(response) => break response,
                 Err(mut error) => {
@@ -185,6 +197,7 @@ impl Origin {
                     if reused && let Some(unsent) = error.take_message() {
                         req = unsent;
                         live = cache::Live::connect(self.address, deadline).await?;
+                        timers = io_time::Timeouts::new(DEFAULT_TIMEOUT, self.read_timeout);
                         reused = false;
                     } else {
                         return Err(ProxyError::Http(error.into_error()));
@@ -201,6 +214,7 @@ impl Origin {
         {
             return Err(ProxyError::UnsupportedResponse);
         }
+        let chunked = parts.headers.contains_key(hyper::header::TRANSFER_ENCODING);
         strip_connection_headers(&mut parts.headers)?;
         for header in DEFAULT_HIDDEN
             .iter()
@@ -211,16 +225,32 @@ impl Origin {
                 parts.headers.remove(header);
             }
         }
-        let bytes = live
-            .driver
-            .drive(timeout_at(
-                deadline,
-                Limited::new(incoming, MAX_BODY).collect(),
-            ))
-            .await
-            .map_err(|_| ProxyError::BodyTimeout)?
-            .map_err(ProxyError::Body)?
-            .to_bytes();
+        let mut incoming = Limited::new(incoming, MAX_BODY);
+        let mut prefix = Vec::new();
+        let collect = async {
+            if !chunked {
+                return incoming
+                    .collect()
+                    .await
+                    .map(http_body_util::Collected::to_bytes);
+            }
+            while let Some(frame) = incoming.frame().await {
+                if let Ok(bytes) = frame?.into_data() {
+                    prefix.extend_from_slice(&bytes);
+                }
+            }
+            Ok(Bytes::from(std::mem::take(&mut prefix)))
+        };
+        let body = timers
+            .body(&live.progress, live.driver.drive(collect))
+            .await;
+        let Some(body) = body else {
+            return Err(ProxyError::BodyTimeout(
+                Box::new(parts),
+                Bytes::from(prefix),
+            ));
+        };
+        let bytes = body.map_err(ProxyError::Body)?;
         if let Some(cache) = cache {
             cache.put(self.address, live);
         }
@@ -295,7 +325,7 @@ pub enum ProxyError {
     ConnectTimeout,
     /// The deadline elapsed while collecting a response body.
     #[error("upstream body timed out")]
-    BodyTimeout,
+    BodyTimeout(Box<hyper::http::response::Parts>, Bytes),
     /// The deadline elapsed waiting for upstream response headers.
     #[error("upstream timed out")]
     Timeout,
