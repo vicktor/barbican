@@ -133,6 +133,8 @@ Certbot 4.0.0 also passed the public HTTP-01 reference test with Let’s Encrypt
 
 The read-only `cert list` and `cert show` commands inspect configured certificate chains. An OpenSSL comparison verified SAN matching, SHA-256 fingerprints, expiry, OCSP responder URIs and inspection with the private key removed.
 
+The native ACME publisher waits for confirmation that each HTTP-01 token is served and releases it after validation or cancellation. The existing-listener test exercised issuance, linked renewal and revocation without rebinding Barbican’s listener. The daemon control socket remains pending.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

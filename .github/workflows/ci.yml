@@ -76,6 +76,12 @@ jobs:
             ip link set lo up
             exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/native_renewal.py --client "$3" --pebble "$4/pebble" --challtestsrv "$4/pebble-challtestsrv"
           ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug/examples/pebble_lifecycle" "$RUNNER_TEMP/acme-bin"
+      - name: Validate native orders through a running Barbican listener
+        run: |
+          sudo unshare --net -- sh -ec '
+            ip link set lo up
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/published_http.py --client "$3/examples/published_http" --barbican "$3/barbican" --pebble "$4/pebble" --challtestsrv "$4/pebble-challtestsrv"
+          ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug" "$RUNNER_TEMP/acme-bin"
   config-differential:
     runs-on: ubuntu-24.04
     steps:

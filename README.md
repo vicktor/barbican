@@ -95,6 +95,8 @@ The native ACME library can restore accounts after restart. Two separate local C
 
 Inspect the public certificates referenced by a configuration with `barbican cert list -c FILE` and `barbican cert show DOMAIN -c FILE --json`. These commands work offline, including with a service account that cannot read the private key. [Inventory comparison](tests/acme/cert_inventory.py)
 
+The shared ACME client can also use an existing HTTP server. A local Pebble test registered challenges on a running Barbican listener, completed issuance, renewal and revocation, and checked that both token files were removed. [Existing-listener test](tests/acme/published_http.py)
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.

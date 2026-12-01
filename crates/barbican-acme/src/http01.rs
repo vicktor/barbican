@@ -14,15 +14,20 @@ use tokio::net::TcpStream;
 #[derive(Clone, Default)]
 pub(super) struct Challenges(Arc<RwLock<BTreeMap<(String, String), Bytes>>>);
 
+pub(super) fn validate_token(token: &str) -> Result<(), Error> {
+    if !(22..=256).contains(&token.len())
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return Err(Error::Invalid("invalid HTTP-01 token"));
+    }
+    Ok(())
+}
+
 impl Challenges {
     pub(super) fn insert(&self, domain: String, token: &str, value: &str) -> Result<(), Error> {
-        if !(22..=256).contains(&token.len())
-            || !token
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-        {
-            return Err(Error::Invalid("invalid HTTP-01 token"));
-        }
+        validate_token(token)?;
         self.0
             .write()
             .map_err(|_| Error::Invalid("unavailable HTTP-01 responder"))?

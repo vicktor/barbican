@@ -4,8 +4,8 @@ use crate::{
     responder::{Responder, StandaloneChallenge},
 };
 use instant_acme::{
-    Account, AuthorizationStatus, CertificateIdentifier, Identifier, NewOrder, OrderStatus,
-    RetryPolicy, RevocationReason, RevocationRequest,
+    Account, AuthorizationStatus, CertificateIdentifier, ChallengeType, Identifier,
+    KeyAuthorization, NewOrder, OrderStatus, RetryPolicy, RevocationReason, RevocationRequest,
 };
 use rcgen::{CertificateParams, DistinguishedName, KeyPair, PublicKeyData, RsaKeySize};
 use rustls::{
@@ -92,7 +92,54 @@ pub async fn issue_standalone(
     challenge: StandaloneChallenge,
     predecessor: Option<&str>,
 ) -> Result<Certificate, Error> {
-    let predecessor = predecessor
+    let predecessor = replacement_id(predecessor)?;
+    let names = names(domains)?;
+    let table = Responder::new(challenge)?;
+    tokio::select! {
+        result = tokio::time::timeout(Duration::from_secs(300), issue(account, &names, key_type, table.kind(), predecessor,
+            async |name, token, key| table.insert(name, token, key))) =>
+            result.map_err(|_| Error::Remote("order deadline"))?,
+        result = table.serve(listener) => Err(result.err().unwrap_or(Error::Invalid("challenge listener stopped"))),
+    }
+}
+
+/// Order or renew using an existing HTTP server. The publisher must make the
+/// token visible before returning. Its lease is held until validation finishes
+/// and is dropped on failure or cancellation as well.
+///
+/// # Errors
+/// Returns an error if publication, validation or certificate issuance fails.
+pub async fn issue_published_http<G>(
+    account: &Account,
+    domains: &[String],
+    key_type: KeyType,
+    predecessor: Option<&str>,
+    mut publish: impl AsyncFnMut(String, &str, &str) -> Result<G, Error>,
+) -> Result<Certificate, Error> {
+    let names = names(domains)?;
+    let id = replacement_id(predecessor)?;
+    tokio::time::timeout(
+        Duration::from_secs(300),
+        issue(
+            account,
+            &names,
+            key_type,
+            ChallengeType::Http01,
+            id,
+            async |name, token, key| {
+                crate::http01::validate_token(token)?;
+                publish(name, token, key.as_str()).await
+            },
+        ),
+    )
+    .await
+    .map_err(|_| Error::Remote("order deadline"))?
+}
+
+fn replacement_id(
+    predecessor: Option<&str>,
+) -> Result<Option<CertificateIdentifier<'static>>, Error> {
+    predecessor
         .map(|pem| {
             let old = leaf(pem)?;
             ParsedCertificate::try_from(&old)
@@ -103,15 +150,8 @@ pub async fn issue_standalone(
                     .map(CertificateIdentifier::into_owned),
             )
         })
-        .transpose()?
-        .flatten();
-    let names = names(domains)?;
-    let table = Responder::new(challenge)?;
-    tokio::select! {
-        result = tokio::time::timeout(Duration::from_secs(300), issue(account, &names, key_type, &table, predecessor)) =>
-            result.map_err(|_| Error::Remote("order deadline"))?,
-        result = table.serve(listener) => Err(result.err().unwrap_or(Error::Invalid("challenge listener stopped"))),
-    }
+        .transpose()
+        .map(Option::flatten)
 }
 
 fn names(domains: &[String]) -> Result<BTreeSet<String>, Error> {
@@ -135,12 +175,13 @@ fn names(domains: &[String]) -> Result<BTreeSet<String>, Error> {
         .collect()
 }
 
-async fn issue(
+async fn issue<G>(
     account: &Account,
     names: &BTreeSet<String>,
     key_type: KeyType,
-    table: &Responder,
+    kind: ChallengeType,
     predecessor: Option<CertificateIdentifier<'_>>,
+    mut publish: impl AsyncFnMut(String, &str, &KeyAuthorization) -> Result<G, Error>,
 ) -> Result<Certificate, Error> {
     let ids: Vec<_> = names.iter().cloned().map(Identifier::Dns).collect();
     let request = NewOrder::new(&ids);
@@ -156,6 +197,7 @@ async fn issue(
     let mut order = response.map_err(|_| Error::Remote("new order"))?;
     let mut authorizations = order.authorizations();
     let mut seen = BTreeSet::new();
+    let mut leases = Vec::new();
     while let Some(auth) = authorizations.next().await {
         let mut auth = auth.map_err(|_| Error::Remote("order authorization"))?;
         let name = auth.identifier().to_string().to_ascii_lowercase();
@@ -168,9 +210,9 @@ async fn issue(
             _ => return Err(Error::Remote("authorization status")),
         }
         let mut challenge = auth
-            .challenge(table.kind())
+            .challenge(kind.clone())
             .ok_or(Error::Remote("challenge selection"))?;
-        table.insert(name, &challenge.token, &challenge.key_authorization())?;
+        leases.push(publish(name, &challenge.token, &challenge.key_authorization()).await?);
         challenge
             .set_ready()
             .await
@@ -188,6 +230,7 @@ async fn issue(
     {
         return Err(Error::Remote("challenge validation"));
     }
+    drop(leases);
     let key = tokio::task::spawn_blocking(move || {
         match key_type {
             KeyType::P256 => KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256),
