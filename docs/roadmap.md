@@ -115,7 +115,7 @@ The symlinked certificate rotation comparison verified successful HUP, delivery 
 
 The `ssl_protocols` comparison passed 18 handshakes across HTTP-level inheritance and default-server overrides. Older TLS versions are rejected by Barbican at config-test time.
 
-Certbot 5.10.0 completed issuance, forced renewal and revocation against Pebble 2.10.3, with two distinct HTTP-01 challenges served by Barbican and a real symlinked Certbot lineage. The native ACME CLI and live staging gate remain open.
+Certbot 5.10.0 completed issuance, forced renewal and revocation against Pebble 2.10.3, with two distinct HTTP-01 challenges served by Barbican and a real symlinked Certbot lineage. The native administrative CLI remains in progress.
 
 The first implemented administration command, `history`, reads approved v1 manifests without opening snapshot contents. Its CLI tests cover JSON output, missing stores, incompatible records and symlinks.
 
@@ -128,6 +128,8 @@ The native library now completes standalone HTTP-01 issuance for multiple names 
 The native ACME library queried real ARI windows, selected an in-window renewal time, used a 30-day expiry fallback for an inverted window, skipped ARI for an expired leaf, and renewed with a fresh key. Pebble recorded the new order as a replacement. The timer and managed deployment remain pending. [Renewal comparison](../tests/acme/native_renewal.py)
 
 The standalone TLS-ALPN-01 listener now presents an ephemeral challenge certificate for each active DNS name, only when the client offers the validation protocol. Real Pebble validation succeeded for a two-name order. Six ClientHello cases exercise protocol and SNI isolation.
+
+Certbot 4.0.0 also passed the public HTTP-01 reference test with Let’s Encrypt staging on 2026-12-01. The CA issued a replacement with a different serial and acknowledged both revocations. Native Barbican staging is tracked separately. [Staging evidence](validation.md#public-http-01-staging-reference)
 
 ## Release requirements
 

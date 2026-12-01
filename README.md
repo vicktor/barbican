@@ -87,7 +87,7 @@ For TLS 1.2, `ssl_ciphers` accepts explicit ECDHE-ECDSA and ECDHE-RSA suites usi
 
 After renewing a certificate, use `-s reload` to publish the new pair. Both servers finished a 1 MiB download over the old connection, and both retained the last valid certificate when a later reload supplied a mismatched key. [Rotation test](tests/compat/tls_reload.py)
 
-Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against local Pebble with Barbican serving the challenges. The same Certbot client revoked the renewed certificate. [ACME integration test](tests/acme/certbot_webroot.py)
+Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against local Pebble with Barbican serving the challenges. The same Certbot client revoked the renewed certificate. [ACME integration test](tests/acme/certbot_webroot.py) Certbot also passed issuance, forced renewal and revocation on Let’s Encrypt staging through an existing nginx webroot. [Public staging result](docs/validation.md#public-http-01-staging-reference)
 
 Use `barbican history --json` to list configuration transaction identifiers and states. A fresh installation returns `[]`. [Administration commands](docs/administration.md)
 

@@ -1088,3 +1088,9 @@ TLS origins depend on phase 4. Request upload streaming, Unix and DNS origin
 addresses, full rewrite-module syntax, geo ranges and PROXY TLV variables
 are outside these measurements. The outstanding arm64 static release
 performance threshold remains tracked separately.
+
+## Public HTTP-01 staging reference
+
+On 2026-12-01 a dedicated test hostname resolved directly to the operator’s Debian server. After retrieving a unique temporary challenge file from outside the server, Certbot 4.0.0 completed HTTP-01 issuance, forced renewal and revocation against the explicit Let’s Encrypt staging directory. The old and new leaf had different serials and the issuer identified itself as staging. The CA acknowledged revocation of both leaves.
+
+The existing nginx process served the token files. Certbot used isolated configuration, work and log directories, webroot mode and disabled directory hooks. Afterward the temporary state and newly created challenge directories were removed, and nginx remained active. This run measures the Certbot reference client. Native library protocol coverage is recorded separately with the Pebble tests.
