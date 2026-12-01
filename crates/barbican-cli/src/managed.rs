@@ -29,6 +29,53 @@ pub(crate) fn administration_paths() -> (PathBuf, PathBuf) {
     (defaults.state, defaults.socket)
 }
 
+/// Preflight a site-owned HTTP-01 profile before the first configuration change.
+pub(crate) fn site_profile(prefix: &Path, cmd: &Command, existing: bool) -> Result<()> {
+    let profile = cmd.profile();
+    profile.validate()?;
+    store::directory(prefix, false)?;
+    let files = Stored::for_name(prefix, &profile.names[0])?;
+    let installed = files.load()?;
+    if existing {
+        let mut expected = profile;
+        expected.native = true;
+        if installed.as_ref() != Some(&expected)
+            || store::contents(&files.key, true)?.is_none()
+            || store::contents(&files.cert, false)?.is_none()
+        {
+            return Err(
+                "site certificate or renewal profile differs from the requested installation"
+                    .into(),
+            );
+        }
+    } else if installed.is_some()
+        || store::contents(&files.key, true)?.is_some()
+        || store::contents(&files.cert, false)?.is_some()
+    {
+        return Err("new site requires unused managed certificate paths".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn issue_for_site(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Change>> {
+    site_profile(&opts.prefix, cmd, false)?;
+    let files = Stored::for_name(&opts.prefix, &cmd.names[0])?;
+    let mut deployment = Deployment {
+        profile: cmd.profile(),
+        files,
+        cert: None,
+        edit: None,
+        event: "unchanged",
+        previous: Prior::new(),
+        next: None,
+    };
+    prepare(rt, cmd, &mut deployment, None)?;
+    let doc = crate::load_config(opts)?;
+    let (changes, _) = changes(&opts.prefix, &doc, std::slice::from_mut(&mut deployment))?;
+    store::directory(&opts.prefix, true)?;
+    Ok(changes)
+}
+
 struct Deployment {
     profile: Profile,
     files: Stored,

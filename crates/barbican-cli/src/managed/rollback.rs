@@ -187,6 +187,14 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
                 let config =
                     verify::reload(&rt, opts, &req.socket, &peer.instance).map_err(invalid)?;
                 for profile in &affected {
+                    if sites.contains_key(&profile.names[0])
+                        && !Stored::for_name(&opts.prefix, &profile.names[0])
+                            .map_err(invalid)?
+                            .profile
+                            .try_exists()?
+                    {
+                        continue; // This transaction removed the site and its certificate together.
+                    }
                     verify::probe(&rt, &config, &opts.prefix, profile).map_err(invalid)?;
                 }
                 for (name, snapshot) in &sites {
@@ -197,6 +205,10 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
             .status
             .label()
     };
+    output(req, status, &paths)
+}
+
+fn output(req: &Request, status: &str, paths: &[String]) -> Result<()> {
     if req.json {
         println!(
             "{}",

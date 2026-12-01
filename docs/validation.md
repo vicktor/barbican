@@ -1157,3 +1157,20 @@ and observed both frontends close the old idle socket and send new requests
 to the replacement. With a 100 ms `keepalive_time`, each retired an aged
 socket after its next exchange. The configuration corpus also checks that
 an HTTP `proxy_pass` targeting a Unix group receives a located diagnostic.
+
+## Phase 5 acceptance
+
+All seven site types were created one at a time with the default HTTPS mode
+against a private Pebble HTTP-01 authority on macOS. A second run used explicit
+HTTP creation, certificate issuance and site editing. Both runs compared
+the deployed configuration byte-for-byte with the offline preview, verified
+the leaf and application at every primary and alias name on one shared TLS
+port, checked HTTP/2 and preserved redirects with a query string. nginx 1.28.0
+passed `-t` and served the same files. A forced renewal changed the served leaf.
+
+Repeated creation did not append history. Rolling back a site removed its
+certificate and link. An unavailable application rolled back after issuance,
+and a separate CLI killed while awaiting its CA could be recovered after
+restarting the daemon. Other tenants continued to serve their certificates.
+The application suites separately exercised real PHP-FPM, Laravel, WordPress,
+uWSGI and SCGI protocol fixtures. [Seven-site comparison](../tests/acme/site_templates.py) · [Gateway differential](../tests/compat/application_gateways.py) · [WordPress differential](../tests/admin/wordpress_site.py)

@@ -314,3 +314,69 @@ fn interrupted_rollback_recovers_committed_generation() -> Result<(), Box<dyn st
     assert!(journal.rollback(&id, || committed(&root))?.status == Status::Committed);
     Ok(())
 }
+
+fn site_file(path: &str, data: &[u8]) -> Change {
+    Change {
+        path: path.into(),
+        desired: Desired::File {
+            bytes: data.to_vec().into(),
+            mode: 0o600,
+        },
+    }
+}
+
+#[test]
+#[ignore = "launched by staged_creation_recovers_after_exit"]
+fn exit_during_staged_creation() -> Result<(), Box<dyn std::error::Error>> {
+    let path = PathBuf::from(std::env::var_os("BARBICAN_JOURNAL_CHILD").ok_or("missing fixture")?);
+    let mut journal = Journal::open(&path.join("state"), &path.join("root"))?;
+    journal.create_staged(
+        &[site_file("site", b"http")],
+        || {
+            if std::env::var_os("BARBICAN_TEST_PROVISIONAL").is_some() {
+                std::process::exit(78)
+            }
+            Ok(vec![
+                site_file("certificate", b"certificate"),
+                site_file("site", b"https"),
+            ])
+        },
+        || std::process::exit(79),
+    )?;
+    Err("child failed to enter staged transaction".into())
+}
+
+#[test]
+fn staged_creation_recovers_after_exit() -> Result<(), Box<dyn std::error::Error>> {
+    for provisional in [true, false] {
+        let f = Fixture::new()?;
+        let root = f.0.join("root");
+        let mut child = Command::new(std::env::current_exe()?);
+        child
+            .args([
+                "--ignored",
+                "--exact",
+                "journal_tests::exit_during_staged_creation",
+            ])
+            .env("BARBICAN_JOURNAL_CHILD", &f.0);
+        if provisional {
+            child.env("BARBICAN_TEST_PROVISIONAL", "1");
+        }
+        assert_eq!(
+            child.status()?.code(),
+            Some(if provisional { 78 } else { 79 })
+        );
+        let records = history(&f.0.join("state"))?;
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].version, 2);
+        let mut journal = f.open()?;
+        journal.inspect_rollback(&records[0].id, |_, _, _| Ok(()))?;
+        if !provisional {
+            // A crash between individual atomic installs can leave either image present.
+            fs::write(root.join("site"), b"http")?;
+        }
+        journal.rollback(&records[0].id, || Ok(()))?;
+        assert!(!root.join("site").exists() && !root.join("certificate").exists());
+    }
+    Ok(())
+}

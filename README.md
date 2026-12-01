@@ -26,7 +26,7 @@ The site CLI also generates HTTP reverse-proxy, Python and permanent redirect co
 
 The WordPress template serves PHP through the selected pool, blocks XML-RPC and PHP in uploads, and rate-limits the login per client. A real WordPress installation served its homepage and login through Barbican and nginx with the same configuration. [WordPress site](docs/administration.md#create-a-wordpress-site)
 
-All seven templates served their primary names and aliases over HTTPS on one shared port in a local Pebble test. Use `site new DOMAIN --type TYPE --dry-run` to preview both the HTTP redirect and the final HTTPS configuration offline. After issuing certificates, `site edit` can put the application on a dedicated HTTP/2 listener and redirect HTTP to its canonical hostname. nginx validated and served the same files. [HTTPS site verification](tests/acme/site_templates.py)
+A running Barbican daemon can create any of the seven site types with HTTPS in one command. For example, `barbican site new app.example.test --type php --root /srv/app/public --php-fpm /run/php/php-fpm.sock` provisions HTTP-01, redirects HTTP to the canonical hostname and serves the application over HTTP/2. Use `--dry-run` to preview it offline or `--staging` for Let’s Encrypt staging. A local Pebble comparison verified all 14 primary and alias names, renewal, rollback and recovery after interruption. nginx served the same files. [Create an HTTPS site](docs/administration.md#create-an-https-site) · [Phase 5 acceptance](docs/validation.md#phase-5-acceptance)
 
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
 and keyed `hash` with optional consistent placement. Peer settings include

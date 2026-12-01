@@ -26,6 +26,16 @@ const DIRECTORY: OFlags = OFlags::RDONLY
 /// Administrative state could not be inspected safely.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Staged creation failed after publishing its recoverable transaction ID.
+    #[error("site transaction {id} ({state}): {source}")]
+    SiteTransaction {
+        /// Durable transaction identifier.
+        id: String,
+        /// Last recorded recovery outcome.
+        state: &'static str,
+        /// Underlying administration error.
+        source: Box<Error>,
+    },
     /// Operating system error without file contents.
     #[error("administration state: {0}")]
     Io(#[from] io::Error),
@@ -119,7 +129,7 @@ fn read_record(history: &File, name: &std::ffi::CStr) -> Result<Record, Error> {
     }
     let record: Record = serde_json::from_slice(&bytes)
         .map_err(|_| Error::Invalid("invalid transaction manifest"))?;
-    if record.version != 1 {
+    if !matches!(record.version, 1 | 2) {
         return Err(Error::Invalid("unsupported transaction manifest version"));
     }
     if record.id.as_bytes() != id {

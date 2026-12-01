@@ -62,8 +62,7 @@ and fuzzing essential; memory safety does not mean availability.
 Do not deploy this pre-alpha as a server. Debian 13 x86_64/aarch64 is the reference;
 macOS is development-only and has no Linux sandbox. Production hardening includes
 PR_SET_DUMPABLE=0, restricted systemd paths/capabilities/address families and
-explicit readiness. Security contact/disclosure process must be selected before
-release; do not publish secrets or exploit details in public issues.
+explicit readiness. The owner selected private email for disclosure. The address must be supplied and published before v1.0.
 
 ### Client certificate authentication
 

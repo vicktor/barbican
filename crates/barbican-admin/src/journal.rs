@@ -52,6 +52,8 @@ pub struct Change {
 struct Entry {
     path: Vec<u8>,
     before: Stamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    provisional: Option<Stamp>,
     after: Stamp,
 }
 
@@ -62,6 +64,16 @@ struct Manifest {
     root_device: u64,
     root_inode: u64,
     entries: Vec<Entry>,
+}
+
+impl Entry {
+    fn after_snapshot(&self) -> &'static str {
+        if self.provisional.is_some() {
+            "final"
+        } else {
+            "after"
+        }
+    }
 }
 
 /// File state observed when a caller prepared its change.
@@ -384,6 +396,27 @@ impl Journal {
         links: &[(&Path, &Path)],
         mut verify: impl FnMut() -> Result<(), Error>,
     ) -> Result<Option<Record>, Error> {
+        let Some((dir, mut manifest)) = self.prepare_transaction(changes, expected, links, 1)?
+        else {
+            return Ok(None);
+        };
+        let result = self.install(&dir, &manifest, true).and_then(|()| verify());
+        if let Err(failure) = result {
+            self.restore(&dir, &mut manifest, &mut verify)?;
+            return Err(failure);
+        }
+        manifest.record.status = Status::Committed;
+        save_manifest(&dir, &manifest)?;
+        Ok(Some(manifest.record))
+    }
+
+    fn prepare_transaction(
+        &self,
+        changes: &[Change],
+        expected: &[ExpectedFile<'_>],
+        links: &[(&Path, &Path)],
+        version: u32,
+    ) -> Result<Option<(File, Manifest)>, Error> {
         if changes.len() > 128 {
             return Err(Error::Invalid("too many paths in one transaction"));
         }
@@ -394,7 +427,7 @@ impl Journal {
         let id = format!("tx-{:032x}", u128::from_be_bytes(random));
         let mut manifest = Manifest {
             record: Record {
-                version: 1,
+                version,
                 id: id.clone(),
                 status: Status::Prepared,
             },
@@ -445,6 +478,7 @@ impl Journal {
             snapshots.push((data, next));
             manifest.entries.push(Entry {
                 path: path.to_vec(),
+                provisional: None,
                 before,
                 after,
             });
@@ -476,14 +510,117 @@ impl Journal {
         )?;
         self.history.sync_all()?;
         self.state.sync_all()?;
-        let result = self.install(&dir, &manifest, true).and_then(|()| verify());
+        Ok(Some((dir, manifest)))
+    }
+
+    /// Create a site in two durable stages under a single exclusive writer lock.
+    /// The issuer runs after the provisional files are installed and supplies the final
+    /// configuration and certificate files. Verification runs after commit preparation
+    /// and again after restoration when an error requires compensation.
+    ///
+    /// # Errors
+    /// Refuses existing files, external changes, failed issuance or failed verification.
+    pub fn create_staged(
+        &mut self,
+        initial: &[Change],
+        issue: impl FnOnce() -> Result<Vec<Change>, Error>,
+        mut verify: impl FnMut() -> Result<(), Error>,
+    ) -> Result<Record, Error> {
+        let expected = initial
+            .iter()
+            .map(|c| ExpectedFile {
+                path: &c.path,
+                file: None,
+            })
+            .collect::<Vec<_>>();
+        let (dir, mut manifest) = self
+            .prepare_transaction(initial, &expected, &[], 2)?
+            .ok_or(Error::Invalid("empty provisional creation"))?;
+        let result = (|| {
+            self.install(&dir, &manifest, true)?;
+            let changes = issue()?;
+            self.finalize_plan(&dir, &mut manifest, &changes)?;
+            self.install(&dir, &manifest, true)?;
+            verify()
+        })();
         if let Err(failure) = result {
-            self.restore(&dir, &mut manifest, &mut verify)?;
-            return Err(failure);
+            // Recover from the last durable manifest, including a failure to publish its successor.
+            let recovery = self
+                .load_transaction(&manifest.record.id)
+                .and_then(|(dir, mut durable)| self.restore(&dir, &mut durable, &mut verify));
+            let (state, cause) = match recovery {
+                Ok(()) => ("rolled back", failure),
+                Err(error) => ("recovery required", error),
+            };
+            return Err(Error::SiteTransaction {
+                id: manifest.record.id,
+                state,
+                source: Box::new(cause),
+            });
         }
         manifest.record.status = Status::Committed;
         save_manifest(&dir, &manifest)?;
-        Ok(Some(manifest.record))
+        Ok(manifest.record)
+    }
+
+    fn finalize_plan(
+        &self,
+        dir: &File,
+        manifest: &mut Manifest,
+        changes: &[Change],
+    ) -> Result<(), Error> {
+        let mut paths = BTreeSet::new();
+        let mut size = 0;
+        for (i, e) in manifest.entries.iter().enumerate() {
+            if self.target(&e.path)?.capture()?.0 != e.after {
+                return Err(Error::Invalid("provisional site changed during issuance"));
+            }
+            size += snapshot(dir, i, "after", &e.after)?.len();
+        }
+        for change in changes {
+            let path = change.path.as_os_str().as_bytes();
+            if !paths.insert(path) {
+                return Err(Error::Invalid("duplicate final path"));
+            }
+            let target = self.target(path)?;
+            let (current, _) = target.capture()?;
+            let after = desired(&change.desired, &current)?;
+            let index = manifest.entries.iter().position(|e| e.path == path);
+            let (i, suffix) = if let Some(i) = index {
+                let e = &mut manifest.entries[i];
+                if current != e.after {
+                    return Err(Error::Invalid("provisional entry changed"));
+                }
+                if after == current {
+                    continue;
+                }
+                e.provisional = Some(std::mem::replace(&mut e.after, after));
+                (i, "final")
+            } else {
+                if current != Stamp::Absent || manifest.entries.len() >= 128 {
+                    return Err(Error::Invalid(
+                        "final destination exists or transaction is full",
+                    ));
+                }
+                let i = manifest.entries.len();
+                target.stage_free(&format!(".barbican-{}-{i}", manifest.record.id))?;
+                manifest.entries.push(Entry {
+                    path: path.to_vec(),
+                    before: current,
+                    provisional: None,
+                    after,
+                });
+                (i, "after")
+            };
+            if let Desired::File { bytes, .. } = &change.desired {
+                size += bytes.len();
+                if size > 32 * 1024 * 1024 {
+                    return Err(Error::Invalid("transaction snapshots exceed 32 MiB"));
+                }
+                new_file(dir, &format!("{i}.{suffix}"), bytes)?;
+            }
+        }
+        save_manifest(dir, manifest)
     }
 
     fn install(&self, dir: &File, manifest: &Manifest, forward: bool) -> Result<(), Error> {
@@ -500,13 +637,17 @@ impl Journal {
             }
             let target = self.target(&e.path)?;
             let current = target.capture()?.0;
-            if current != e.before && current != e.after {
+            if current != e.before
+                && current != e.after
+                && !(manifest.record.status == Status::Prepared
+                    && e.provisional.as_ref() == Some(&current))
+            {
                 return Err(Error::Invalid(
                     "managed entry differs from both recorded states",
                 ));
             }
             let (wanted, suffix) = if forward {
-                (&e.after, "after")
+                (&e.after, e.after_snapshot())
             } else {
                 (&e.before, "before")
             };
@@ -521,9 +662,19 @@ impl Journal {
                 wanted,
                 bytes,
                 format!(".barbican-{}-{i}", manifest.record.id),
+                if matches!(e.after, Stamp::Link { .. }) {
+                    2_u8
+                } else {
+                    u8::from(e.provisional.is_some())
+                },
             ));
         }
-        for (target, current, wanted, bytes, stage) in plan {
+        if manifest.record.version == 2 {
+            // Keep the configuration bootable after each rename. Activate the site only
+            // once its certificate exists; unlink it first when restoring the old tree.
+            plan.sort_by_key(|(_, _, _, _, _, order)| if forward { *order } else { 2 - order });
+        }
+        for (target, current, wanted, bytes, stage, _) in plan {
             if target.capture()?.0 != current {
                 return Err(Error::Invalid("managed entry changed before replacement"));
             }
@@ -560,7 +711,9 @@ impl Journal {
         let data = read_file(&dir, "manifest.json", 1024 * 1024)?;
         let manifest: Manifest = serde_json::from_slice(&data)
             .map_err(|_| Error::Invalid("invalid recovery manifest"))?;
-        if manifest.record.version != 1
+        if !matches!(manifest.record.version, 1 | 2)
+            || (manifest.record.version == 1
+                && manifest.entries.iter().any(|e| e.provisional.is_some()))
             || manifest.record.id != id
             || self.identity != (manifest.root_device, manifest.root_inode)
             || manifest.entries.is_empty()
@@ -604,11 +757,16 @@ impl Journal {
                 return Err(Error::Invalid("duplicate path in rollback"));
             }
             let current = self.target(&entry.path)?.capture()?.0;
-            if current != entry.after && (status == Status::Committed || current != entry.before) {
+            if current != entry.after
+                && (status == Status::Committed
+                    || (current != entry.before
+                        && !(status == Status::Prepared
+                            && entry.provisional.as_ref() == Some(&current))))
+            {
                 return Err(Error::Invalid("managed entry changed after transaction"));
             }
             let before = snapshot(&dir, i, "before", &entry.before)?;
-            let after = snapshot(&dir, i, "after", &entry.after)?;
+            let after = snapshot(&dir, i, entry.after_snapshot(), &entry.after)?;
             size += before.len() + after.len();
             if size > 32 * 1024 * 1024 {
                 return Err(Error::Invalid("transaction snapshots exceed 32 MiB"));
@@ -645,7 +803,7 @@ impl Journal {
                     return Err(Error::Invalid("managed entry changed after commit"));
                 }
                 // Refuse the rollback before any changes if compensation cannot recover the commit.
-                size += snapshot(&dir, i, "after", &e.after)?.len();
+                size += snapshot(&dir, i, e.after_snapshot(), &e.after)?.len();
                 if size > 32 * 1024 * 1024 {
                     return Err(Error::Invalid("transaction snapshots exceed 32 MiB"));
                 }

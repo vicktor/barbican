@@ -135,3 +135,5 @@
 
 - Add opt-in FastCGI keepalive for named single-peer local PHP-FPM upstreams, with bounded idle sockets and no request replay. [Configuration](docs/configuration.md#serve-php-directly-with-php-fpm)
 - Serve local PHP-FPM pools over FastCGI using Unix sockets or loopback TCP, with Debian PHP parameters, PATH_INFO and front-controller routing. [Example](docs/configuration.md#serve-php-directly-with-php-fpm) · [nginx comparison](docs/validation.md#direct-php-fpm)
+- Serve local uwsgi and SCGI applications. Generate all seven supported site types and manage them through journaled edits, activation and removal.
+- Provision HTTPS sites in one command with a recoverable v2 history record, HTTP/2, canonical HTTP redirects and pinned health checks. Read existing v1 records. [Phase 5 acceptance](docs/validation.md#phase-5-acceptance)

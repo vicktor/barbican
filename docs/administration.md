@@ -130,22 +130,37 @@ The command accepts `-p`, `-c`, `--state-dir` and `--socket`. The application mu
 return 2xx or 3xx to a HEAD request at `/` for each hostname. A failed configuration
 or live health check restores the previous generation. Repeating the command
 with identical options checks the live site and leaves history unchanged.
-Use `barbican rollback ID` to undo a creation. The current creation command
-requires explicit HTTP mode while one-command automatic HTTPS is pending.
+Use `barbican rollback ID` to undo a creation. Use `--https off` to create only the plaintext site.
 A later `cert issue` on this layout journals the configuration in
 `sites-available/` and preserves the same-name relative link in
 `sites-enabled/`. Nonstandard link targets fail before requesting issuance.
 
-### Redirect HTTP to the managed HTTP/2 application
+### Create an HTTPS site
 
-Preview the final virtual hosts with `site new NAME --type TYPE --dry-run` and
-the usual root or upstream arguments. HTTPS is the default in a preview.
-`--https-port PORT` selects a port other than 443. The diff shows the canonical
-HTTP redirect, the dedicated HTTP/2 application, certificate paths and enable
-link. The command checks the proposed directives against the current HTTP
-configuration. It runs offline and leaves the configuration and history intact.
-JSON reports `would_configure_https` for a new configuration. Requesting the
-certificate and activating the site still require separate commands.
+```sh
+barbican site new app.example.test --type php --root /srv/app/public \
+  --php-fpm /run/php/php-fpm.sock --aliases www.app.example.test --staging
+```
+
+All seven types default to automatic HTTPS. Use a running daemon with the
+sites layout above. Public HTTP-01 requires port 80 to reach its loopback
+listener for every requested name. The CLI checks DNS and local listener
+availability; an off-machine address may belong to a front proxy that must
+forward the challenge. The final site serves the application on HTTPS,
+redirects HTTP to the literal primary name and preserves the original URI.
+Use `--ca URL --ca-bundle FILE` for a private authority and `--https-port`
+for a custom local TLS port. The account supports an optional `--email`.
+
+`--dry-run` checks the final configuration offline and prints the site and
+enable-link diff. It returns `would_configure_https` for a new plan. An applied
+creation reports one history ID. Repeat the same command to verify an existing
+installation. If the application health check fails, the CLI restores the old
+files and reloads. After an interrupted operation, start the daemon if needed,
+inspect `barbican history` and run `barbican rollback ID` with the same prefix,
+state directory and socket. ACME account registration and publicly recorded
+certificate issuance have a separate lifecycle. [History v2](adr/032-staged-site-transactions.md)
+
+### Redirect an existing managed site to HTTPS
 
 After `cert issue`, use `site edit NAME` to move the plaintext listener into a
 second server block within the managed site. That block takes exactly the HTTP

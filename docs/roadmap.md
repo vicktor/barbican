@@ -12,7 +12,7 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 | 2 | Static HTTP, host/location selection, MIME/ranges/conditionals, logs, signals, reload, systemd, privileges | Differential semantics and documented static benchmark |
 | 3 | HTTP proxy, upstream algorithms, WebSockets, real IP, PROXY protocol, rewrite/if/set/map/geo | Differential coverage for claimed support |
 | 4 — complete | TLS, control socket, admin transactions/history, shared ACME, Cloudflare DNS-01, cert CLI and renewal timer | Issue/renew/revoke against staging and offline Pebble; import real Certbot renewal state |
-| 5 | FastCGI, uwsgi, SCGI and site CLI with all seven templates and automatic HTTPS | Applications end to end; each site type works with HTTPS in one command; generated configs pass nginx -t |
+| 5 — complete | FastCGI, uwsgi, SCGI and site CLI with all seven templates and automatic HTTPS | Applications end to end; each site type works with HTTPS in one command; generated configs pass nginx -t |
 | 6 | Limits, auth, sandbox, migration, secure/audit/doctor | Maximum local audit score; external A+ checks where available; undo restores original bytes |
 | 7 | TCP/UDP stream, ssl_preread, authenticated destination-restricted CONNECT | No open forward proxy; protocol tests |
 | 8 | Debian packaging, SBOM, reproducibility, migration docs, benchmarks | Measured release gates on both Linux architectures |
@@ -204,7 +204,7 @@ TCP. With 32 PHP-FPM children on the M4 Max it reduced Barbican p50 by
 Barbican delivered a lower p95 in all six paired rounds and zero errors.
 nginx retained the p50 lead. [FastCGI keepalive measurements](../benches/results/2026-12-01-m4-max-php-keepalive.md)
 
-Phase 5 remains open. The first `site new` milestone installs HTTP PHP sites through the journal and verifies their primary and alias hosts after reload. The same template served front-controller and PATH_INFO requests under nginx and Barbican on macOS. A failed pool probe restored the previous configuration. Creation also rejects a root that would expose private state, loaded configuration or configured TLS keys. [Integration test](../tests/admin/php_site.py)
+The first `site new` milestone installs HTTP PHP sites through the journal and verifies their primary and alias hosts after reload. The same template served front-controller and PATH_INFO requests under nginx and Barbican on macOS. A failed pool probe restored the previous configuration. Creation also rejects a root that would expose private state, loaded configuration or configured TLS keys. [Integration test](../tests/admin/php_site.py)
 Read-only `site list` and `site show` distinguish enabled, disabled, generated and unmanaged configurations. Offline Pebble issuance, renewal and rollback now also exercise the same-name Debian enable link. [ACME integration](../tests/acme/managed_certificates.py)
 
 The Laravel HTTP template passed against nginx and Barbican on the Mac with
@@ -243,13 +243,12 @@ PHP were denied. The fourth immediate login from the same IP received 503,
 another client could reach the login page, and the limit survived a reload.
 [WordPress differential](../tests/admin/wordpress_site.py)
 
-All seven templates passed HTTP and HTTPS checks. Creating the HTTP site and issuing
-its certificate in separate commands served fourteen primary and alias names on a
-shared TLS port. Editing each site to separate the HTTP redirect and HTTP/2 application
-preserved paths and queries and allowed a fresh Pebble HTTP-01 renewal. nginx validated
-and served the same configuration. The offline HTTPS creation preview produced byte-for-byte
-identical site files for all seven deployments. Phase 5 still requires single-command automatic
-HTTPS with recovery across issuance and deployment. [HTTPS differential](../tests/acme/site_templates.py)
+The seven site types passed single-command HTTPS creation using a running daemon
+and a private Pebble CA. All fourteen names matched nginx for certificate,
+application, HTTP/2 and canonical redirect. A failed application probe restored
+the previous generation. A killed CLI left a recoverable v2 record that restored
+the original site layout after a daemon restart. The two-command workflow and
+v1 history remain supported. [Phase 5 acceptance](validation.md#phase-5-acceptance)
 
 ## Release requirements
 

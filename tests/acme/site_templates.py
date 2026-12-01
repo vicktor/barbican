@@ -40,7 +40,7 @@ class Origin(BaseHTTPRequestHandler):
 KINDS = ("static", "php", "laravel", "wordpress", "proxy", "python", "redirect")
 
 
-def run(args):
+def run(args, automatic):
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="bc-seven-") as tmp, ExitStack() as stack:
         base = Path(tmp).resolve()
         http, https = ports(2)
@@ -207,7 +207,6 @@ def run(args):
                         ["--https-port", str(http), "--dry-run"],
                         ["--https-port", "0", "--dry-run"],
                         ["--https", "off", "--https-port", str(https), "--dry-run"],
-                        ["--https", "auto"],
                     ):
                         rejected = subprocess.run(
                             [args.barbican, *new_args, *flags, *conf], capture_output=True
@@ -232,6 +231,32 @@ def run(args):
                 end = "# barbican:end site\n"
                 assert site.startswith(begin) and site.endswith(end)
                 (base / (name + ".preview")).write_text(site[len(begin) : -len(end)])
+                if automatic:
+                    issue_args = [
+                        *new_args,
+                        "--ca",
+                        directory,
+                        "--ca-bundle",
+                        trust,
+                        "--https-port",
+                        str(https),
+                    ]
+                    created = cli(*issue_args)
+                    assert created["action"] == "created"
+                    record = base / "state/history" / created["id"] / "manifest.json"
+                    assert json.loads(record.read_text())["version"] == 2
+                    count = len(list(record.parent.parent.iterdir()))
+                    assert cli(*issue_args)["action"] == "unchanged"
+                    assert len(list(record.parent.parent.iterdir())) == count
+                    verify(kind)
+                    if kind == "static":
+                        cli("rollback", created["id"])
+                        assert not (base / "sites-enabled" / (name + ".conf")).is_symlink()
+                        assert not (
+                            base / "managed-certificates" / (name + ".fullchain.pem")
+                        ).exists()
+                        assert cli(*issue_args)["action"] == "created"
+                    continue
                 new = cli(*new_args, "--https", "off")
                 assert new["action"] == "created"
                 cert = cli(
@@ -251,13 +276,14 @@ def run(args):
             for kind in KINDS:
                 verify(kind)
                 name = kind + ".example.test"
-                with patch.dict(
-                    os.environ,
-                    EDITOR=str(editor),
-                    TEST_HTTPS_PREVIEW=str(base / (name + ".preview")),
-                ):
-                    edit = cli("site", "edit", name)
-                assert edit["action"] == "edited"
+                if not automatic:
+                    with patch.dict(
+                        os.environ,
+                        EDITOR=str(editor),
+                        TEST_HTTPS_PREVIEW=str(base / (name + ".preview")),
+                    ):
+                        edit = cli("site", "edit", name)
+                    assert edit["action"] == "edited"
                 expected = (base / (name + ".preview")).read_text()
                 assert (
                     base / "sites-available" / (name + ".conf")
@@ -270,6 +296,67 @@ def run(args):
             for kind in KINDS:
                 verify(kind)
                 verify_redirect_and_h2(kind)
+            if automatic:
+                broken = "unavailable.example.test"
+                args_new = [
+                    args.barbican,
+                    "site",
+                    "new",
+                    broken,
+                    "--type",
+                    "proxy",
+                    "--upstream",
+                    "unix:" + str(base / "absent.sock"),
+                    "--root",
+                    base / "static",
+                    "--listen",
+                    f"127.0.0.1:{http}",
+                    "--https-port",
+                    str(https),
+                    "--ca",
+                    directory,
+                    "--ca-bundle",
+                    trust,
+                    *conf,
+                ]
+                failed = subprocess.run(args_new, capture_output=True, timeout=90)
+                assert failed.returncode and b"rolled back" in failed.stderr, failed.stderr
+                assert not list((base / "managed-certificates").glob(broken + ".*"))
+                assert not (base / "sites-enabled" / (broken + ".conf")).is_symlink()
+                verify("static")
+                # Stop the CLI after it has activated HTTP, while its private CA handshake is waiting.
+                interrupted = "interrupted.example.test"
+                with socket.socket() as stalled:
+                    stalled.bind(("127.0.0.1", 0))
+                    stalled.listen(1)
+                    stalled.settimeout(20)
+                    args_new[args_new.index(broken)] = interrupted
+                    args_new[args_new.index(directory)] = (
+                        f"https://127.0.0.1:{stalled.getsockname()[1]}/dir"
+                    )
+                    with subprocess.Popen(
+                        args_new, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                    ) as client:
+                        try:
+                            connection, _ = stalled.accept()
+                            with connection:
+                                client.kill()
+                        finally:
+                            client.kill()
+                            client.wait(timeout=5)
+                pending = [
+                    m.parent.name
+                    for m in (base / "state/history").glob("*/manifest.json")
+                    if json.loads(m.read_text())["status"] == "prepared"
+                ]
+                assert len(pending) == 1
+        if automatic:
+            with process([args.barbican, *conf], http, base / "restart.log", env):
+                restored = cli("rollback", pending[0])
+                assert restored["action"] == "rolled_back"
+                assert not (base / "sites-available" / (interrupted + ".conf")).exists()
+                assert not (base / "sites-enabled" / (interrupted + ".conf")).is_symlink()
+                verify("static")
         check = subprocess.run([args.nginx, *conf, "-t"], capture_output=True)
         assert check.returncode == 0, check.stderr
         with process([args.nginx, *conf, "-g", "daemon off;"], http, base / "nginx.log"):
@@ -277,7 +364,7 @@ def run(args):
                 verify(kind)
                 verify_redirect_and_h2(kind)
         print(
-            "Seven two-step deployments served all fourteen verified SNI names under both servers, with HTTPS redirects, HTTP/2 and Pebble HTTP-01 renewal."
+            f"Seven {'single-command' if automatic else 'two-step'} deployments served all fourteen verified SNI names under both servers, with HTTPS redirects, HTTP/2 and Pebble HTTP-01 renewal."
         )
 
 
@@ -285,4 +372,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for tool in ("barbican", "nginx", "php-fpm", "pebble", "challtestsrv"):
         parser.add_argument("--" + tool, type=Path, required=True)
-    run(parser.parse_args())
+    args = parser.parse_args()
+    for automatic in (True, False):
+        run(args, automatic)

@@ -13,6 +13,7 @@ use tokio::runtime::Runtime;
 
 mod change;
 mod edit;
+mod https;
 pub(super) use change::ChangeSite;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -25,6 +26,7 @@ pub(super) struct New {
     upstream: Option<String>,
     listen: SocketAddr,
     https_port: Option<u16>,
+    ca_options: Vec<OsString>,
     socket: PathBuf,
     state: PathBuf,
     dry: bool,
@@ -101,14 +103,11 @@ impl New {
 
     fn configure_https(&mut self, automatic: bool) -> std::result::Result<(), String> {
         if automatic {
-            if !self.dry {
-                return Err("automatic HTTPS deployment is pending; preview with --dry-run or create an HTTP site with --https off and run cert issue".into());
-            }
             if *self.https_port.get_or_insert(443) == self.listen.port() {
                 return Err("HTTP and HTTPS require distinct ports".into());
             }
-        } else if self.https_port.is_some() {
-            return Err("--https-port requires automatic HTTPS".into());
+        } else if self.https_port.is_some() || !self.ca_options.is_empty() {
+            return Err("certificate options require automatic HTTPS".into());
         }
         Ok(())
     }
@@ -131,6 +130,7 @@ impl New {
             upstream: None,
             listen: SocketAddr::from(([127, 0, 0, 1], 80)),
             https_port: None,
+            ca_options: Vec::new(),
             socket,
             state,
             dry: false,
@@ -156,6 +156,11 @@ impl New {
                         _ => return Err("use --https auto or off".into()),
                     };
                 }
+                Some("--ca" | "--ca-bundle" | "--email") => {
+                    current.ca_options.push(flag);
+                    current.ca_options.push(value()?);
+                }
+                Some("--staging") => current.ca_options.push(flag),
                 Some("--https-port") => {
                     current.https_port = Some(
                         value()?
@@ -200,7 +205,7 @@ impl New {
         }
         if !typed {
             return Err(
-                "use site new DOMAIN --type static|php|wordpress|laravel|python|proxy|redirect [--https off | --https auto --dry-run] [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
+                "use site new DOMAIN --type static|php|wordpress|laravel|python|proxy|redirect [--https auto|off] [--dry-run] [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
             );
         }
         current.configure_https(automatic)?;
@@ -480,6 +485,22 @@ impl New {
     }
 }
 
+fn site_changes(available: &Path, enabled: &Path, target: &Path, text: &str) -> [Change; 2] {
+    [
+        Change {
+            path: available.into(),
+            desired: Desired::File {
+                bytes: text.as_bytes().to_vec().into(),
+                mode: 0o644,
+            },
+        },
+        Change {
+            path: enabled.into(),
+            desired: Desired::Link(target.into()),
+        },
+    ]
+}
+
 pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
     let text = req.virtual_host(&opts.prefix)?;
     let name = &req.names[0];
@@ -488,19 +509,7 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
     let enabled = Path::new("sites-enabled").join(&filename);
     let endpoint = Endpoint::snapshot(&available, text.as_bytes())?;
     let target = Path::new("..").join(&available);
-    let changes = [
-        Change {
-            path: available.clone(),
-            desired: Desired::File {
-                bytes: text.as_bytes().to_vec().into(),
-                mode: 0o644,
-            },
-        },
-        Change {
-            path: enabled.clone(),
-            desired: Desired::Link(target.clone()),
-        },
-    ];
+    let changes = site_changes(&available, &enabled, &target, &text);
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -527,7 +536,7 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
     {
         return Err("site name already matches a configured host on the requested listener".into());
     }
-    if req.https_port.is_some() {
+    let certificate = if req.https_port.is_some() {
         let doc = edit::candidate_document(
             opts,
             &opts.prefix.join(&available),
@@ -535,7 +544,12 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
             &opts.prefix.join(&enabled),
         )?;
         barbican_config::compile_static(&doc.directives, &opts.prefix)?;
-    }
+        let cmd = https::issue_command(req, &config)?;
+        crate::managed::site_profile(&opts.prefix, &cmd, !pending)?;
+        Some(cmd)
+    } else {
+        None
+    };
     let mut id = None;
     let status = if !pending {
         if !req.dry {
@@ -545,15 +559,28 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
         "unchanged"
     } else if let Some(journal) = journal.as_mut() {
         let peer = verify::daemon(&rt, &req.socket, &config)?;
-        let expected = changes.each_ref().map(|c| ExpectedFile {
-            path: &c.path,
-            file: None,
-        });
-        let record = journal.apply_checked(&changes, &expected, || {
-            verify::reload(&rt, opts, &req.socket, &peer.instance)
-                .and_then(|cfg| endpoint.check(&rt, &cfg, opts))
-                .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
-        })?;
+        let context = https::Activation {
+            rt: &rt,
+            opts,
+            req,
+            instance: &peer.instance,
+        };
+        let mut verify = || context.reload_and_check(&endpoint).map_err(https::error);
+        let record = if let Some(cmd) = &certificate {
+            https::preflight(&rt, req, &config, cmd)?;
+            let initial = site_changes(&available, &enabled, &target, &https::provisional(req));
+            Some(journal.create_staged(
+                &initial,
+                || context.issue(cmd, &available, &text).map_err(https::error),
+                &mut verify,
+            )?)
+        } else {
+            let expected = changes.each_ref().map(|c| ExpectedFile {
+                path: &c.path,
+                file: None,
+            });
+            journal.apply_checked(&changes, &expected, verify)?
+        };
         id = record.map(|r| r.id);
         "created"
     } else if req.https_port.is_some() {
@@ -566,6 +593,12 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
     } else {
         String::new()
     };
+    creation_output(req, status, id.as_deref(), &diff);
+    Ok(())
+}
+
+fn creation_output(req: &New, status: &str, id: Option<&str>, diff: &str) {
+    let name = &req.names[0];
     if req.json {
         println!(
             "{}",
@@ -580,7 +613,6 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
             println!("transaction {id}");
         }
     }
-    Ok(())
 }
 
 fn creation_diff(available: &Path, enabled: &Path, target: &Path, text: &str) -> String {
