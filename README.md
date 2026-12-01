@@ -24,6 +24,8 @@ The site CLI also generates HTTP reverse-proxy, Python and permanent redirect co
 
 `site new DOMAIN --type static --https off --root DIRECTORY` serves a static site with a seven-day cache lifetime for common assets. It negotiates existing gzip files with the client, including conditional and range requests. [Static site verification](tests/admin/static_site.py)
 
+The WordPress template serves PHP through the selected pool, blocks XML-RPC and PHP in uploads, and rate-limits the login per client. A real WordPress installation served its homepage and login through Barbican and nginx with the same configuration. [WordPress site](docs/administration.md#create-a-wordpress-site)
+
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
 and keyed `hash` with optional consistent placement. Peer settings include
 `max_conns`, `down` and `backup` for the supported algorithms. With weights 3:1 both daemons chose the same peer for every request,

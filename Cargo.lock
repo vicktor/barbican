@@ -192,6 +192,7 @@ dependencies = [
  "barbican-config",
  "barbican-control",
  "barbican-fastcgi",
+ "barbican-limits",
  "barbican-log",
  "barbican-proxy",
  "barbican-static",

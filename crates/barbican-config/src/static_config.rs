@@ -65,6 +65,8 @@ fn acme_policy(nodes: &[Directive]) -> Result<AcmePolicy, ConfigError> {
 /// Compiled HTTP listeners, virtual servers and their shared file policies.
 #[derive(Debug, Clone)]
 pub struct StaticConfig {
+    /// Per-address rate zones in declaration order.
+    pub rate_zones: Vec<crate::RateZone>,
     /// Effective daemon renewal policy.
     pub acme: AcmePolicy,
     /// Compiled HTTP map variables.
@@ -187,6 +189,8 @@ type ErrorPages = Arc<HashMap<http::StatusCode, Arc<crate::ErrorPage>>>;
 /// Effective static settings at a server or location.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StaticFiles {
+    /// Effective immediate rate limit.
+    pub limit_req: Option<crate::LimitReq>,
     /// Precompressed file selection.
     pub gzip_static: crate::GzipStatic,
     /// Advertise available gzip representations to shared caches.
@@ -279,6 +283,7 @@ pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig
 
 #[derive(Default)]
 struct CompileState {
+    rate_zones: Vec<crate::RateZone>,
     maps: crate::HttpMaps,
     temp_paths: HashMap<PathBuf, Vec<usize>>,
     groups: crate::upstream::Groups,
@@ -376,6 +381,7 @@ pub(crate) fn compile_optional(
         return Ok(None);
     };
     let children = block(http)?;
+    state.rate_zones = crate::rate_limit::zones(children)?;
     state.maps = crate::HttpMaps::compile(children)?;
     state.groups = crate::upstream::groups(children, &state.maps)?;
     let http_tls = TlsPolicy::compile(children, &TlsPolicy::default(), &mut state.warnings)?;
@@ -388,6 +394,7 @@ pub(crate) fn compile_optional(
             b"map",
             b"geo",
             b"server_names_hash_bucket_size",
+            b"limit_req_zone",
         ],
         None,
         &mut state,
@@ -437,6 +444,26 @@ pub(crate) fn compile_optional(
             listeners[idx].servers.push(Arc::clone(&routes));
         }
     }
+    check_fastcgi_budget(http, &files)?;
+    state.finish_logs(http, prefix, &pid_path, &files)?;
+    if listeners.is_empty() {
+        return Err(error(http, "add a server block inside http"));
+    }
+    Ok(Some(StaticConfig {
+        rate_zones: state.rate_zones,
+        acme: acme_policy(nodes)?,
+        maps: state.maps,
+        daemon_logs,
+        user,
+        pid_path,
+        listeners,
+        files,
+        warnings: state.warnings,
+        log_paths: state.log_paths,
+    }))
+}
+
+fn check_fastcgi_budget(http: &Directive, files: &[StaticFiles]) -> Result<(), ConfigError> {
     let mut cached_groups = std::collections::HashSet::new();
     let mut idle_budget = crate::MAX_FASTCGI_IDLE;
     for (name, policy) in files
@@ -452,21 +479,7 @@ pub(crate) fn compile_optional(
             })?;
         }
     }
-    state.finish_logs(http, prefix, &pid_path, &files)?;
-    if listeners.is_empty() {
-        return Err(error(http, "add a server block inside http"));
-    }
-    Ok(Some(StaticConfig {
-        acme: acme_policy(nodes)?,
-        maps: state.maps,
-        daemon_logs,
-        user,
-        pid_path,
-        listeners,
-        files,
-        warnings: state.warnings,
-        log_paths: state.log_paths,
-    }))
+    Ok(())
 }
 
 fn register_listener_names(
@@ -802,6 +815,7 @@ fn compile_locations(
         ));
     }
     files.push(StaticFiles {
+        limit_req: effective.limit_req,
         expires: effective.expires.unwrap_or_default(),
         gzip_static: effective.gzip_static.unwrap_or_default(),
         gzip_vary: effective.gzip_vary.unwrap_or(false),
@@ -910,6 +924,12 @@ fn settings(
                 b"expires" | b"gzip_static" | b"gzip_vary"
             ) {
                 files.static_policy(node)?;
+            } else if node.name.value == b"limit_req" {
+                set_once(
+                    &mut files.limit_req,
+                    crate::LimitReq::parse(node, &state.rate_zones)?,
+                    node,
+                )?;
             } else if node.name.value == b"fastcgi_param" {
                 crate::fastcgi::param(
                     node,
@@ -1017,6 +1037,7 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    limit_req: Option<crate::LimitReq>,
     expires: Option<crate::Expires>,
     gzip_static: Option<crate::GzipStatic>,
     gzip_vary: Option<bool>,
@@ -1129,6 +1150,7 @@ impl FileSettings {
 
     fn inherit(self, parent: &Self) -> Self {
         Self {
+            limit_req: self.limit_req.or(parent.limit_req),
             expires: self.expires.or(parent.expires),
             gzip_static: self.gzip_static.or(parent.gzip_static),
             gzip_vary: self.gzip_vary.or(parent.gzip_vary),

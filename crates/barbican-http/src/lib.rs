@@ -464,7 +464,10 @@ impl Reply {
         within_budget: bool,
     ) -> io::Result<Response<exchange::WireBody>> {
         let peer = address.ip();
-        if site.routes.has_gateway || site.routes.rewrites == routing::RewriteMode::ByRequest {
+        if site.routes.has_gateway
+            || !site.routes.rate_zones.is_empty()
+            || site.routes.rewrites == routing::RewriteMode::ByRequest
+        {
             request.extensions_mut().insert(peer);
             request.extensions_mut().insert(address);
         }
@@ -911,6 +914,7 @@ async fn serve_file(
     host: String,
 ) -> StaticResponse {
     if !site.routes.has_gateway
+        && site.routes.rate_zones.is_empty()
         && !site.routes.has_real_ip
         && site.routes.rewrites != routing::RewriteMode::ByRequest
         && parts.method == Method::GET
@@ -1098,7 +1102,7 @@ mod concurrent_tests {
             challenges: acme_http::Challenges::default(),
             tls: None,
             logs: Arc::new(access::Logs::open(&config).unwrap()),
-            routes: Routes::open(config).unwrap(),
+            routes: Routes::open(config, None).unwrap(),
             file_reads: Arc::new(Semaphore::new(1)),
             responses: Arc::new(Semaphore::new(MAX_RESPONSES)),
             pending: pending::PendingGets::default(),

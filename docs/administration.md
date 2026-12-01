@@ -136,6 +136,17 @@ A later `cert issue` on this layout journals the configuration in
 `sites-available/` and preserves the same-name relative link in
 `sites-enabled/`. Nonstandard link targets fail before requesting issuance.
 
+### Create a WordPress site
+
+Use `site new blog.example.test --type wordpress --https off --root /srv/wordpress
+--php-fpm /run/php/php-fpm.sock`. The site serves the existing installation and
+sends front-controller requests to `index.php`. It rejects XML-RPC, direct
+access to wp-config.php and requests for PHP files in the uploads directory.
+Each site declares its own per-client login zone at five requests per minute
+with an immediate burst of two extra requests. A rejected login returns 503.
+The zone survives a configuration reload with the same name and size.
+[WordPress integration](../tests/admin/wordpress_site.py)
+
 ### Create a static site
 
 Use `site new assets.example.test --type static --https off --root /srv/assets`

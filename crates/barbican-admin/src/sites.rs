@@ -42,6 +42,8 @@ pub enum Kind {
     Static,
     /// Serve verified PHP scripts and split path info.
     Php,
+    /// `WordPress` with a rate-limited login and restricted application paths.
+    Wordpress,
     /// Route Laravel through its public index.
     Laravel,
     /// Forward HTTP requests to a fixed TCP endpoint.
@@ -187,6 +189,22 @@ fn php(
             ))?
             .to_string()
     };
+    let params = include_str!("templates/php-params.conf.in").trim_end();
+    if app == Kind::Wordpress {
+        let primary = names
+            .split_ascii_whitespace()
+            .next()
+            .ok_or(Error::Invalid("missing site name"))?;
+        return Ok(format!(
+            include_str!("templates/wordpress.conf.in"),
+            listen = listen,
+            names = names,
+            root = root,
+            endpoint = endpoint,
+            params = params,
+            primary = primary
+        ));
+    }
     let (handler, guard) = match app {
         Kind::Php => (
             r"~ (?-i:\.php)(/|$)",
@@ -202,6 +220,7 @@ fn php(
         include_str!("templates/php.conf.in"),
         listen = listen,
         names = names,
+        params = params,
         handler = handler,
         guard = guard,
         root = root,

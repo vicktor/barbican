@@ -35,6 +35,7 @@ impl Generation {
 
     fn prepare(
         config: StaticConfig,
+        previous: Option<&Routes>,
         challenges: &super::acme_http::Challenges,
         reads: &Arc<Semaphore>,
         responses: &Arc<Semaphore>,
@@ -71,7 +72,7 @@ impl Generation {
             );
         }
         let mut zones = barbican_tls::SessionZones::default();
-        let sites = Routes::open(config)?
+        let sites = Routes::open(config, previous)?
             .for_listeners()
             .map(|routes| {
                 Ok(Arc::new(Site {
@@ -121,6 +122,7 @@ pub async fn verify_offline(
     config.acme.enabled = false;
     let generation = Generation::prepare(
         config,
+        None,
         &super::acme_http::Challenges::default(),
         &Arc::new(Semaphore::new(MAX_FILE_READS)),
         &Arc::new(Semaphore::new(MAX_RESPONSES)),
@@ -242,6 +244,7 @@ fn serve_process(
     let readers = if php_on_mac { 4 } else { MAX_FILE_READS };
     let initial = Generation::prepare(
         config,
+        None,
         &super::acme_http::Challenges::default(),
         &Arc::new(Semaphore::new(readers)),
         &Arc::new(Semaphore::new(MAX_RESPONSES)),
@@ -325,8 +328,10 @@ impl Live {
         let reads = Arc::clone(&self.generation.sites[0].file_reads);
         let responses = Arc::clone(&self.generation.sites[0].responses);
         let challenges = self.generation.sites[0].challenges.clone();
-        preparing
-            .spawn_blocking(move || Generation::prepare(load()?, &challenges, &reads, &responses));
+        let previous = self.generation.sites[0].routes.clone();
+        preparing.spawn_blocking(move || {
+            Generation::prepare(load()?, Some(&previous), &challenges, &reads, &responses)
+        });
     }
 
     async fn finish_reload(

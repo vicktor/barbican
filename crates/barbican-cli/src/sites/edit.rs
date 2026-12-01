@@ -115,7 +115,8 @@ fn validate_candidate(
         .and_then(|d| d.children.as_mut())
         .ok_or("missing http block")?;
     if let Some(idx) = children.iter().position(|d| d.span.file.as_path() == link) {
-        children.splice(idx..=idx, nodes.directives);
+        children.retain(|d| d.span.file.as_path() != link);
+        children.splice(idx..idx, nodes.directives);
     } else {
         children.extend(nodes.directives);
     }

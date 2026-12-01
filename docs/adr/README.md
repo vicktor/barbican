@@ -32,6 +32,7 @@
 | [028](028-local-php-fpm.md) | Serve PHP through a bounded local FastCGI responder connection |
 | [029](029-fastcgi-keepalive.md) | Reuse local FastCGI connections in a named upstream |
 | [030](030-local-application-gateways.md) | Serve bounded uwsgi and SCGI requests over local sockets |
+| [031](031-request-rate-zones.md) | Share bounded per-client request rate state across listeners and reloads |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

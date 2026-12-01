@@ -237,9 +237,14 @@ gzip ETags, HEAD, conditional requests, a byte range of compressed data and
 96 mixed concurrent requests on the Mac. Six HTTP templates have passed the
 nginx comparison. [Static differential](../tests/admin/static_site.py)
 
-The phase gate still requires the WordPress template and end-to-end
-checks for all seven site types with one-command automatic HTTPS and nginx
-configuration validation.
+WordPress 7.1.5 with PHP-FPM and a disposable SQLite database served its
+homepage and login through both servers. XML-RPC, the config file and upload
+PHP were denied. The fourth immediate login from the same IP received 503,
+another client could reach the login page, and the limit survived a reload.
+[WordPress differential](../tests/admin/wordpress_site.py)
+
+All seven templates now have HTTP coverage. Phase 5 still requires single-command
+automatic HTTPS for each type, failure recovery and nginx configuration validation.
 
 ## Release requirements
 

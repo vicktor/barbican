@@ -35,6 +35,8 @@ mod proxy_retry;
 pub use proxy_retry::{RetryCondition, RetryPolicy};
 mod proxy_pass;
 pub use proxy_pass::{ProxyBuffers, ProxyPass, ProxyRedirect};
+mod rate_limit;
+pub use rate_limit::{LimitReq, RateZone};
 mod real_ip;
 pub use real_ip::RealIp;
 mod rewrite;

@@ -66,7 +66,9 @@ impl New {
     fn validate_backend(&self) -> std::result::Result<(), String> {
         let valid = match self.app {
             sites::Kind::Static => self.upstream.is_none() && self.pool.is_none(),
-            sites::Kind::Php | sites::Kind::Laravel => self.upstream.is_none(),
+            sites::Kind::Php | sites::Kind::Laravel | sites::Kind::Wordpress => {
+                self.upstream.is_none()
+            }
             sites::Kind::Proxy | sites::Kind::Python | sites::Kind::Redirect => {
                 self.pool.is_none() && self.upstream.is_some()
             }
@@ -111,6 +113,7 @@ impl New {
                 Some("--type") => {
                     current.app = match value()?.to_str() {
                         Some("static") => sites::Kind::Static,
+                        Some("wordpress") => sites::Kind::Wordpress,
                         Some("php") => sites::Kind::Php,
                         Some("laravel") => sites::Kind::Laravel,
                         Some("proxy") => sites::Kind::Proxy,
@@ -118,7 +121,7 @@ impl New {
                         Some("redirect") => sites::Kind::Redirect,
                         _ => {
                             return Err(
-                                "supported site types: static, php, laravel, python, proxy, redirect"
+                                "supported site types: static, php, wordpress, laravel, python, proxy, redirect"
                                     .into(),
                             );
                         }
@@ -166,7 +169,7 @@ impl New {
         }
         if !typed || !plaintext {
             return Err(
-                "use site new DOMAIN --type static|php|laravel|python|proxy|redirect --https off [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
+                "use site new DOMAIN --type static|php|wordpress|laravel|python|proxy|redirect --https off [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
             );
         }
         current.validate_backend()?;
@@ -195,9 +198,14 @@ pub(crate) struct Endpoint {
 impl Endpoint {
     pub(crate) fn snapshot(path: &Path, bytes: &[u8]) -> Result<Self> {
         let doc = barbican_config::parse(path, bytes)?;
-        let [server] = doc.directives.as_slice() else {
-            return Err("invalid site snapshot".into());
-        };
+        let mut blocks = doc
+            .directives
+            .iter()
+            .filter(|d| d.name.value != b"limit_req_zone");
+        let server = blocks.next().ok_or("missing site server")?;
+        if blocks.next().is_some() {
+            return Err("expected one managed server".into());
+        }
         let children = server
             .children
             .as_ref()

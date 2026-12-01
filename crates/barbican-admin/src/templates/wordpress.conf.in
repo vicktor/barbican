@@ -1,0 +1,27 @@
+# barbican:begin site v1
+limit_req_zone $binary_remote_addr zone=wp_login_{primary}:1m rate=5r/m;
+server {{
+    listen {listen};
+    server_name {names};
+    root "{root}";
+    index index.php index.html;
+    location / {{
+        try_files $uri $uri/ /index.php?$query_string;
+    }}
+    location ~ /\.(?!well-known(/|$)) {{ return 404; }}
+    location ~* ^/(xmlrpc|wp-config)\.php(/|$) {{ return 403; }}
+    location ~* ^/wp-content/uploads/.*\.php(/|$) {{ return 403; }}
+    location = /wp-login.php {{
+        limit_req zone=wp_login_{primary} burst=2 nodelay;
+        try_files $uri =404;
+{params}
+        fastcgi_pass "{endpoint}";
+    }}
+    location ~ (?-i:\.php)$ {{
+        try_files $uri =404;
+{params}
+        fastcgi_pass "{endpoint}";
+    }}
+    location ~* \.php(/|$) {{ return 404; }}
+}}
+# barbican:end site

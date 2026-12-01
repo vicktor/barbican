@@ -149,6 +149,8 @@ jobs:
         run: python3 tests/compat/application_gateways.py --uwsgi /usr/bin/uwsgi --uwsgi-plugin --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Compare direct PHP-FPM over Unix sockets and TCP with nginx
         run: python3 tests/compat/php_fpm.py --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
+      - name: Compare WordPress login throttling, PHP paths and reload continuity
+        run: python3 tests/admin/wordpress_site.py --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Install and roll back a generated PHP-FPM site
         run: python3 tests/admin/php_site.py --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Compare generated static site, cache headers and precompressed representations

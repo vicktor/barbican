@@ -15,6 +15,7 @@ pub(super) struct Routes {
     pub(super) rewrites: RewriteMode,
     pub(super) has_real_ip: bool,
     pub(super) has_gateway: bool,
+    pub(super) rate_zones: Arc<[Arc<barbican_limits::Zone>]>,
     pub(super) negotiates_gzip: bool,
     pub(super) root_count: usize,
     fastcgi_caches: Arc<HashMap<String, Arc<super::fastcgi_cache::Cache>>>,
@@ -176,7 +177,28 @@ impl Files {
 }
 
 impl Routes {
-    pub(super) fn open(config: StaticConfig) -> Result<Self, ServeError> {
+    pub(super) fn open(config: StaticConfig, previous: Option<&Self>) -> Result<Self, ServeError> {
+        let previous: HashMap<_, _> = previous
+            .into_iter()
+            .flat_map(|r| {
+                r.config
+                    .rate_zones
+                    .iter()
+                    .zip(r.rate_zones.iter())
+                    .map(|(z, state)| ((z.name.as_str(), z.bytes), state))
+            })
+            .collect();
+        let rate_zones = config
+            .rate_zones
+            .iter()
+            .map(|z| {
+                previous.get(&(z.name.as_str(), z.bytes)).map_or_else(
+                    || Arc::new(barbican_limits::Zone::new(z.bytes)),
+                    |v| Arc::clone(v),
+                )
+            })
+            .collect();
+
         let mut roots = HashMap::<PathBuf, Arc<DocumentRoot>>::new();
         let mut files = Vec::new();
         let mut pools = HashMap::new();
@@ -223,6 +245,7 @@ impl Routes {
             }));
         }
         Ok(Self {
+            rate_zones,
             rewrites: RewriteMode::for_config(&config),
             negotiates_gzip: config
                 .files()
@@ -381,6 +404,42 @@ impl Routes {
         ))))
     }
 
+    fn access(
+        &self,
+        config: &barbican_config::StaticFiles,
+        parts: &mut hyper::http::request::Parts,
+    ) -> Result<(), StatusCode> {
+        if self.has_real_ip {
+            super::real_ip::Identity::apply(&config.real_ip, parts);
+        }
+        if let Some(rule) = config.limit_req {
+            self.limit(rule, parts)?;
+        }
+        Ok(())
+    }
+
+    fn limit(
+        &self,
+        rule: barbican_config::LimitReq,
+        parts: &mut hyper::http::request::Parts,
+    ) -> Result<(), StatusCode> {
+        #[derive(Clone, Copy)]
+        struct Counted;
+        if parts.extensions.insert(Counted).is_some() {
+            return Ok(());
+        }
+        let ip = *parts
+            .extensions
+            .get::<std::net::IpAddr>()
+            .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+        let zone = &self.config.rate_zones[rule.zone];
+        if self.rate_zones[rule.zone].admit(ip, zone.rate, rule.burst) {
+            Ok(())
+        } else {
+            Err(StatusCode::SERVICE_UNAVAILABLE)
+        }
+    }
+
     fn gateway_target(
         &self,
         route: &mut RouteState<'_>,
@@ -443,9 +502,7 @@ impl Routes {
             }
             let id = route.scope;
             let config = &self.config.files()[id];
-            if self.has_real_ip {
-                super::real_ip::Identity::apply(&config.real_ip, parts);
-            }
+            self.access(config, parts)?;
             if self.has_gateway
                 && let Some(target) = self.gateway_target(route, parts)?
             {

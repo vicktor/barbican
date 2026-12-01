@@ -167,6 +167,8 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "keepalive_time",
             "keepalive_timeout",
             "least_conn",
+            "limit_req",
+            "limit_req_zone",
             "listen",
             "location",
             "map",
@@ -222,6 +224,11 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "uwsgi_pass",
         ]
     );
+}
+
+#[test]
+fn generated_matrix_matches_sorted_registry() {
+    let registry = compatibility::registry();
     for pair in registry.windows(2) {
         assert!(pair[0].name < pair[1].name);
     }
