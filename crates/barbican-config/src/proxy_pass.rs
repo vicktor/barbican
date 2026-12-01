@@ -29,7 +29,7 @@ pub struct ProxyPass {
     /// Use HTTP/1.1 on the origin socket (the nginx 1.28 default is HTTP/1.0).
     pub http11: bool,
     /// Upstream TCP socket selected by the configuration.
-    pub endpoint: SocketAddr,
+    pub endpoint: crate::Endpoint,
     /// Host header value used for the upstream request.
     pub host: HeaderValue,
     /// Replacement URI and matched location length in normalized bytes.
@@ -41,13 +41,14 @@ impl ProxyPass {
         node: &Directive,
         value: &[u8],
         location: Option<(&Matcher, &Directive)>,
+        groups: &crate::upstream::Groups,
     ) -> Result<Self, ConfigError> {
         let (location, declaration) =
             location.ok_or_else(|| error(node, "put proxy_pass in a location"))?;
         let invalid = || {
             error(
                 node,
-                "use http:// followed by a numeric IP, optional port and optional literal URI path",
+                "use http:// followed by a named upstream or numeric IP, optional IP port and optional literal URI path",
             )
         };
         let value = std::str::from_utf8(value)
@@ -60,19 +61,27 @@ impl ProxyPass {
         let split = value.find('/').unwrap_or(value.len());
         let (authority, replacement) = value.split_at(split);
         let parsed: Authority = authority.parse().map_err(|_| invalid())?;
-        let ip: IpAddr = parsed
-            .host()
-            .trim_start_matches('[')
-            .trim_end_matches(']')
-            .parse()
-            .map_err(|_| invalid())?;
-        let port = if parsed.host() == authority {
-            80
+        let (endpoint, host) = if let Some(group) = groups.get(&authority.to_ascii_lowercase()) {
+            (
+                crate::Endpoint::Group(Arc::clone(group)),
+                HeaderValue::from_str(authority).map_err(|_| invalid())?,
+            )
         } else {
-            parsed.port_u16().filter(|n| *n != 0).ok_or_else(invalid)?
+            let ip: IpAddr = parsed
+                .host()
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .parse()
+                .map_err(|_| invalid())?;
+            let port = if parsed.host() == authority {
+                80
+            } else {
+                parsed.port_u16().filter(|n| *n != 0).ok_or_else(invalid)?
+            };
+            let host = HeaderValue::from_str(if port == 80 { parsed.host() } else { authority })
+                .map_err(|_| invalid())?;
+            (crate::Endpoint::Socket(SocketAddr::new(ip, port)), host)
         };
-        let host = HeaderValue::from_str(if port == 80 { parsed.host() } else { authority })
-            .map_err(|_| invalid())?;
         let replacement = if replacement.is_empty() {
             None
         } else {
@@ -115,7 +124,7 @@ impl ProxyPass {
             request_headers: Arc::default(),
             hide_headers: Arc::default(),
             pass_headers: Arc::default(),
-            endpoint: SocketAddr::new(ip, port),
+            endpoint,
             host,
             replacement,
         })

@@ -15,6 +15,7 @@ pub(super) struct Routes {
     pub(super) has_rewrite_or_errors: bool,
     pub(super) has_proxy: bool,
     pub(super) root_count: usize,
+    pub(super) pools: Arc<HashMap<String, Arc<super::pool::Pool>>>,
 }
 
 pub(super) struct RouteState<'a> {
@@ -85,7 +86,15 @@ impl Routes {
     pub(super) fn open(config: StaticConfig) -> Result<Self, ServeError> {
         let mut roots = HashMap::<PathBuf, Arc<DocumentRoot>>::new();
         let mut files = Vec::new();
+        let mut pools = HashMap::new();
         for policy in config.files() {
+            if let Some(pass) = &policy.proxy_pass
+                && let barbican_config::Endpoint::Group(group) = &pass.endpoint
+            {
+                pools
+                    .entry(group.name.clone())
+                    .or_insert_with(|| Arc::new(super::pool::Pool::new(Arc::clone(group))));
+            }
             let Some(path) = &policy.root else {
                 files.push(None);
                 continue;
@@ -113,6 +122,7 @@ impl Routes {
             config: Arc::new(config),
             files: files.into(),
             root_count: roots.len(),
+            pools: Arc::new(pools),
         })
     }
 

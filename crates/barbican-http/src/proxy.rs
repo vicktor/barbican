@@ -14,6 +14,7 @@ use std::sync::Arc;
 pub(super) struct Payload(pub(super) Bytes);
 
 pub(super) struct Upstream {
+    pub(super) pool: Option<Arc<crate::pool::Pool>>,
     pub(super) pass: Arc<ProxyPass>,
     pub(super) path: PathAndQuery,
     pub(super) parts: Parts,
@@ -29,21 +30,8 @@ impl Upstream {
             .extensions
             .remove::<Payload>()
             .map_or_else(Bytes::new, |p| p.0);
-        let method = self.parts.method;
-        let origin = Origin::new(self.pass.endpoint, self.pass.host.clone()).response_headers(
-            Arc::clone(&self.pass.hide_headers),
-            Arc::clone(&self.pass.pass_headers),
-        );
-        let mut origin = if self.pass.http11 {
-            origin.http11()
-        } else {
-            origin
-        };
-        origin.set_headers(self.overrides);
-        let mut response = match origin
-            .exchange(method.clone(), self.path, self.parts.headers, body)
-            .await
-        {
+        let method = self.parts.method.clone();
+        let mut response = match self.forward(&method, body).await {
             Ok(response) => response,
             Err(error) => {
                 let status = match error {
@@ -68,6 +56,60 @@ impl Upstream {
             .entry(SERVER)
             .or_insert(HeaderValue::from_static("Barbican"));
         (response, if intercept { self.resume } else { None })
+    }
+    fn origin(&self, addr: std::net::SocketAddr) -> Origin {
+        let origin = Origin::new(addr, self.pass.host.clone()).response_headers(
+            Arc::clone(&self.pass.hide_headers),
+            Arc::clone(&self.pass.pass_headers),
+        );
+        if self.pass.http11 {
+            origin.http11()
+        } else {
+            origin
+        }
+    }
+
+    async fn forward(
+        &mut self,
+        method: &Method,
+        body: Bytes,
+    ) -> Result<StaticResponse, ProxyError> {
+        if let barbican_config::Endpoint::Socket(address) = self.pass.endpoint {
+            let mut origin = self.origin(address);
+            origin.set_headers(std::mem::take(&mut self.overrides));
+            return origin
+                .exchange(
+                    method.clone(),
+                    self.path.clone(),
+                    std::mem::take(&mut self.parts.headers),
+                    body,
+                )
+                .await;
+        }
+        let unavailable =
+            || ProxyError::Socket(std::io::Error::other("no available upstream peer"));
+        let pool = self.pool.as_ref().ok_or_else(unavailable)?;
+        let mut tried = 0_u64;
+        while let Some((index, address)) = pool.select(tried) {
+            tried |= 1_u64 << index;
+            let mut origin = self.origin(address);
+            origin.set_headers(self.overrides.clone());
+            let response = origin
+                .exchange(
+                    method.clone(),
+                    self.path.clone(),
+                    self.parts.headers.clone(),
+                    body.clone(),
+                )
+                .await;
+            if matches!(response, Err(ProxyError::Socket(_))) {
+                // Socket errors are produced only by connect, before request bytes are written.
+                pool.failed(index);
+            } else {
+                return response;
+            }
+        }
+        Err(unavailable())
     }
 }
 

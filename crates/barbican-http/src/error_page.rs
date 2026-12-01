@@ -114,6 +114,12 @@ impl Routes {
                             remaining: route.remaining,
                         });
                         return Err(Box::new(crate::proxy::Upstream {
+                            pool: match &pass.endpoint {
+                                barbican_config::Endpoint::Socket(_) => None,
+                                barbican_config::Endpoint::Group(group) => {
+                                    self.pools.get(&group.name).cloned()
+                                }
+                            },
                             pass,
                             path,
                             parts,

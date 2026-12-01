@@ -15,8 +15,10 @@ addresses and configurable upstream HTTP/1.0 or HTTP/1.1. The nginx comparison c
 request header overrides, response filtering, duplicate cookies, frontend keep-alive, redirect rewriting, origin error interception and configured gateway error pages. [Configuration example](docs/configuration.md#literal-http-reverse-proxy) ·
 [Proxy verification](docs/validation.md#http-reverse-proxy-reference)
 
-The [upstream reference](docs/validation.md#named-upstream-reference) records
-nginx’s weighted distribution and failover for the next implementation milestone.
+Named HTTP upstreams support weighted round robin, disabled peers and backup
+servers. With weights 3:1 both daemons chose the same peer for every request,
+and the backup served the next request when the primary stopped listening.
+[Upstream verification](docs/validation.md#named-upstream-reference)
 
 ## Try it locally
 
@@ -140,7 +142,7 @@ as nginx resolves them. -T preserves raw file contents, including non-UTF-8 byte
 
 Strict -t validates the supported static configuration and rejects unimplemented
 semantics. Explicit barbican_compat lenient checks syntax and loading with
-warnings. Startup always requires a supported configuration. TLS, upstream pools and the administration CLI are scheduled for later work.
+warnings. Startup always requires a supported configuration. TLS, upstream connection pooling and the administration CLI are scheduled for later work.
 See [parser scope and limits](docs/configuration.md), [phase 1 status](docs/phase-1-status.md)
 and [executed verification](docs/validation.md). No 100% compatibility claim is made.
 

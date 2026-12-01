@@ -7,6 +7,7 @@ mod error_page;
 mod lifecycle;
 mod listeners;
 mod pending;
+mod pool;
 mod proxy;
 mod ranges;
 mod redirect;

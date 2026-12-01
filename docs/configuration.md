@@ -424,7 +424,7 @@ produces 502. An expired upstream deadline produces 504. Proxy exchanges
 always contact the origin separately for each client request.
 
 The first implementation accepts fixed-length request bodies. DNS names,
-TLS origins, WebSockets, upstream pools and streaming bodies are pending.
+TLS origins, WebSockets, upstream connection reuse and streaming bodies are pending.
 Put `try_files` in a separate location that falls back to the proxy.
 Origin Location and Refresh fields use nginx's default prefix rewrite. A local
 replacement in Location uses the public host and listening port. Refresh
@@ -463,3 +463,23 @@ through. Gateway failures raised by Barbican use the effective error pages
 even with interception disabled. URI redirects convert POST to GET and preserve
 HEAD. Named handlers retain the method. The internal redirect limit applies
 across the entire exchange.
+
+### Named HTTP upstreams
+
+Define a group in `http` and use its name wherever a proxy location would
+otherwise specify a numeric origin. For example:
+
+```nginx
+upstream app {
+    server 127.0.0.1:9001 weight=3;
+    server 127.0.0.1:9002;
+    server 127.0.0.1:9003 backup;
+}
+```
+
+With `proxy_pass http://app;` the origin Host defaults to `app`. Locations
+using a group share its smooth weighted round-robin state within the serving
+generation. A peer marked `down` receives no traffic. If connecting to a
+primary fails, Barbican tries the remaining eligible primaries before trying
+standbys. A refusal occurs before any request bytes reach the peer. The
+group supports up to 64 numeric TCP peers and weights from 1 to 65535.

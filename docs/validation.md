@@ -750,3 +750,7 @@ field. The peer marked down received no requests. In a separate group the
 primary served the first request. After its listening socket closed, the
 backup served the next two requests on the existing frontend connection.
 Run `python3 tests/compat/upstream_http.py --nginx /path/to/nginx`.
+
+Barbican passed the same sequence and failover assertions through its normal
+CLI on macOS and Debian 13 arm64. The CI differential runs both executables. Add
+`--barbican /path/to/barbican` to the command above to repeat the comparison.

@@ -81,7 +81,7 @@ Startup always validates the complete serving configuration.
 | `proxy_http_version` | Supported within the stated scope | Upstream HTTP/1.0 (default) or HTTP/1.1, inherited from http, server and location. The default upstream Connection header remains close. |
 | `proxy_intercept_errors` | Supported within the stated scope | Apply configured error_page mappings to upstream error statuses when on. Defaults to off. Locally generated gateway failures enter normal error handling. |
 | `proxy_next_upstream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `proxy_pass` | Supported within the stated scope | Literal HTTP origins with numeric IP addresses in locations. Optional literal replacement paths in prefix and exact locations. Bounded buffered exchanges, fixed-length request bodies. |
+| `proxy_pass` | Supported within the stated scope | Literal HTTP origins with numeric IP addresses or named upstream groups in locations. Optional literal replacement paths in prefix and exact locations. Bounded buffered exchanges, fixed-length request bodies. |
 | `proxy_pass_header` | Supported within the stated scope | Pass literal end-to-end origin fields, including Server and Date. Local pass lists replace inherited pass lists and take priority over hiding. |
 | `proxy_protocol` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_read_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -101,7 +101,7 @@ Startup always validates the complete serving configuration.
 | `secure_link` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `send_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `sendfile` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `server` | Supported within the stated scope | Name-based virtual servers grouped by listen address and port. Each socket has its own default. |
+| `server` | Supported within the stated scope | Name-based virtual servers grouped by listen address and port. Inside an upstream, numeric TCP peers support weight, backup and down. |
 | `server_name` | Supported within the stated scope | Exact names, empty names, leading/trailing wildcards, .domain and ordered PCRE2 patterns. |
 | `server_tokens` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `set` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -129,7 +129,7 @@ Startup always validates the complete serving configuration.
 | `tcp_nopush` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `try_files` | Supported within the stated scope | Ordered file/directory probes at server or location scope, URI or named fallback, or =status. Supports $uri and query arguments. |
 | `types` | Supported within the stated scope | Literal type/subtype and extension mappings in http, server and location. A local table replaces its inherited table. Empty and repeated blocks and included MIME tables are supported. |
-| `upstream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `upstream` | Supported within the stated scope | Named HTTP groups with numeric TCP peers, weighted round robin, down and backup. Refused connections can fail over before any request bytes are sent. |
 | `user` | Supported within the stated scope | Main-context account and optional group. Linux root startup drops credentials before serving; unprivileged startup warns and ignores the directive. |
 | `uwsgi_param` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `uwsgi_pass` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

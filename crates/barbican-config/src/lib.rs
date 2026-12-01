@@ -22,6 +22,8 @@ mod return_rule;
 mod routing;
 mod static_config;
 pub use return_rule::ReturnRule;
+mod upstream;
+pub use upstream::{Endpoint, Peer, UpstreamGroup};
 mod try_files;
 pub use try_files::{Fallback, PathExpression, TryFiles};
 

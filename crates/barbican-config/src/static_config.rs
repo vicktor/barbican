@@ -187,6 +187,7 @@ pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig
 
 #[derive(Default)]
 struct CompileState {
+    groups: crate::upstream::Groups,
     warnings: Vec<Diagnostic>,
     log_paths: BTreeSet<PathBuf>,
 }
@@ -264,7 +265,14 @@ pub(crate) fn compile_optional(
         return Ok(None);
     };
     let children = block(http)?;
-    let mut http_files = settings(children, prefix, &[b"server"], None, &mut state)?;
+    state.groups = crate::upstream::groups(children)?;
+    let mut http_files = settings(
+        children,
+        prefix,
+        &[b"server", b"upstream"],
+        None,
+        &mut state,
+    )?;
     http_files
         .error_logs
         .get_or_insert_with(|| Arc::clone(&daemon_logs));
@@ -724,7 +732,7 @@ fn settings(
                 let table = files.types.get_or_insert_with(Arc::default);
                 add_types(node, Arc::make_mut(table), &mut state.warnings)?;
             } else {
-                files.apply(node, prefix, location)?;
+                files.apply(node, prefix, location, &state.groups)?;
             }
         }
     }
@@ -855,6 +863,7 @@ impl FileSettings {
         node: &Directive,
         prefix: &Path,
         location: Option<(&Matcher, &Directive)>,
+        groups: &crate::upstream::Groups,
     ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
             b"proxy_hide_header" => {
@@ -886,7 +895,7 @@ impl FileSettings {
                 set_once(&mut self.proxy_http11, http11, node)
             }
             b"proxy_pass" => {
-                let origin = crate::ProxyPass::compile(node, argument(node)?, location)?;
+                let origin = crate::ProxyPass::compile(node, argument(node)?, location, groups)?;
                 set_once(&mut self.proxy_pass, origin, node)
             }
             b"error_page" => crate::ErrorPage::add(
