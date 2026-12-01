@@ -4,7 +4,9 @@ A sandboxed daemon serving a TCP FastCGI location requires Landlock ABI 4.
 Each effective `fastcgi_pass`, including a resolved named pool, adds its
 numeric loopback address to the startup policy. Seccomp admits TCP stream
 sockets for the required address families and allows `connect` for this
-profile. Landlock permits TCP connections to the configured destination ports.
+profile. Socket creation admits the default TCP protocol and explicit TCP. The
+signal driver can create a connected Unix stream pair. Application writes use
+connected streams. Landlock permits TCP connections to the configured destination ports.
 A static-only daemon continues to deny outbound connect and requires ABI 3.
 
 Landlock TCP network rules operate on destination ports across addresses.

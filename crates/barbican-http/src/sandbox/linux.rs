@@ -99,7 +99,6 @@ const BASE_CALLS: &[i64] = &[
     libc::SYS_getdents64,
     libc::SYS_getcwd,
     libc::SYS_dup,
-    libc::SYS_socketpair,
     libc::SYS_bind,
     libc::SYS_listen,
     libc::SYS_accept4,
@@ -110,8 +109,6 @@ const BASE_CALLS: &[i64] = &[
     libc::SYS_shutdown,
     libc::SYS_recvfrom,
     libc::SYS_recvmsg,
-    libc::SYS_sendto,
-    libc::SYS_sendmsg,
     libc::SYS_epoll_create1,
     libc::SYS_epoll_ctl,
     libc::SYS_epoll_pwait,
@@ -198,7 +195,7 @@ fn restrict_arguments(
     policy: &Policy,
 ) -> io::Result<()> {
     use seccompiler::{
-        SeccompCmpArgLen::Dword,
+        SeccompCmpArgLen::{Dword, Qword},
         SeccompCmpOp::{Eq, MaskedEq},
         SeccompCondition, SeccompRule,
     };
@@ -212,6 +209,20 @@ fn restrict_arguments(
     );
     // The PID lifecycle checks whether a stale PID still exists with signal zero.
     rules.insert(libc::SYS_kill, vec![rule(vec![condition(1, Eq, 0)?])?]);
+    // Frontend and pool writes use connected streams.
+    let send_flags =
+        u64::from((libc::MSG_NOSIGNAL | libc::MSG_DONTWAIT | libc::MSG_MORE).cast_unsigned());
+    rules.insert(
+        libc::SYS_sendto,
+        vec![rule(vec![
+            condition(3, MaskedEq(!send_flags), 0)?,
+            SeccompCondition::new(4, Qword, Eq, 0).map_err(io::Error::other)?,
+        ])?],
+    );
+    rules.insert(
+        libc::SYS_sendmsg,
+        vec![rule(vec![condition(2, MaskedEq(!send_flags), 0)?])?],
+    );
     let mut sockets = Vec::new();
     for family in [
         policy.ipv4.then_some(libc::AF_INET),
@@ -220,15 +231,32 @@ fn restrict_arguments(
     .into_iter()
     .flatten()
     {
-        sockets.push(rule(vec![
-            condition(0, Eq, u64::from(family.cast_unsigned()))?,
+        for protocol in [0, libc::IPPROTO_TCP] {
+            sockets.push(rule(vec![
+                condition(0, Eq, u64::from(family.cast_unsigned()))?,
+                condition(
+                    1,
+                    MaskedEq(0xf),
+                    u64::from(libc::SOCK_STREAM.cast_unsigned()),
+                )?,
+                condition(2, Eq, u64::from(protocol.cast_unsigned()))?,
+            ])?);
+        }
+    }
+    // Tokio's Unix signal driver uses a connected local stream pair.
+    rules.insert(
+        libc::SYS_socketpair,
+        vec![rule(vec![
+            condition(0, Eq, u64::from(libc::AF_UNIX.cast_unsigned()))?,
             condition(
                 1,
                 MaskedEq(0xf),
                 u64::from(libc::SOCK_STREAM.cast_unsigned()),
             )?,
-        ])?);
-    }
+            condition(2, Eq, 0)?,
+        ])?],
+    );
+
     if !sockets.is_empty() {
         rules.insert(libc::SYS_socket, sockets);
     }
@@ -259,6 +287,13 @@ mod tests {
         std::thread::spawn(move || {
             seccompiler::apply_filter(&filter).map_err(io::Error::other)?;
             listener.accept()?;
+            std::os::unix::net::UnixStream::pair()?;
+            assert_eq!(
+                std::os::unix::net::UnixDatagram::pair()
+                    .unwrap_err()
+                    .raw_os_error(),
+                Some(libc::ENOSYS)
+            );
             let denied_family = TcpListener::bind(("::1", 0)).unwrap_err();
             assert_eq!(denied_family.raw_os_error(), Some(libc::ENOSYS));
             let denied = TcpStream::connect(address).unwrap_err();
