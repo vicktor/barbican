@@ -331,6 +331,12 @@ document root and alias base. It reports world-writable or missing directories
 as errors, flags group writes for review and detects replacement with a
 symlink. [Filesystem diagnostic test](../tests/admin/doctor.py)
 
+The v3 permission journal pins each directory by device, inode and creation
+time and records owner, group and mode. Apply, selective undo, full undo and
+transaction rollback passed on local fixtures. Both macOS and Debian 13 ARM64
+recovered a prepared transaction after process exit and refused a replacement
+directory. [Permission transaction](adr/035-permission-transactions.md)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

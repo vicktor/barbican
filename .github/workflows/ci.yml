@@ -208,6 +208,7 @@ jobs:
       - run: python3 tests/admin/migrate.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/admin/secure_methods.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/admin/secure_hsts.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
+      - run: python3 tests/admin/secure_fs.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/admin/secure_headers.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/security_headers.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/http_access.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"

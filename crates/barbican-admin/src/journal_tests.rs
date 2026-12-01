@@ -169,6 +169,22 @@ fn exit_before_commit() {
         journal.rollback(&id, || std::process::exit(79)).unwrap();
         panic!("rollback did not reach verification");
     }
+    if std::env::var_os("BARBICAN_JOURNAL_PERMISSIONS").is_some() {
+        let path = base.join("www").canonicalize().unwrap();
+        let change = crate::PermissionChange::restrict("app.test", &path, 0o022)
+            .unwrap()
+            .unwrap();
+        journal
+            .apply_permissions(
+                &Journal::new_id().unwrap(),
+                &changes(),
+                &[],
+                &[change],
+                || std::process::exit(79),
+            )
+            .unwrap();
+        panic!("permission transaction did not reach verification");
+    }
     journal
         .apply(&changes(), || std::process::exit(79))
         .unwrap();
@@ -378,5 +394,40 @@ fn staged_creation_recovers_after_exit() -> Result<(), Box<dyn std::error::Error
         journal.rollback(&records[0].id, || Ok(()))?;
         assert!(!root.join("site").exists() && !root.join("certificate").exists());
     }
+    Ok(())
+}
+
+#[test]
+fn permissions_recover_after_process_exit_and_recheck_identity()
+-> Result<(), Box<dyn std::error::Error>> {
+    let f = Fixture::new()?;
+    let content = f.0.join("www");
+    fs::create_dir(&content)?;
+    fs::set_permissions(&content, fs::Permissions::from_mode(0o775))?;
+    let child = Command::new(std::env::current_exe()?)
+        .args(["--ignored", "--exact", "journal_tests::exit_before_commit"])
+        .env("BARBICAN_JOURNAL_CHILD", &f.0)
+        .env("BARBICAN_JOURNAL_PERMISSIONS", "1")
+        .output()?;
+    assert_eq!(child.status.code(), Some(79));
+    let state = f.0.join("state");
+    let records = history(&state)?;
+    assert_eq!(records.len(), 1);
+    let r = &records[0];
+    assert!(r.status == Status::Prepared && r.version == 3);
+    assert_eq!(fs::metadata(&content)?.mode() & 0o777, 0o755);
+    let saved = f.0.join("saved");
+    fs::rename(&content, &saved)?;
+    fs::create_dir(&content)?;
+    fs::set_permissions(&content, fs::Permissions::from_mode(0o755))?;
+    let mut journal = f.open()?;
+    assert!(journal.rollback(&r.id, || Ok(())).is_err());
+    committed(&f.0.join("root"))?;
+    assert_eq!(fs::metadata(&content)?.mode() & 0o777, 0o755);
+    fs::remove_dir(&content)?;
+    fs::rename(&saved, &content)?;
+    journal.rollback(&r.id, || original(&f.0.join("root")))?;
+    assert_eq!(fs::metadata(&content)?.mode() & 0o777, 0o775);
+    assert!(history(&state)?[0].status == Status::RolledBack);
     Ok(())
 }

@@ -64,6 +64,8 @@ struct Manifest {
     root_device: u64,
     root_inode: u64,
     entries: Vec<Entry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    permissions: Vec<crate::PermissionChange>,
 }
 
 impl Entry {
@@ -169,6 +171,15 @@ fn identity(fd: &File) -> Result<(u64, u64), Error> {
 }
 
 fn save_manifest(dir: &File, manifest: &Manifest) -> Result<(), Error> {
+    match manifest.record.status {
+        Status::Committed => {
+            crate::permissions::pin(&manifest.permissions, Some(true))?;
+        }
+        Status::RolledBack => {
+            crate::permissions::pin(&manifest.permissions, Some(false))?;
+        }
+        Status::Prepared | Status::Reverting => {}
+    }
     let data = serde_json::to_vec(manifest)
         .map_err(|_| Error::Invalid("cannot encode transaction manifest"))?;
     if data.len() as u64 > MAX_MANIFEST {
@@ -396,18 +407,97 @@ impl Journal {
         links: &[(&Path, &Path)],
         mut verify: impl FnMut() -> Result<(), Error>,
     ) -> Result<Option<Record>, Error> {
-        let Some((dir, mut manifest)) = self.prepare_transaction(changes, expected, links, 1)?
-        else {
+        let prepared = self.prepare_transaction(changes, expected, links, 1, &[], None)?;
+        self.commit_prepared(prepared, &mut verify)
+    }
+
+    /// Reserve an opaque identifier for a transaction referenced by a site marker.
+    ///
+    /// # Errors
+    /// Returns an error if system entropy is unavailable.
+    pub fn new_id() -> Result<String, Error> {
+        let mut random = [0u8; 16];
+        aws_lc_rs::rand::fill(&mut random)
+            .map_err(|_| Error::Invalid("transaction entropy unavailable"))?;
+        Ok(format!("tx-{:032x}", u128::from_be_bytes(random)))
+    }
+
+    /// Commit site files and directory metadata together under the approved v3 format.
+    ///
+    /// # Errors
+    /// Refuses changed objects, non-private history, conflicts or an unsuccessful health check.
+    pub fn apply_permissions(
+        &mut self,
+        id: &str,
+        changes: &[Change],
+        expected: &[ExpectedFile<'_>],
+        permissions: &[crate::PermissionChange],
+        mut verify: impl FnMut() -> Result<(), Error>,
+    ) -> Result<Option<Record>, Error> {
+        if permissions.is_empty()
+            || id.len() != 35
+            || !id
+                .strip_prefix("tx-")
+                .is_some_and(|s| s.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            return Err(Error::Invalid(
+                "expected permission changes and a generated transaction identifier",
+            ));
+        }
+        let prepared =
+            self.prepare_transaction(changes, expected, &[], 3, permissions, Some(id))?;
+        self.commit_prepared(prepared, &mut verify)
+    }
+
+    fn commit_prepared(
+        &self,
+        prepared: Option<(File, Manifest)>,
+        verify: &mut impl FnMut() -> Result<(), Error>,
+    ) -> Result<Option<Record>, Error> {
+        let Some((dir, mut manifest)) = prepared else {
             return Ok(None);
         };
-        let result = self.install(&dir, &manifest, true).and_then(|()| verify());
-        if let Err(failure) = result {
-            self.restore(&dir, &mut manifest, &mut verify)?;
+        if let Err(failure) = self.install(&dir, &manifest, true).and_then(|()| verify()) {
+            if let Err(recovery) = self.restore(&dir, &mut manifest, verify) {
+                return Err(Error::SiteTransaction {
+                    id: manifest.record.id,
+                    state: "recovery required",
+                    source: Box::new(recovery),
+                });
+            }
             return Err(failure);
         }
         manifest.record.status = Status::Committed;
-        save_manifest(&dir, &manifest)?;
+        save_manifest(&dir, &manifest).map_err(|error| Error::SiteTransaction {
+            id: manifest.record.id.clone(),
+            state: "check durable history",
+            source: Box::new(error),
+        })?;
         Ok(Some(manifest.record))
+    }
+
+    /// Read the committed permission intent for one previously managed site.
+    ///
+    /// # Errors
+    /// Rejects incompatible, incomplete or unrelated transactions.
+    pub fn site_permissions(
+        &self,
+        id: &str,
+        site: &str,
+    ) -> Result<Vec<crate::PermissionChange>, Error> {
+        let (_, manifest) = self.load_transaction(id)?;
+        let selected: Vec<_> = manifest
+            .permissions
+            .into_iter()
+            .filter(|p| p.site() == site)
+            .collect();
+        if manifest.record.status != Status::Committed || selected.is_empty() {
+            return Err(Error::Invalid(
+                "no committed permission record for this site",
+            ));
+        }
+        crate::permissions::pin(&selected, Some(true))?;
+        Ok(selected)
     }
 
     fn prepare_transaction(
@@ -416,15 +506,15 @@ impl Journal {
         expected: &[ExpectedFile<'_>],
         links: &[(&Path, &Path)],
         version: u32,
+        permissions: &[crate::PermissionChange],
+        transaction_id: Option<&str>,
     ) -> Result<Option<(File, Manifest)>, Error> {
-        if changes.len() > 128 {
+        crate::permissions::pin(permissions, Some(false))?;
+        if changes.len() + permissions.len() > 128 {
             return Err(Error::Invalid("too many paths in one transaction"));
         }
         self.ensure_ready()?;
-        let mut random = [0u8; 16];
-        aws_lc_rs::rand::fill(&mut random)
-            .map_err(|_| Error::Invalid("transaction entropy unavailable"))?;
-        let id = format!("tx-{:032x}", u128::from_be_bytes(random));
+        let id = transaction_id.map_or_else(Self::new_id, |id| Ok(id.to_owned()))?;
         let mut manifest = Manifest {
             record: Record {
                 version,
@@ -434,6 +524,7 @@ impl Journal {
             root_device: self.identity.0,
             root_inode: self.identity.1,
             entries: Vec::new(),
+            permissions: permissions.to_vec(),
         };
         let mut paths = BTreeSet::new();
         let mut snapshots = Vec::new();
@@ -483,7 +574,7 @@ impl Journal {
                 after,
             });
         }
-        if manifest.entries.is_empty() {
+        if manifest.entries.is_empty() && permissions.is_empty() {
             return Ok(None);
         }
         // This directory is invisible to history readers until all snapshots and intent are durable.
@@ -534,7 +625,7 @@ impl Journal {
             })
             .collect::<Vec<_>>();
         let (dir, mut manifest) = self
-            .prepare_transaction(initial, &expected, &[], 2)?
+            .prepare_transaction(initial, &expected, &[], 2, &[], None)?
             .ok_or(Error::Invalid("empty provisional creation"))?;
         let result = (|| {
             self.install(&dir, &manifest, true)?;
@@ -624,6 +715,7 @@ impl Journal {
     }
 
     fn install(&self, dir: &File, manifest: &Manifest, forward: bool) -> Result<(), Error> {
+        let permissions = crate::permissions::pin(&manifest.permissions, None)?;
         let mut plan = Vec::with_capacity(manifest.entries.len());
         let mut size = 0;
         let mut paths = BTreeSet::new();
@@ -674,6 +766,9 @@ impl Journal {
             // once its certificate exists; unlink it first when restoring the old tree.
             plan.sort_by_key(|(_, _, _, _, _, order)| if forward { *order } else { 2 - order });
         }
+        for permission in permissions {
+            permission.install(forward)?;
+        }
         for (target, current, wanted, bytes, stage, _) in plan {
             if target.capture()?.0 != current {
                 return Err(Error::Invalid("managed entry changed before replacement"));
@@ -711,13 +806,14 @@ impl Journal {
         let data = read_file(&dir, "manifest.json", 1024 * 1024)?;
         let manifest: Manifest = serde_json::from_slice(&data)
             .map_err(|_| Error::Invalid("invalid recovery manifest"))?;
-        if !matches!(manifest.record.version, 1 | 2)
-            || (manifest.record.version == 1
+        if !matches!(manifest.record.version, 1..=3)
+            || (manifest.record.version == 3) == manifest.permissions.is_empty()
+            || (manifest.record.version != 2
                 && manifest.entries.iter().any(|e| e.provisional.is_some()))
             || manifest.record.id != id
             || self.identity != (manifest.root_device, manifest.root_inode)
-            || manifest.entries.is_empty()
-            || manifest.entries.len() > 128
+            || manifest.entries.is_empty() && manifest.permissions.is_empty()
+            || manifest.entries.len() + manifest.permissions.len() > 128
         {
             return Err(Error::Invalid(
                 "incompatible transaction or configuration root",
@@ -747,6 +843,13 @@ impl Journal {
                 .any(|r| r.status.pending())
         {
             return Err(Error::Invalid("recover the pending transaction first"));
+        }
+        crate::permissions::pin(
+            &manifest.permissions,
+            (status == Status::Committed).then_some(true),
+        )?;
+        for permission in &manifest.permissions {
+            inspect(permission.path(), &[], &[])?;
         }
         let mut size = 0;
         let mut paths = BTreeSet::new();
@@ -797,6 +900,7 @@ impl Journal {
         }
         let mut failure = None;
         if manifest.record.status == Status::Committed {
+            crate::permissions::pin(&manifest.permissions, Some(true))?;
             let mut size = 0;
             for (i, e) in manifest.entries.iter().enumerate() {
                 if self.target(&e.path)?.capture()?.0 != e.after {

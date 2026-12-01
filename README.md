@@ -50,6 +50,8 @@ The `hide` measure returns 404 for hidden paths and backup files, while allowing
 
 Use `barbican secure DOMAIN --only redirect --dry-run` to preview a permanent HTTP 301 to the site's canonical HTTPS name. [Managed HTTPS redirection](docs/administration.md#redirect-http-to-the-canonical-https-site)
 
+Preview `barbican secure DOMAIN --only fs --dry-run` to see which document roots and alias directories allow group or other writes. The v3 journal checks filesystem identity before restoring permissions. [Directory permissions and recovery](docs/administration.md#manage-content-directory-permissions)
+
 Before migrating an nginx installation, run `barbican migrate --from /etc/nginx --json` to see each directive's matrix entry and the first strict compilation blocker with its source location. [Assess an nginx configuration](docs/administration.md#assess-an-nginx-configuration)
 
 The Linux daemon and scheduled renewal service share systemd restrictions on system calls, kernel settings, clock changes and namespace creation. [Packaged units](packaging/README.md)

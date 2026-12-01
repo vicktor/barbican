@@ -401,6 +401,24 @@ separately. A non-PHP site has no handlers to change. Apply changes to shared
 handler includes at their source. Use `secure DOMAIN --undo php --yes` for
 selective removal. [PHP and Laravel comparison](../tests/admin/php_site.py) · [WordPress comparison](../tests/admin/wordpress_site.py)
 
+### Manage content directory permissions
+
+Preview `barbican secure DOMAIN --only fs --dry-run` to see the before and
+after modes for effective document roots and alias bases. Apply with `--yes`
+to remove group and other write access. Review deployment group access first.
+The operation changes those directories themselves and preserves child files,
+including writable upload directories. A shared content root requires
+coordination with its other sites. Owner write access and ACLs require separate
+review.
+
+Use `secure DOMAIN --undo fs --yes` for selective removal or `rollback ID` to
+restore the whole transaction. Both require the recorded filesystem identity,
+owner, group and mode. A changed inode, symlink or unexpected mode stops the
+operation before installation. If an operation is interrupted, use `history`
+to find the pending ID and `rollback ID --dry-run` to inspect recovery.
+Supply the real directory path when a parent is a symbolic link. Filesystems
+must expose creation time. [v3 history](adr/035-permission-transactions.md)
+
 ### Remaining profile scope
 
 The implemented standalone measures are described above. The roadmap also calls
@@ -414,7 +432,7 @@ for named profiles (`modern`, `intermediate` and `strict`) and additional measur
 - limits: body/time/request/connection limits, including login endpoints.
 - realip: official HTTPS-fetched Cloudflare ranges, cached and updated through
   --update-cloudflare-ips, CF-Connecting-IP; optional direct-access rejection.
-- fs: protect keys (0600, root), configs and site roots; only declared writable
+- fs: protect managed ACME keys (0600, service account), preserve external key custody and protect configs and site roots; only declared writable
   directories may be writable by www-data.
 
 Show changes and risks before applying. Measures that may make a site inaccessible

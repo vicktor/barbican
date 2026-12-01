@@ -1,4 +1,5 @@
 //! Plan changes inside per-measure ownership markers.
+pub(super) mod fs;
 pub(super) mod headers;
 mod php;
 pub(super) mod redirect;
@@ -10,6 +11,7 @@ use zeroize::Zeroizing;
 pub(super) enum Measure {
     Headers,
     Hsts,
+    Fs,
     Php,
     Hide,
     Methods,
@@ -23,17 +25,19 @@ impl Measure {
             Self::Hsts,
             Self::Hide,
             Self::Methods,
+            Self::Fs,
             Self::Php,
             Self::Redirect,
         ]
         .into_iter()
         .find(|measure| Some(measure.name()) == value)
-        .ok_or_else(|| "select headers, hsts, methods, hide, php or redirect".into())
+        .ok_or_else(|| "select fs, headers, hsts, methods, hide, php or redirect".into())
     }
 
     fn name(self) -> &'static str {
         match self {
             Self::Headers => "headers",
+            Self::Fs => "fs",
             Self::Php => "php",
             Self::Hsts => "hsts",
             Self::Methods => "methods",
@@ -82,7 +86,9 @@ const HIDE_END: &[u8] = b"# barbican:end secure hide\n";
 
 fn validate_block(path: &Path, content: &[u8], measure: Measure) -> Result<()> {
     match measure {
-        Measure::Headers | Measure::Hsts => return Err("expected a standalone guard".into()),
+        Measure::Fs | Measure::Headers | Measure::Hsts => {
+            return Err("expected a standalone guard".into());
+        }
         Measure::Php => php::validate(path, content)?,
         Measure::Redirect => redirect::validate(content)?,
         Measure::Hide => {
@@ -278,7 +284,7 @@ fn server_guard(
             }
             method_guard(allowed.ok_or("missing method list")?)
         }
-        Measure::Headers | Measure::Hsts | Measure::Redirect | Measure::Php => {
+        Measure::Fs | Measure::Headers | Measure::Hsts | Measure::Redirect | Measure::Php => {
             return Err("expected a site guard".into());
         }
     };
@@ -359,6 +365,7 @@ pub(super) fn apply(
                     let policy = policy.as_ref().ok_or("missing header policy")?;
                     policy.plan(&doc, path, server, &inherited, &mut edits)?;
                 }
+                Measure::Fs => return Err("expected a filesystem permission plan".into()),
                 Measure::Php => php::plan(&doc, path, &bytes, http, server, &mut edits)?,
                 Measure::Redirect => return Err("unexpected redirect in application scope".into()),
                 Measure::Methods | Measure::Hide => {

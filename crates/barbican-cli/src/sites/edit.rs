@@ -1,5 +1,10 @@
 //! Edit a private working copy and commit it only if the original still matches.
-use super::{ChangeSite, Endpoint, Options, Path, Result, sites, verify};
+use super::{
+    ChangeSite, Endpoint, Options, Path, Result,
+    change::Operation,
+    secure::{Measure, fs::Transaction},
+    sites, verify,
+};
 use barbican_admin::{Change, Desired, ExpectedFile, Journal};
 use std::{
     fs::{self, File, OpenOptions},
@@ -145,13 +150,30 @@ struct Plan {
     diff: String,
 }
 
-fn plan(opts: &Options, req: &ChangeSite, name: &str, path: &Path) -> Result<Option<Plan>> {
+fn plan(
+    opts: &Options,
+    req: &ChangeSite,
+    name: &str,
+    path: &Path,
+    txn: &mut Transaction<'_>,
+) -> Result<Option<Plan>> {
     let (before, mode) = sites::configuration(&opts.prefix, name)?;
     let range = sites::managed_section(&before)?.ok_or("expected a managed site file")?;
     let secure = req.operation != super::change::Operation::Edit;
+    let first = txn.permissions.len();
     let new = if secure {
         Endpoint::snapshot(path, &before)?;
-        super::secure::apply(opts, path, &before[range.clone()], req, name)?
+        let original = &before[range.clone()];
+        match req.operation {
+            Operation::Secure(Measure::Fs) | Operation::Undo(Measure::Fs) => {
+                txn.plan(req, opts, path, original, name)?
+            }
+            Operation::UndoAll => {
+                let clean = txn.plan(req, opts, path, original, name)?;
+                super::secure::apply(opts, path, &clean, req, name)?
+            }
+            _ => super::secure::apply(opts, path, original, req, name)?,
+        }
     } else {
         working_copy(&before[range.clone()])?
     };
@@ -172,7 +194,16 @@ fn plan(opts: &Options, req: &ChangeSite, name: &str, path: &Path) -> Result<Opt
     let preceding = before[..range.start]
         .split_inclusive(|&b| b == b'\n')
         .count();
-    let diff = preview(path, &before[range], &new, preceding)?;
+    let mut diff = preview(path, &before[range], &new, preceding)?;
+    for permission in &txn.permissions[first..] {
+        use std::fmt::Write as _;
+        let (before, after) = permission.modes();
+        writeln!(
+            diff,
+            "mode {before:04o} -> {after:04o}  {}",
+            permission.path().display()
+        )?;
+    }
     Ok(Some(Plan {
         name: name.to_owned(),
         path: path.to_owned(),
@@ -193,6 +224,7 @@ pub(super) fn run(opts: &Options, req: &ChangeSite) -> Result<()> {
     } else {
         None
     };
+    let mut txn = Transaction::new(req, batch_journal.as_ref())?;
     let inventory = sites::inventory(&opts.prefix, selected)?;
     let secure = req.operation != super::change::Operation::Edit;
     let mut plans = Vec::new();
@@ -202,9 +234,9 @@ pub(super) fn run(opts: &Options, req: &ChangeSite) -> Result<()> {
             continue;
         }
         let path = Path::new("sites-available").join(format!("{}.conf", site.name));
-        if let Some(item) = plan(opts, req, &site.name, &path)? {
+        if let Some(item) = plan(opts, req, &site.name, &path, &mut txn)? {
             bytes += item.before.len() + item.after.len();
-            if plans.len() >= 128 || bytes > 32 * 1024 * 1024 {
+            if plans.len() + txn.permissions.len() >= 128 || bytes > 32 * 1024 * 1024 {
                 return Err("site changes exceed the single transaction limit".into());
             }
             plans.push(item);
@@ -224,6 +256,9 @@ pub(super) fn run(opts: &Options, req: &ChangeSite) -> Result<()> {
     if req.dry {
         return req.output(action, None, &diff);
     }
+    let Transaction {
+        id, permissions, ..
+    } = txn;
     let mut journal = match batch_journal {
         Some(journal) => journal,
         None => Journal::open(&req.state, &opts.prefix)?,
@@ -251,7 +286,7 @@ pub(super) fn run(opts: &Options, req: &ChangeSite) -> Result<()> {
             file: Some((&p.before, p.mode)),
         })
         .collect();
-    let record = journal.apply_checked(&changes, &expected, || {
+    let verify = || {
         (|| -> Result<()> {
             let mut endpoints = Vec::with_capacity(plans.len());
             for p in &plans {
@@ -271,6 +306,11 @@ pub(super) fn run(opts: &Options, req: &ChangeSite) -> Result<()> {
             Ok(())
         })()
         .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
-    })?;
+    };
+    let record = if permissions.is_empty() {
+        journal.apply_checked(&changes, &expected, verify)?
+    } else {
+        journal.apply_permissions(&id, &changes, &expected, &permissions, verify)?
+    };
     req.output(action, record.as_ref().map(|r| r.id.as_str()), &diff)
 }

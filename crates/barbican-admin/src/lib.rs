@@ -3,6 +3,8 @@
 
 mod image;
 mod journal;
+mod permissions;
+pub use permissions::PermissionChange;
 pub mod sites;
 mod sites_inventory;
 pub use journal::{Change, Desired, ExpectedFile, Journal, creation_pending};
@@ -129,7 +131,7 @@ fn read_record(history: &File, name: &std::ffi::CStr) -> Result<Record, Error> {
     }
     let record: Record = serde_json::from_slice(&bytes)
         .map_err(|_| Error::Invalid("invalid transaction manifest"))?;
-    if !matches!(record.version, 1 | 2) {
+    if !matches!(record.version, 1..=3) {
         return Err(Error::Invalid("unsupported transaction manifest version"));
     }
     if record.id.as_bytes() != id {

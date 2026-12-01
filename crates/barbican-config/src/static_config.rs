@@ -79,6 +79,7 @@ pub struct StaticConfig {
     pub pid_path: PathBuf,
     listeners: Vec<StaticListener>,
     files: Vec<StaticFiles>,
+    server_sources: Vec<(std::ops::Range<usize>, Arc<PathBuf>)>,
     pub(crate) warnings: Vec<Diagnostic>,
     log_paths: BTreeSet<PathBuf>,
 }
@@ -122,6 +123,17 @@ impl StaticConfig {
     #[must_use]
     pub fn listeners(&self) -> &[StaticListener] {
         &self.listeners
+    }
+
+    /// Visit effective content roots and alias bases with the source file of their virtual server.
+    pub fn visit_content_roots(&self, mut visit: impl FnMut(&Path, &Path)) {
+        for (scopes, source) in &self.server_sources {
+            for policy in &self.files[scopes.clone()] {
+                if let Some(root) = policy.root.as_deref() {
+                    visit(source, root);
+                }
+            }
+        }
     }
 
     /// Located warnings for accepted declarations.
@@ -413,6 +425,7 @@ pub(crate) fn compile_optional(
     let mut positions = HashMap::new();
     let mut name_budget = crate::Limits::default().total_bytes;
     let mut files = Vec::new();
+    let mut server_sources = Vec::new();
     for node in children.iter().filter(|n| n.name.value == b"server") {
         let children = block(node)?;
         let policy = TlsPolicy::compile(children, &http_tls, &mut state.warnings)?;
@@ -442,6 +455,7 @@ pub(crate) fn compile_optional(
             &mut state,
             effective.terminal_return(),
         )?;
+        server_sources.push((routes.files..files.len(), Arc::clone(&node.span.file)));
         routes.primary_name = primary_name.unwrap_or_default();
         let routes = Arc::new(routes);
         for idx in addresses {
@@ -462,6 +476,7 @@ pub(crate) fn compile_optional(
         pid_path,
         listeners,
         files,
+        server_sources,
         warnings: state.warnings,
         log_paths: state.log_paths,
     }))

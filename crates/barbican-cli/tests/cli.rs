@@ -269,7 +269,7 @@ fn history_lists_only_public_fields_and_never_initializes_the_store() {
     );
 
     for invalid in [
-        br#"{"version":3,"id":"tx-1","status":"prepared"}"#.as_slice(),
+        br#"{"version":4,"id":"tx-1","status":"prepared"}"#.as_slice(),
         br#"{"version":1,"id":"other","status":"prepared"}"#,
         b"private-bytes",
     ] {
