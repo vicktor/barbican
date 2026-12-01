@@ -50,6 +50,7 @@ def exercise(args):
         unsafe[unsafe.index('--root')+1] = str(base)
         cli(*unsafe, ok=False)
         assert not state.exists()
+        assert cli('site','list','--json') == []
         preview = cli(*args_new, '--dry-run')
         assert preview['action'] == 'would_create' and '+    root "' in preview['diff']
         assert not state.exists() and not available.exists() and not link.is_symlink()
@@ -74,6 +75,9 @@ def exercise(args):
             installed = cli(*args_new)
             assert installed['action'] == 'created' and installed['id']
             assert link.is_symlink() and link.resolve() == available
+            row = {'name':'php.test', 'enabled':True, 'managed':True}
+            assert cli('site','list','--json') == [row]
+            assert cli('site','show','PHP.TEST','--json') == row
             assert cli(*args_new)['action'] == 'unchanged'
             assert len(list((state/'history').iterdir())) == 1
             check_app()
@@ -84,6 +88,8 @@ def exercise(args):
             (base/'sites-available/unmanaged.test.conf').write_text('# preserve this file\n')
             cli(*new('unmanaged.test'), ok=False)
             assert (base/'sites-available/unmanaged.test.conf').read_text() == '# preserve this file\n'
+            assert cli('site','show','unmanaged.test','--json') == {
+                'name':'unmanaged.test', 'enabled':False, 'managed':False}
             assert (base/'main.conf').read_text() == main
         nginx = [args.nginx,*common]
         subprocess.run([*nginx, '-t'], check=True, capture_output=True)

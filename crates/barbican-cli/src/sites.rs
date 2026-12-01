@@ -23,14 +23,41 @@ pub(super) struct New {
     json: bool,
 }
 
+pub(super) fn parse(
+    mut args: impl Iterator<Item = OsString>,
+    opts: &mut Options,
+) -> std::result::Result<crate::options::Action, String> {
+    use crate::options::Action;
+    let op = args.next().ok_or("expected site new, list or show")?;
+    let name = match op.to_str() {
+        Some("new") => return Ok(Action::NewSite(Box::new(New::parse(args, opts)?))),
+        Some("list") => None,
+        Some("show") => Some(
+            args.next()
+                .and_then(|v| v.into_string().ok())
+                .ok_or("expected site name")?,
+        ),
+        _ => return Err("expected site new, list or show".into()),
+    };
+    let mut json = false;
+    while let Some(flag) = args.next() {
+        match flag.to_str() {
+            Some("--json") => json = true,
+            Some("-p") => opts.prefix = args.next().ok_or("expected prefix")?.into(),
+            Some("-c") => {
+                opts.config = args.next().ok_or("expected configuration filename")?.into();
+            }
+            _ => return Err("use site list or site show DOMAIN with [-p PREFIX] [--json]".into()),
+        }
+    }
+    Ok(Action::SiteInventory { name, json })
+}
+
 impl New {
     pub(super) fn parse(
         mut args: impl Iterator<Item = OsString>,
         opts: &mut Options,
     ) -> std::result::Result<Self, String> {
-        if args.next().as_deref() != Some(std::ffi::OsStr::new("new")) {
-            return Err("use site new DOMAIN".into());
-        }
         let domain = args
             .next()
             .and_then(|v| v.into_string().ok())
@@ -301,6 +328,30 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
         }
         if let Some(id) = id {
             println!("transaction {id}");
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn inventory(prefix: &Path, name: Option<&str>, json: bool) -> Result<()> {
+    let rows = sites::inventory(prefix, name)?;
+    if json {
+        if name.is_some() {
+            println!(
+                "{}",
+                serde_json::to_string(rows.first().ok_or("site not found")?)?
+            );
+        } else {
+            println!("{}", serde_json::to_string(&rows)?);
+        }
+    } else {
+        for site in rows {
+            println!(
+                "{}  {}  {}",
+                site.name,
+                if site.enabled { "enabled" } else { "disabled" },
+                if site.managed { "managed" } else { "unmanaged" }
+            );
         }
     }
     Ok(())

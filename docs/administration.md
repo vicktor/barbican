@@ -83,6 +83,12 @@ with forwarding/WebSocket headers, and static caching/gzip_static.
 
 ### Create a PHP site
 
+`barbican site list [-p PREFIX] [--json]` lists canonical DNS-name
+`.conf` files in the local sites layout. `site show NAME` reports one entry.
+Both commands inspect disk without starting the daemon or creating history.
+The output identifies the enable link and the generated site marker. An
+unexpected link target fails inspection.
+
 The HTTP PHP template is available on a running daemon. Its configuration prefix
 must contain trusted `sites-available/` and `sites-enabled/` directories and
 include `sites-enabled/*.conf` in the `http` block. Supply an existing public root

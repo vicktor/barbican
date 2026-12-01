@@ -4,6 +4,7 @@
 mod image;
 mod journal;
 pub mod sites;
+mod sites_inventory;
 pub use journal::{Change, Desired, ExpectedFile, Journal, creation_pending};
 
 use rustix::fs::{Dir, Mode, OFlags, open, openat};

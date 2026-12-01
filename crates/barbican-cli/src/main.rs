@@ -39,7 +39,7 @@ fn run() -> Result<(), String> {
         }
         Action::Help => {
             println!(
-                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nbarbican site new DOMAIN --type php --https off --root PATH --php-fpm ENDPOINT [--dry-run] [--json]\nbarbican rollback ID [--dry-run] [--json] [--state-dir DIRECTORY] [-p PREFIX] [-c FILE]\nbarbican history [--json] [--state-dir DIRECTORY]\nbarbican cert list | cert show NAME [-p prefix] [-c file] [--json]\nbarbican cert issue NAME... | renew NAME|--all | revoke NAME | import --from-certbot [DIR]\n         [--dry-run] [--json] [-p PREFIX] [-c FILE]\nbarbican control status|reload [--socket PATH] [--json]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
+                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nbarbican site list | show DOMAIN [-p PREFIX] [--json]\nbarbican site new DOMAIN --type php --https off --root PATH --php-fpm ENDPOINT [--dry-run] [--json]\nbarbican rollback ID [--dry-run] [--json] [--state-dir DIRECTORY] [-p PREFIX] [-c FILE]\nbarbican history [--json] [--state-dir DIRECTORY]\nbarbican cert list | cert show NAME [-p prefix] [-c file] [--json]\nbarbican cert issue NAME... | renew NAME|--all | revoke NAME | import --from-certbot [DIR]\n         [--dry-run] [--json] [-p PREFIX] [-c FILE]\nbarbican control status|reload [--socket PATH] [--json]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
             );
             Ok(())
         }
@@ -118,6 +118,9 @@ fn run() -> Result<(), String> {
             let records = barbican_admin::history(state).map_err(|e| e.to_string())?;
             barbican_admin::write_history(&records, &mut io::stdout().lock(), json)
                 .map_err(|e| e.to_string())
+        }
+        Action::SiteInventory { ref name, json } => {
+            sites::inventory(&options.prefix, name.as_deref(), json).map_err(|e| e.to_string())
         }
         Action::NewSite(ref req) => sites::create(&options, req).map_err(|e| e.to_string()),
         Action::Admin(ref command) => Err(format!(
