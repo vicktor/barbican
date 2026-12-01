@@ -15,7 +15,8 @@ use rustls::{
 };
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 
-struct Https(Client<HttpsConnector<HttpConnector>, BodyWrapper<Bytes>>);
+#[derive(Clone)]
+pub(super) struct Https(Client<HttpsConnector<HttpConnector>, BodyWrapper<Bytes>>);
 
 impl HttpClient for Https {
     fn request(
@@ -50,6 +51,10 @@ impl HttpClient for Https {
 }
 
 pub(super) fn builder(trust: Option<&[u8]>) -> Result<AccountBuilder, Error> {
+    Ok(Account::builder_with_http(Box::new(https(trust)?)))
+}
+
+pub(super) fn https(trust: Option<&[u8]>) -> Result<Https, Error> {
     let mut roots = RootCertStore::empty();
     if let Some(pem) = trust {
         for cert in CertificateDer::pem_slice_iter(pem) {
@@ -76,5 +81,5 @@ pub(super) fn builder(trust: Option<&[u8]>) -> Result<AccountBuilder, Error> {
         .enable_http1()
         .build();
     let client = Client::builder(TokioExecutor::new()).build(connector);
-    Ok(Account::builder_with_http(Box::new(Https(client))))
+    Ok(Https(client))
 }

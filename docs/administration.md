@@ -96,6 +96,8 @@ or as ARI directs. Store state in /var/lib/barbican/acme (0700), DNS credentials
 in a 0600 file, and verify least privilege for the selected Cloudflare zone
 (Zone:DNS:Edit); warn on a global API key. Never expose credentials in output.
 
+The implemented Cloudflare library takes a zone name, its 32-digit hexadecimal ID, and a single-link, owner-only 0600 credentials file with `dns_cloudflare_api_token = TOKEN`. Restrict this token to DNS editing on that zone when creating it. A global API key is rejected. Local name checks enforce the selected zone. A successful record creation demonstrates write access, but cannot prove the token lacks permission on other zones. The ACME library targets the Cloudflare HTTPS API; propagation queries use a separate credential-free DNS-over-HTTPS request. Each order tags its TXT records, verifies their identities before cleanup and leaves other TXT values in place. Process or host termination can interrupt cleanup; the remote comments identify these records. [Cloudflare record creation](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/create/) · [Deletion](https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/delete/)
+
 After issuance/renewal update the managed ssl_certificate/key block, hot-reload
 and execute explicit deploy hooks. Test issuance/renewal/revocation with Pebble
 offline and Let's Encrypt staging online, never production. Certbot import must

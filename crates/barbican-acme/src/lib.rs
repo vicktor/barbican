@@ -1,6 +1,7 @@
 //! ACME v2 accounts shared by administrative commands and daemon renewals.
 #![forbid(unsafe_code)]
 
+pub mod cloudflare;
 mod http01;
 mod issuance;
 mod renewal;

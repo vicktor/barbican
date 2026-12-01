@@ -31,7 +31,7 @@ fn directory(parent: &File, name: &str) -> Result<File, Error> {
     Ok(dir)
 }
 
-fn check(file: &File, dir: bool) -> Result<(), Error> {
+pub(super) fn check(file: &File, dir: bool) -> Result<(), Error> {
     let meta = file.metadata()?;
     if meta.uid() != rustix::process::geteuid().as_raw()
         || meta.mode() & 0o777 != if dir { 0o700 } else { 0o600 }

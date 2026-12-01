@@ -171,7 +171,7 @@ pub async fn issue_published_dns<G>(
     .map_err(|_| Error::Remote("order deadline"))?
 }
 
-fn replacement_id(
+pub(super) fn replacement_id(
     predecessor: Option<&str>,
 ) -> Result<Option<CertificateIdentifier<'static>>, Error> {
     predecessor
@@ -189,7 +189,7 @@ fn replacement_id(
         .map(Option::flatten)
 }
 
-fn names(domains: &[String], allow_wildcards: bool) -> Result<BTreeSet<String>, Error> {
+pub(super) fn names(domains: &[String], allow_wildcards: bool) -> Result<BTreeSet<String>, Error> {
     if domains.is_empty() || domains.len() > 100 {
         return Err(Error::Invalid("expected 1 to 100 DNS names"));
     }
@@ -221,8 +221,19 @@ async fn issue<G>(
     key_type: KeyType,
     kind: ChallengeType,
     predecessor: Option<CertificateIdentifier<'_>>,
-    mut publish: impl AsyncFnMut(String, &str, &KeyAuthorization) -> Result<G, Error>,
+    publish: impl AsyncFnMut(String, &str, &KeyAuthorization) -> Result<G, Error>,
 ) -> Result<Certificate, Error> {
+    let order = authorize(account, names, kind, predecessor, publish).await?;
+    finalize(order, names, key_type).await
+}
+
+pub(super) async fn authorize<G>(
+    account: &Account,
+    names: &BTreeSet<String>,
+    kind: ChallengeType,
+    predecessor: Option<CertificateIdentifier<'_>>,
+    mut publish: impl AsyncFnMut(String, &str, &KeyAuthorization) -> Result<G, Error>,
+) -> Result<instant_acme::Order, Error> {
     let ids: Vec<_> = names.iter().cloned().map(Identifier::Dns).collect();
     let request = NewOrder::new(&ids);
     let response = if let Some(id) = predecessor {
@@ -270,7 +281,15 @@ async fn issue<G>(
     {
         return Err(Error::Remote("challenge validation"));
     }
-    drop(leases);
+    Ok(order)
+}
+
+pub(super) async fn finalize(
+    mut order: instant_acme::Order,
+    names: &BTreeSet<String>,
+    key_type: KeyType,
+) -> Result<Certificate, Error> {
+    let retry = RetryPolicy::default().timeout(Duration::from_secs(120));
     let key = tokio::task::spawn_blocking(move || {
         match key_type {
             KeyType::P256 => KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256),

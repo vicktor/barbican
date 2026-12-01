@@ -88,6 +88,14 @@ jobs:
             ip link set lo up
             exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/native_dns.py --client "$3" --pebble "$4/pebble" --challtestsrv "$4/pebble-challtestsrv"
           ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug/examples/pebble_dns" "$RUNNER_TEMP/acme-bin"
+      - name: Test Cloudflare record isolation and wildcard issuance with offline Pebble
+        run: |
+          cargo test --locked -p barbican-acme --lib --no-run --message-format json > "$RUNNER_TEMP/acme-tests.json"
+          acme_test=$(jq -r 'select(.target.name == "barbican_acme" and .executable != null) | .executable' "$RUNNER_TEMP/acme-tests.json")
+          sudo unshare --net -- sh -ec '
+            ip link set lo up
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/cloudflare_dns.py --test-binary "$3" --pebble "$4/pebble" --challtestsrv "$4/pebble-challtestsrv"
+          ' sh "$(id -u)" "$(id -g)" "$acme_test" "$RUNNER_TEMP/acme-bin"
   config-differential:
     runs-on: ubuntu-24.04
     steps:
