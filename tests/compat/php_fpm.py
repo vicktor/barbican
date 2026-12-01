@@ -187,6 +187,25 @@ def exercise(args):
                             assert code == 201 and json.loads(payload)["HTTP_PROXY"] is None
                             assert request(conn, "GET", "/oversize.php")[0] == 502
                             assert request(conn, "GET", "/hidden.php")[0] in (403, 404)
+                        if sandboxed:
+                            configured = active.parent / shared.name
+                            # Reserve a distinct, reachable port outside the startup grants.
+                            with socket.socket() as extra:
+                                extra.bind(("127.0.0.1", 0))
+                                extra.listen()
+                                endpoint = f"127.0.0.1:{extra.getsockname()[1]}"
+                                assert endpoint not in configured.read_text()
+                                configured.write_text(configured.read_text().replace(upstream, endpoint))
+                                reload = subprocess.run([*cmd, "-s", "reload"], capture_output=True)
+                                assert reload.returncode == 0, reload.stderr
+                                error_log = base / "logs/error.log"
+                                for _ in range(150):
+                                    if "changing sandbox permissions requires a restart" in error_log.read_text():
+                                        break
+                                    time.sleep(.025)
+                                else:
+                                    raise AssertionError("reload did not report the change to the pool grant")
+                                assert request(conn, "GET", "/index.php")[0] == 201
                         conn.close()
                     if binary == args.nginx:
                         expected = cases
