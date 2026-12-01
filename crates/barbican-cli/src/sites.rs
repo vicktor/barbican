@@ -1,0 +1,288 @@
+//! Install a portable site and verify its live application through the control generation.
+use crate::{managed::verify, options::Options};
+use barbican_admin::{Change, Desired, ExpectedFile, Journal, sites};
+use serde_json::json;
+use std::{
+    ffi::OsString,
+    fs,
+    net::SocketAddr,
+    path::{Path, PathBuf},
+};
+use tokio::runtime::Runtime;
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+pub(super) struct New {
+    names: Vec<String>,
+    root: PathBuf,
+    pool: String,
+    listen: SocketAddr,
+    socket: PathBuf,
+    state: PathBuf,
+    dry: bool,
+    json: bool,
+}
+
+impl New {
+    pub(super) fn parse(
+        mut args: impl Iterator<Item = OsString>,
+        opts: &mut Options,
+    ) -> std::result::Result<Self, String> {
+        if args.next().as_deref() != Some(std::ffi::OsStr::new("new")) {
+            return Err("use site new DOMAIN".into());
+        }
+        let domain = args
+            .next()
+            .and_then(|v| v.into_string().ok())
+            .ok_or("expected a site name")?;
+        let mut names = vec![sites::name(&domain).map_err(|e| e.to_string())?];
+        let (state, socket) = crate::managed::administration_paths();
+        let mut current = Self {
+            names: Vec::new(),
+            root: PathBuf::new(),
+            pool: String::new(),
+            listen: SocketAddr::from(([127, 0, 0, 1], 80)),
+            socket,
+            state,
+            dry: false,
+            json: false,
+        };
+        let mut php = false;
+        let mut plaintext = false;
+        while let Some(flag) = args.next() {
+            let mut value = || {
+                args.next()
+                    .filter(|v| !v.is_empty() && !v.as_encoded_bytes().starts_with(b"-"))
+                    .ok_or("expected a site option value")
+            };
+            match flag.to_str() {
+                Some("--type") => {
+                    if value()? != "php" {
+                        return Err("supported site type: php".into());
+                    }
+                    php = true;
+                }
+                Some("--https") => {
+                    if value()? != "off" {
+                        return Err("automatic HTTPS for site new is pending; use --https off for an HTTP site".into());
+                    }
+                    plaintext = true;
+                }
+                Some("--aliases") => {
+                    let aliases = value()?.into_string().map_err(|_| "invalid site aliases")?;
+                    for alias in aliases.split(',') {
+                        names.push(sites::name(alias).map_err(|e| e.to_string())?);
+                    }
+                }
+                Some("--root") => current.root = value()?.into(),
+                Some("--php-fpm") => {
+                    current.pool = value()?
+                        .into_string()
+                        .map_err(|_| "invalid pool endpoint")?;
+                }
+                Some("--listen") => {
+                    current.listen = value()?
+                        .to_str()
+                        .and_then(|s| s.parse().ok())
+                        .ok_or("expected a numeric listen address and port")?;
+                }
+                Some("--socket") => current.socket = value()?.into(),
+                Some("--state-dir") => current.state = value()?.into(),
+                Some("-p") => opts.prefix = value()?.into(),
+                Some("-c") => opts.config = value()?.into(),
+                Some("--dry-run") => current.dry = true,
+                Some("--json") => current.json = true,
+                _ => return Err("unsupported site new option".into()),
+            }
+        }
+        if !php || !plaintext || current.pool.is_empty() || current.root.as_os_str().is_empty() {
+            return Err(
+                "use site new DOMAIN --type php --https off --root PATH --php-fpm ENDPOINT".into(),
+            );
+        }
+        current.names = names;
+        Ok(current)
+    }
+}
+
+fn present(path: &Path) -> std::io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+pub(crate) struct Endpoint {
+    addr: SocketAddr,
+    names: Vec<String>,
+}
+
+impl Endpoint {
+    pub(crate) fn snapshot(path: &Path, bytes: &[u8]) -> Result<Self> {
+        let doc = barbican_config::parse(path, bytes)?;
+        let [server] = doc.directives.as_slice() else {
+            return Err("invalid site snapshot".into());
+        };
+        let children = server
+            .children
+            .as_ref()
+            .filter(|_| server.name.value == b"server")
+            .ok_or("missing generated server")?;
+        let values = |key| {
+            children
+                .iter()
+                .find(|d| d.name.value == key)
+                .map(|d| d.arguments.as_slice())
+                .ok_or("missing site setting")
+        };
+        let [addr] = values(b"listen".as_slice())? else {
+            return Err("invalid site listen address".into());
+        };
+        let addr = std::str::from_utf8(&addr.value)?.parse()?;
+        let names = values(b"server_name".as_slice())?
+            .iter()
+            .map(|n| Ok(sites::name(std::str::from_utf8(&n.value)?)?))
+            .collect::<Result<Vec<_>>>()?;
+        if names.first().map(String::as_str) != path.file_stem().and_then(|s| s.to_str()) {
+            return Err("site snapshot hostname differs from filename".into());
+        }
+        Ok(Self { addr, names })
+    }
+
+    pub(crate) fn check(
+        &self,
+        rt: &Runtime,
+        config: &barbican_config::StaticConfig,
+        opts: &Options,
+    ) -> Result<()> {
+        let primary = &self.names[0];
+        let link = opts
+            .prefix
+            .join("sites-enabled")
+            .join(format!("{primary}.conf"));
+        let enabled = present(&link)?;
+        let listener = config.listeners().iter().find(|l| l.listen == self.addr);
+        if enabled
+            && !crate::load_config(opts)?
+                .sources
+                .iter()
+                .any(|source| source.path.as_path() == link)
+        {
+            return Err("generated site is missing from the active includes".into());
+        }
+        for name in &self.names {
+            let selected = listener
+                .and_then(|l| l.named_server(name))
+                .is_some_and(|s| s.primary_name.eq_ignore_ascii_case(primary.as_bytes()));
+            if selected != enabled {
+                return Err("site activation differs from the selected virtual host".into());
+            }
+            if enabled {
+                rt.block_on(barbican_tls::probe::health(self.addr, name, "/", None))?;
+            } else if listener.is_some() {
+                // A fallback vhost may legitimately decline this Host after removal.
+                rt.block_on(barbican_tls::probe::status(self.addr, name, "/", None))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
+    let text = sites::php(&req.names, &req.root, req.listen, &req.pool)?;
+    let name = &req.names[0];
+    let filename = format!("{name}.conf");
+    let available = Path::new("sites-available").join(&filename);
+    let enabled = Path::new("sites-enabled").join(&filename);
+    let endpoint = Endpoint::snapshot(&available, text.as_bytes())?;
+    let target = Path::new("..").join(&available);
+    let changes = [
+        Change {
+            path: available.clone(),
+            desired: Desired::File {
+                bytes: text.as_bytes().to_vec().into(),
+                mode: 0o644,
+            },
+        },
+        Change {
+            path: enabled.clone(),
+            desired: Desired::Link(target.clone()),
+        },
+    ];
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let mut journal = if req.dry {
+        None
+    } else {
+        Some(Journal::open(&req.state, &opts.prefix)?)
+    };
+    if let Some(j) = &journal {
+        j.ensure_ready()?;
+    }
+    let pending = barbican_admin::creation_pending(&opts.prefix, &changes)?;
+    let config = crate::load_static(opts)?;
+    if !req.root.is_dir() {
+        return Err("document root is not an accessible directory".into());
+    }
+    if pending
+        && config
+            .listeners()
+            .iter()
+            .filter(|l| l.listen == req.listen)
+            .any(|l| req.names.iter().any(|name| l.named_server(name).is_some()))
+    {
+        return Err("site name already matches a configured host on the requested listener".into());
+    }
+    let mut id = None;
+    let status = if !pending {
+        if !req.dry {
+            verify::daemon(&rt, &req.socket, &config)?;
+            endpoint.check(&rt, &config, opts)?;
+        }
+        "unchanged"
+    } else if let Some(journal) = journal.as_mut() {
+        let peer = verify::daemon(&rt, &req.socket, &config)?;
+        let expected = changes.each_ref().map(|c| ExpectedFile {
+            path: &c.path,
+            file: None,
+        });
+        let record = journal.apply_checked(&changes, &expected, || {
+            verify::reload(&rt, opts, &req.socket, &peer.instance)
+                .and_then(|cfg| endpoint.check(&rt, &cfg, opts))
+                .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
+        })?;
+        id = record.map(|r| r.id);
+        "created"
+    } else {
+        "would_create"
+    };
+    let diff = if pending {
+        format!(
+            "--- /dev/null\n+++ {}\n@@ -0,0 +1,{} @@\n{}--- /dev/null\n+++ {} (symlink)\n@@ -0,0 +1 @@\n+{}\n",
+            available.display(),
+            text.lines().count(),
+            format_args!("+{}\n", text.trim_end_matches('\n').replace('\n', "\n+")),
+            enabled.display(),
+            target.display()
+        )
+    } else {
+        String::new()
+    };
+    if req.json {
+        println!(
+            "{}",
+            json!({"action":status,"site":name,"id":id,"dry_run":req.dry,"diff":diff})
+        );
+    } else {
+        println!("{status} {name}");
+        if req.dry {
+            print!("{diff}");
+        }
+        if let Some(id) = id {
+            println!("transaction {id}");
+        }
+    }
+    Ok(())
+}

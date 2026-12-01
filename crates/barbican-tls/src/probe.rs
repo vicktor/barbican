@@ -75,7 +75,7 @@ async fn http(
     mut stream: impl AsyncRead + AsyncWrite + Unpin,
     name: &str,
     path: &str,
-) -> io::Result<()> {
+) -> io::Result<u16> {
     let request = format!("HEAD {path} HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).await?;
     stream.flush().await?;
@@ -87,14 +87,14 @@ async fn http(
         || !(line.starts_with(b"HTTP/1.1 ") || line.starts_with(b"HTTP/1.0 "))
         || !matches!(
             line.get(9..13),
-            Some([b'2' | b'3', b'0'..=b'9', b'0'..=b'9', b' '])
+            Some([b'1'..=b'5', b'0'..=b'9', b'0'..=b'9', b' '])
         )
     {
-        return Err(io::Error::other(
-            "local health check requires an HTTP 2xx or 3xx response",
-        ));
+        return Err(io::Error::other("invalid HTTP health response"));
     }
-    Ok(())
+    Ok(u16::from(line[9] - b'0') * 100
+        + u16::from(line[10] - b'0') * 10
+        + u16::from(line[11] - b'0'))
 }
 
 /// Send a bounded HEAD request on a local socket. For HTTPS the peer must
@@ -108,6 +108,25 @@ pub async fn health(
     path: &str,
     certificate: Option<&Path>,
 ) -> io::Result<()> {
+    if (200..400).contains(&status(address, name, path, certificate).await?) {
+        Ok(())
+    } else {
+        Err(io::Error::other(
+            "local health check requires an HTTP 2xx or 3xx response",
+        ))
+    }
+}
+
+/// Read the HTTP status from a bounded local HEAD probe.
+///
+/// # Errors
+/// Returns an error on an unsafe destination, malformed response or TLS mismatch.
+pub async fn status(
+    address: SocketAddr,
+    name: &str,
+    path: &str,
+    certificate: Option<&Path>,
+) -> io::Result<u16> {
     if !address.ip().is_loopback()
         || !path.starts_with('/')
         || path.starts_with("//")

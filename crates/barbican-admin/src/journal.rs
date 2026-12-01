@@ -72,6 +72,36 @@ pub struct ExpectedFile<'a> {
     pub file: Option<(&'a [u8], u32)>,
 }
 
+/// Check a create-only plan without opening a journal or changing the filesystem.
+/// An identical installation is idempotent. Partial or different installations
+/// require an explicit edit or enable operation.
+///
+/// # Errors
+/// Returns an error for an unsafe path, a conflict, or an incomplete layout.
+pub fn creation_pending(prefix: &Path, changes: &[Change]) -> Result<bool, Error> {
+    let root = File::from(open(prefix, DIRECTORY, Mode::empty())?);
+    image::trusted(&root)?;
+    let meta = root.metadata()?;
+    let mut missing = 0;
+    for change in changes {
+        let target = Target::open(&root, &change.path, (meta.dev(), meta.ino()))?;
+        let (before, _) = target.capture()?;
+        if before == Stamp::Absent {
+            missing += 1;
+        } else if before != desired(&change.desired, &before)? {
+            return Err(Error::Invalid(
+                "managed destination already exists with different contents or permissions",
+            ));
+        }
+    }
+    if missing != 0 && missing != changes.len() {
+        return Err(Error::Invalid(
+            "site configuration and enable link do not form a complete installation",
+        ));
+    }
+    Ok(missing != 0)
+}
+
 /// An exclusive handle on a private journal and the selected configuration root.
 pub struct Journal {
     state: File,

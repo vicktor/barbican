@@ -85,7 +85,7 @@ components outside the control of untrusted writers. Protect Unix sockets and
 their parent directories or restrict access to the loopback TCP pool. Use a
 separate unprivileged pool identity where sites have different owners.
 
-The client uses one connection per request and forwards only verified regular
+By default the client opens one connection per request. It forwards only verified regular
 `.php` files. Incoming Proxy headers and header names with underscores are
 excluded from CGI header variables. Configure PHP settings in the pool.
 Barbican rejects `PHP_VALUE`, `PHP_ADMIN_VALUE` and `HTTP_PROXY` parameters.

@@ -8,7 +8,7 @@ use std::{
 };
 use tokio::runtime::Runtime;
 
-pub(super) fn daemon(
+pub(crate) fn daemon(
     rt: &Runtime,
     socket: &Path,
     config: &barbican_config::StaticConfig,
@@ -86,23 +86,33 @@ pub(super) fn generation(
     instance: &str,
     profiles: &[Profile],
 ) -> Result<()> {
+    let config = reload(rt, opts, socket, instance)?;
+    for profile in profiles {
+        probe(rt, &config, &opts.prefix, profile)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn reload(
+    rt: &Runtime,
+    opts: &Options,
+    socket: &Path,
+    instance: &str,
+) -> Result<barbican_config::StaticConfig> {
     validate(opts)?;
     let config = crate::load_static(opts)?;
     let before = daemon(rt, socket, &config)?;
     if before.instance != instance {
-        return Err("daemon changed during certificate transaction".into());
+        return Err("daemon changed during configuration transaction".into());
     }
     let reply = rt.block_on(rpc::call(socket, 2, Operation::Reload))?;
     if reply.instance != instance
         || reply.outcome != Outcome::Success
         || reply.generation <= before.generation
     {
-        return Err("daemon rejected certificate deployment".into());
+        return Err("daemon rejected configuration deployment".into());
     }
-    for profile in profiles {
-        probe(rt, &config, &opts.prefix, profile)?;
-    }
-    Ok(())
+    Ok(config)
 }
 
 pub(super) fn probe(

@@ -5,6 +5,7 @@ mod certificates;
 mod credentials;
 mod managed;
 mod options;
+mod sites;
 
 use barbican_config::{
     Limits,
@@ -38,7 +39,7 @@ fn run() -> Result<(), String> {
         }
         Action::Help => {
             println!(
-                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nbarbican rollback ID [--dry-run] [--json] [--state-dir DIRECTORY] [-p PREFIX] [-c FILE]\nbarbican history [--json] [--state-dir DIRECTORY]\nbarbican cert list | cert show NAME [-p prefix] [-c file] [--json]\nbarbican cert issue NAME... | renew NAME|--all | revoke NAME | import --from-certbot [DIR]\n         [--dry-run] [--json] [-p PREFIX] [-c FILE]\nbarbican control status|reload [--socket PATH] [--json]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
+                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nbarbican site new DOMAIN --type php --https off --root PATH --php-fpm ENDPOINT [--dry-run] [--json]\nbarbican rollback ID [--dry-run] [--json] [--state-dir DIRECTORY] [-p PREFIX] [-c FILE]\nbarbican history [--json] [--state-dir DIRECTORY]\nbarbican cert list | cert show NAME [-p prefix] [-c file] [--json]\nbarbican cert issue NAME... | renew NAME|--all | revoke NAME | import --from-certbot [DIR]\n         [--dry-run] [--json] [-p PREFIX] [-c FILE]\nbarbican control status|reload [--socket PATH] [--json]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
             );
             Ok(())
         }
@@ -118,6 +119,7 @@ fn run() -> Result<(), String> {
             barbican_admin::write_history(&records, &mut io::stdout().lock(), json)
                 .map_err(|e| e.to_string())
         }
+        Action::NewSite(ref req) => sites::create(&options, req).map_err(|e| e.to_string()),
         Action::Admin(ref command) => Err(format!(
             "administration command {command} is not implemented (see the roadmap); no changes were made"
         )),

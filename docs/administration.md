@@ -81,6 +81,29 @@ Templates include safe FastCGI/path-info handling, Laravel public/ roots,
 WordPress xmlrpc/upload-PHP restrictions and login limits, Python Unix upstreams
 with forwarding/WebSocket headers, and static caching/gzip_static.
 
+### Create a PHP site
+
+The HTTP PHP template is available on a running daemon. Its configuration prefix
+must contain trusted `sites-available/` and `sites-enabled/` directories and
+include `sites-enabled/*.conf` in the `http` block. Supply an existing public root
+and a PHP-FPM pool that can read the same files. Set `BARBICAN_CONTROL_SOCKET`
+to the daemon socket when using a custom installation.
+
+```sh
+barbican site new app.example.test --type php --https off \
+  --listen 127.0.0.1:8080 --root /srv/app/public \
+  --php-fpm unix:/run/php/php-fpm.sock --aliases www.app.example.test --dry-run
+```
+
+Omit `--dry-run` to install the site. The preview shows the added lines and
+relative enable link. `--json` returns the action, diff and transaction ID.
+The command accepts `-p`, `-c`, `--state-dir` and `--socket`. The application must
+return 2xx or 3xx to a HEAD request at `/` for each hostname. A failed configuration
+or live health check restores the previous generation. Repeating the command
+with identical options checks the live site and leaves history unchanged.
+Use `barbican rollback ID` to undo a creation. The current creation command
+requires explicit HTTP mode while one-command automatic HTTPS is pending.
+
 ## Certificates and ACME (phase 4)
 
 The shared ACME v2 client implements RFC 8555, HTTP-01, TLS-ALPN-01 and Cloudflare

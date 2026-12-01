@@ -204,7 +204,7 @@ TCP. With 32 PHP-FPM children on the M4 Max it reduced Barbican p50 by
 Barbican delivered a lower p95 in all six paired rounds and zero errors.
 nginx retained the p50 lead. [FastCGI keepalive measurements](../benches/results/2026-12-01-m4-max-php-keepalive.md)
 
-Phase 5 remains open. Next is the PHP site template for `barbican site new`.
+Phase 5 remains open. The first `site new` milestone installs HTTP PHP sites through the journal and verifies their primary and alias hosts after reload. The same template served front-controller and PATH_INFO requests under nginx and Barbican on macOS. A failed pool probe restored the previous configuration. [Integration test](../tests/admin/php_site.py)
 The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
 site templates with automatic HTTPS and nginx configuration validation.
 

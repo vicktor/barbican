@@ -23,6 +23,11 @@ use tokio::runtime::Runtime;
 use zeroize::Zeroizing;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+pub(crate) fn administration_paths() -> (PathBuf, PathBuf) {
+    let defaults = Command::new(Op::Issue);
+    (defaults.state, defaults.socket)
+}
+
 struct Deployment {
     profile: Profile,
     files: Stored,

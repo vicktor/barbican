@@ -98,9 +98,16 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
     let mut journal = Journal::open_existing(&req.state, &opts.prefix)?;
     let mut profiles = BTreeMap::new();
     let mut paths = Vec::new();
+    let mut sites = Vec::new();
     let record = journal.inspect_rollback(&req.id, |path, before, after| {
         if let Some(profile) = profile_for(&opts.prefix, path, before, after).map_err(invalid)? {
             profiles.insert(profile.names[0].clone(), profile);
+        }
+        if path.parent() == Some(Path::new("sites-available"))
+            && before.is_empty()
+            && after.starts_with(b"# barbican:begin site v1\n")
+        {
+            sites.push(crate::sites::Endpoint::snapshot(path, after).map_err(invalid)?);
         }
         paths.push(path.to_string_lossy().into_owned());
         Ok(())
@@ -129,13 +136,24 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
             reply
         };
         let affected: Vec<_> = profiles.into_values().collect();
-        if affected.is_empty() {
+        if affected.is_empty() && sites.is_empty() {
             return Err("no managed certificate endpoint for the rollback health check".into());
         }
         journal
             .rollback(&req.id, || {
-                verify::generation(&rt, opts, &req.socket, &peer.instance, &affected)
-                    .map_err(invalid)
+                if sites.is_empty() {
+                    return verify::generation(&rt, opts, &req.socket, &peer.instance, &affected)
+                        .map_err(invalid);
+                }
+                let config =
+                    verify::reload(&rt, opts, &req.socket, &peer.instance).map_err(invalid)?;
+                for profile in &affected {
+                    verify::probe(&rt, &config, &opts.prefix, profile).map_err(invalid)?;
+                }
+                for endpoint in &sites {
+                    endpoint.check(&rt, &config, opts).map_err(invalid)?;
+                }
+                Ok(())
             })?
             .status
             .label()

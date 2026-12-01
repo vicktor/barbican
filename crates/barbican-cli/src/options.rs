@@ -30,6 +30,7 @@ pub enum Action {
     },
     Managed(Box<crate::managed::Command>),
     Rollback(crate::managed::rollback::Request),
+    NewSite(Box<crate::sites::New>),
     Admin(String),
 }
 
@@ -86,9 +87,13 @@ impl Options {
                 options.certificates(args)?;
                 break;
             }
-            if let Some(
-                flag @ ("site" | "secure" | "audit" | "doctor" | "wizard" | "migrate" | "tunnel"),
-            ) = arg.to_str()
+            if arg == "site" {
+                options.action =
+                    Action::NewSite(Box::new(crate::sites::New::parse(args, &mut options)?));
+                break;
+            }
+            if let Some(flag @ ("secure" | "audit" | "doctor" | "wizard" | "migrate" | "tunnel")) =
+                arg.to_str()
             {
                 options.action = Action::Admin(flag.into());
                 return Ok(options);

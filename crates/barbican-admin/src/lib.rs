@@ -3,7 +3,8 @@
 
 mod image;
 mod journal;
-pub use journal::{Change, Desired, ExpectedFile, Journal};
+pub mod sites;
+pub use journal::{Change, Desired, ExpectedFile, Journal, creation_pending};
 
 use rustix::fs::{Dir, Mode, OFlags, open, openat};
 use serde::{Deserialize, Serialize};
