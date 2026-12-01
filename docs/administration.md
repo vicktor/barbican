@@ -103,6 +103,9 @@ or live health check restores the previous generation. Repeating the command
 with identical options checks the live site and leaves history unchanged.
 Use `barbican rollback ID` to undo a creation. The current creation command
 requires explicit HTTP mode while one-command automatic HTTPS is pending.
+A later `cert issue` on this layout journals the configuration in
+`sites-available/` and preserves the same-name relative link in
+`sites-enabled/`. Nonstandard link targets fail before requesting issuance.
 
 ## Certificates and ACME (phase 4)
 

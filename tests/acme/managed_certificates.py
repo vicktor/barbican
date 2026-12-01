@@ -39,9 +39,18 @@ def exercise(args):
         (base / "logs").mkdir()
         domain, second = "import.example.test", "native.example.test"
         config = base / "site.conf"
+        available = base / "sites-available"
+        enabled = base / "sites-enabled"
+        available.mkdir()
+        enabled.mkdir()
+        site = available / f"{second}.conf"
+        site.write_text(f"server {{ listen 127.0.0.1:{port}; server_name {second}; root html; }}\n")
+        link = enabled / site.name
+        target = Path("..") / available.name / site.name
+        link.symlink_to(target)
         original = (f"events {{}} http {{\n    server {{\n        listen 127.0.0.1:{port};\n"
                     f"        server_name {domain}; root html;\n    }}\n"
-                    f"    server {{ listen 127.0.0.1:{port}; server_name {second}; root html; }}\n}}\n").encode()
+                    "    include sites-enabled/*.conf;\n}\n").encode()
         config.write_bytes(b"# retained \xff\n" + original)
         ctl = base / "ctl.sock"
         common = ["-p", base, "-c", config]
@@ -116,8 +125,15 @@ def exercise(args):
         assert command(*imp)[0]["action"]=="unchanged"
         assert snapshot(source)==saved and config.read_bytes().startswith(b"# retained \xff\n")
         issue=["issue",second,"--ca",directory,"--ca-bundle",trust,"--https-port",str(second_tls)]
+        # A readable but nonstandard enable link must fail before making an order.
+        link.unlink()
+        link.symlink_to(site)
+        command(*issue, "--dry-run", success=False)
+        link.unlink()
+        link.symlink_to(target)
         assert command(*issue,"--dry-run")[0]["action"]=="would_issue"
         assert command(*issue)[0]["action"]=="issued"
+        assert link.readlink() == target and b"# barbican:begin certificate v1" in site.read_bytes()
         first=peer(second,second_tls)
         assert command(*issue)[0]["action"]=="unchanged"
         renewal = command("renew",second,"--force")[0]

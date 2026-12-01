@@ -205,6 +205,8 @@ Barbican delivered a lower p95 in all six paired rounds and zero errors.
 nginx retained the p50 lead. [FastCGI keepalive measurements](../benches/results/2026-12-01-m4-max-php-keepalive.md)
 
 Phase 5 remains open. The first `site new` milestone installs HTTP PHP sites through the journal and verifies their primary and alias hosts after reload. The same template served front-controller and PATH_INFO requests under nginx and Barbican on macOS. A failed pool probe restored the previous configuration. Creation also rejects a root that would expose private state, loaded configuration or configured TLS keys. [Integration test](../tests/admin/php_site.py)
+Offline Pebble issuance, renewal and rollback now also exercise the same-name Debian enable link. [ACME integration](../tests/acme/managed_certificates.py)
+
 The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
 site templates with automatic HTTPS and nginx configuration validation.
 

@@ -255,7 +255,7 @@ fn plan_deployments(
             return Err("multiple lineages claim one primary name".into());
         }
         let files = Stored::for_name(prefix, &profile.names[0])?;
-        let edit = site::plan(doc, &profile, &files)?;
+        let edit = site::plan(prefix, doc, &profile, &files)?;
         let existing = files.load()?;
         let previous = prior_files(&files)?;
         if existing.is_some() && edit.is_some() {
@@ -551,12 +551,14 @@ fn changes(
     for (file, mut patches) in edits {
         let (bytes, mode) =
             store::contents(file, false)?.ok_or("missing editable server configuration")?;
-        if !doc
-            .sources
-            .iter()
-            .any(|s| s.path.as_path() == file && s.bytes.as_ref() == bytes.as_slice())
-        {
-            return Err("server configuration changed during planning".into());
+        for patch in &patches {
+            if site::edit_path(prefix, &patch.source)? != file
+                || !doc.sources.iter().any(|s| {
+                    s.path.as_path() == patch.source && s.bytes.as_ref() == bytes.as_slice()
+                })
+            {
+                return Err("server configuration changed during planning".into());
+            }
         }
         let mut after = bytes.clone();
         patches.sort_by_key(|e| std::cmp::Reverse(e.offset));

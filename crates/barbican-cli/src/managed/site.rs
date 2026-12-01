@@ -9,6 +9,7 @@ use std::{
 };
 
 pub(super) struct Edit {
+    pub source: PathBuf,
     pub file: PathBuf,
     pub offset: usize,
     pub text: String,
@@ -66,7 +67,43 @@ fn block(children: &[Directive], profile: &Profile, files: &Stored) -> Result<St
     Ok(text)
 }
 
-pub(super) fn plan(doc: &LoadedConfig, profile: &Profile, files: &Stored) -> Result<Option<Edit>> {
+// A Debian enable link selects a file, but the transaction must retain the
+// link itself and journal the ordinary file below the trusted prefix.
+pub(super) fn edit_path(prefix: &Path, source: &Path) -> Result<PathBuf> {
+    let relative = source.strip_prefix(prefix)?;
+    if relative
+        .components()
+        .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err("site source must lie inside the selected prefix".into());
+    }
+    let mut parent = prefix.to_path_buf();
+    for component in relative.parent().into_iter().flat_map(Path::components) {
+        parent.push(component);
+        if !std::fs::symlink_metadata(&parent)?.is_dir() {
+            return Err("unexpected symlink in configuration directory".into());
+        }
+    }
+    if !std::fs::symlink_metadata(source)?.is_symlink() {
+        return Ok(source.to_owned());
+    }
+    let name = relative.file_name().ok_or("missing site filename")?;
+    let available = Path::new("sites-available").join(name);
+    if relative.parent() != Some(Path::new("sites-enabled"))
+        || std::fs::read_link(source)? != Path::new("..").join(&available)
+        || !std::fs::symlink_metadata(prefix.join("sites-available"))?.is_dir()
+    {
+        return Err("expected a same-name ../sites-available/ enable link".into());
+    }
+    Ok(prefix.join(available))
+}
+
+pub(super) fn plan(
+    prefix: &Path,
+    doc: &LoadedConfig,
+    profile: &Profile,
+    files: &Stored,
+) -> Result<Option<Edit>> {
     let primary = &profile.names[0];
     let mut candidates = servers(doc).filter(|s| {
         s.children
@@ -141,8 +178,15 @@ pub(super) fn plan(doc: &LoadedConfig, profile: &Profile, files: &Stored) -> Res
             line, site.header_terminator.end.column, text
         )
     };
+    let file = edit_path(prefix, &site.span.file)?;
+    let (observed, _) =
+        super::store::contents(&file, false)?.ok_or("missing editable server configuration")?;
+    if observed.as_slice() != source.bytes.as_ref() {
+        return Err("server configuration changed during planning".into());
+    }
     Ok(Some(Edit {
-        file: site.span.file.as_ref().clone(),
+        source: site.span.file.as_ref().clone(),
+        file,
         offset,
         text,
         diff,
