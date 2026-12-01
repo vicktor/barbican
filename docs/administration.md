@@ -40,6 +40,8 @@ use mode 0600. The library takes an exclusive account-directory lock, syncs
 the key before contacting the CA and atomically publishes confirmed metadata.
 An interrupted registration retries with the original key.
 
+The journal stores paths and link targets as JSON byte arrays. The v1 manifest records the configuration root device/inode, each entry’s before/after type, permissions, ownership and SHA-256 for regular files. Each `N.before` or `N.after` snapshot contains only the exact bytes of that file. New manifests are synchronized and published by rename. Verification failures restore the prior version and run verification again; an interrupted prepared transaction blocks new work until recovery. The journal refuses hard-linked files, symbolic-link parent directories, special files, and roots or parent directories writable by other users.
+
 The transaction design must preserve non-UTF-8 paths and link targets.
 Encode those byte strings losslessly in the manifest. Record the expected
 pre- and post-change identity of each managed path. Serialize writers

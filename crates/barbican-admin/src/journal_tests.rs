@@ -1,0 +1,228 @@
+use crate::{Change, Desired, Error, Journal, Status, history};
+use std::{
+    ffi::OsStr,
+    fs, io,
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{DirBuilderExt, MetadataExt, PermissionsExt, symlink},
+    },
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+struct Fixture(PathBuf);
+impl Fixture {
+    fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        let mut entropy = [0u8; 16];
+        aws_lc_rs::rand::fill(&mut entropy).map_err(|_| "test entropy unavailable")?;
+        let temp = std::env::temp_dir().join(format!(
+            "barbican-journal-{:032x}",
+            u128::from_be_bytes(entropy)
+        ));
+        fs::DirBuilder::new().mode(0o700).create(&temp)?;
+        let root = temp.join("root");
+        fs::DirBuilder::new().mode(0o700).create(&root)?;
+        fs::write(root.join(raw_name()), b"\x00original\xff")?;
+        fs::set_permissions(root.join(raw_name()), fs::Permissions::from_mode(0o640))?;
+        symlink(OsStr::from_bytes(old_link()), root.join("current"))?;
+        fs::write(root.join("remove"), b"original removal")?;
+        Ok(Self(temp))
+    }
+    fn open(&self) -> Result<Journal, Error> {
+        Journal::open(&self.0.join("state"), &self.0.join("root"))
+    }
+}
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+fn raw_name() -> &'static OsStr {
+    if cfg!(target_os = "macos") {
+        OsStr::new("config-mac")
+    } else {
+        OsStr::from_bytes(b"config-\xff")
+    }
+}
+fn old_link() -> &'static [u8] {
+    if cfg!(target_os = "macos") {
+        b"old-mac"
+    } else {
+        b"old-\xfe"
+    }
+}
+fn changes() -> Vec<Change> {
+    vec![
+        Change {
+            path: raw_name().into(),
+            desired: Desired::File {
+                bytes: b"new bytes".to_vec().into(),
+                mode: 0o600,
+            },
+        },
+        Change {
+            path: "current".into(),
+            desired: Desired::Link("replacement".into()),
+        },
+        Change {
+            path: "created".into(),
+            desired: Desired::File {
+                bytes: b"new file".to_vec().into(),
+                mode: 0o644,
+            },
+        },
+        Change {
+            path: "remove".into(),
+            desired: Desired::Absent,
+        },
+    ]
+}
+fn original(root: &Path) -> Result<(), Error> {
+    if fs::read(root.join(raw_name()))? != b"\x00original\xff"
+        || fs::metadata(root.join(raw_name()))?.mode() & 0o7777 != 0o640
+        || fs::read_link(root.join("current"))?.as_os_str().as_bytes() != old_link()
+        || root.join("created").exists()
+        || fs::read(root.join("remove"))? != b"original removal"
+    {
+        return Err(Error::Invalid("prior configuration was not fully restored"));
+    }
+    Ok(())
+}
+#[test]
+fn journal_commits_and_restores_exact_paths_and_metadata() -> Result<(), Box<dyn std::error::Error>>
+{
+    let f = Fixture::new()?;
+    let root = f.0.join("root");
+    let mut journal = f.open()?;
+    assert!(f.open().is_err());
+    let link = fs::symlink_metadata(root.join("current"))?;
+    let record = journal
+        .apply(&changes(), || {
+            assert_eq!(fs::read(root.join(raw_name()))?, b"new bytes");
+            assert_eq!(fs::metadata(root.join(raw_name()))?.mode() & 0o777, 0o600);
+            assert_eq!(
+                fs::read_link(root.join("current"))?,
+                Path::new("replacement")
+            );
+            assert!(!root.join("remove").exists());
+            Ok(())
+        })?
+        .ok_or("missing committed transaction")?;
+    assert_eq!(record.status.label(), "committed");
+    assert!(
+        journal
+            .apply(&changes(), || Err(Error::Invalid(
+                "unchanged plan should skip verification"
+            )))?
+            .is_none()
+    );
+    fs::write(root.join("created"), b"edited independently")?;
+    assert!(journal.rollback(&record.id, || Ok(())).is_err());
+    assert_eq!(fs::read(root.join(raw_name()))?, b"new bytes");
+    fs::write(root.join("created"), b"new file")?;
+    let restored = journal.rollback(&record.id, || original(&root))?;
+    assert_eq!(restored.status.label(), "rolled_back");
+    let restored_link = fs::symlink_metadata(root.join("current"))?;
+    assert_eq!(
+        (
+            restored_link.mode(),
+            restored_link.uid(),
+            restored_link.gid()
+        ),
+        (link.mode(), link.uid(), link.gid())
+    );
+    assert_eq!(history(&f.0.join("state"))?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn validation_failure_rechecks_original_version() -> Result<(), Box<dyn std::error::Error>> {
+    let f = Fixture::new()?;
+    let mut journal = f.open()?;
+    let mut calls = 0;
+    let err = journal
+        .apply(&changes(), || {
+            calls += 1;
+            if calls == 1 {
+                Err(Error::Invalid("rejected staged generation"))
+            } else {
+                original(&f.0.join("root"))
+            }
+        })
+        .err()
+        .ok_or("expected validation failure")?;
+    assert!(err.to_string().contains("rejected staged generation"));
+    assert_eq!(calls, 2);
+    assert_eq!(
+        history(&f.0.join("state"))?[0].status.label(),
+        "rolled_back"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "launched as a child by recovery_after_process_exit"]
+fn exit_before_commit() {
+    let base = PathBuf::from(std::env::var_os("BARBICAN_JOURNAL_CHILD").unwrap());
+    let mut journal = Journal::open(&base.join("state"), &base.join("root")).unwrap();
+    journal
+        .apply(&changes(), || std::process::exit(79))
+        .unwrap();
+    panic!("transaction did not reach verification");
+}
+
+#[test]
+fn recovery_after_process_exit() -> Result<(), Box<dyn std::error::Error>> {
+    let f = Fixture::new()?;
+    let child = Command::new(std::env::current_exe()?)
+        .args(["--ignored", "--exact", "journal_tests::exit_before_commit"])
+        .env("BARBICAN_JOURNAL_CHILD", &f.0)
+        .output()?;
+    assert_eq!(child.status.code(), Some(79));
+    let state = f.0.join("state");
+    let root = f.0.join("root");
+    let records = history(&state)?;
+    assert_eq!(records.len(), 1);
+    assert!(records[0].status == Status::Prepared);
+    let mut journal = f.open()?;
+    assert!(journal.apply(&changes(), || Ok(())).is_err());
+    // Simulate an interrupted reverse pass: one target has already been restored.
+    fs::remove_file(root.join("created"))?;
+    let dir = state.join("history").join(&records[0].id);
+    let path = dir.join("0.before");
+    let bytes = fs::read(&path)?;
+    fs::write(&path, b"damaged")?;
+    assert!(journal.rollback(&records[0].id, || Ok(())).is_err());
+    assert_eq!(fs::read(root.join(raw_name()))?, b"new bytes");
+    fs::write(path, bytes)?;
+    journal.rollback(&records[0].id, || original(&root))?;
+    Ok(())
+}
+
+#[test]
+fn unsafe_targets_leave_no_transaction() -> Result<(), Box<dyn std::error::Error>> {
+    let f = Fixture::new()?;
+    let root = f.0.join("root");
+    let mut journal = f.open()?;
+    symlink(f.0.join("state"), root.join("escape"))?;
+    fs::hard_link(root.join(raw_name()), root.join("hard"))?;
+    for path in ["../outside", "escape/target", "hard"] {
+        assert!(
+            journal
+                .apply(
+                    &[Change {
+                        path: path.into(),
+                        desired: Desired::Absent
+                    }],
+                    || Ok(())
+                )
+                .is_err()
+        );
+    }
+    assert!(history(&f.0.join("state"))?.is_empty());
+    assert_eq!(fs::read(root.join(raw_name()))?, b"\x00original\xff");
+    if let Err(e) = fs::symlink_metadata(root.join("escape/target")) {
+        assert_eq!(e.kind(), io::ErrorKind::NotFound);
+    }
+    Ok(())
+}

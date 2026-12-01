@@ -1,6 +1,10 @@
 //! Versioned configuration transaction history.
 #![forbid(unsafe_code)]
 
+mod image;
+mod journal;
+pub use journal::{Change, Desired, Journal};
+
 use rustix::fs::{Dir, Mode, OFlags, open, openat};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -21,7 +25,7 @@ const DIRECTORY: OFlags = OFlags::RDONLY
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Operating system error without file contents.
-    #[error("reading transaction history: {0}")]
+    #[error("administration state: {0}")]
     Io(#[from] io::Error),
     /// Malformed or unknown state; contents are deliberately excluded from diagnostics.
     #[error("{0}")]
@@ -35,7 +39,7 @@ impl From<rustix::io::Errno> for Error {
 }
 
 /// Public fields from a v1 transaction manifest. Snapshots can contain secrets.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Record {
     /// On-disk format version.
     pub version: u32,
@@ -46,7 +50,7 @@ pub struct Record {
 }
 
 /// Durable state of a configuration transaction.
-#[derive(Serialize, Deserialize, Clone, Copy)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     /// Original files and intent are durable; changes may be in progress.
@@ -130,9 +134,13 @@ pub fn history(state: &Path) -> Result<Vec<Record>, Error> {
         Err(rustix::io::Errno::NOENT) => return Ok(Vec::new()),
         other => File::from(other?),
     };
-    private(&history, true)?;
+    list_dir(&history)
+}
+
+fn list_dir(history: &File) -> Result<Vec<Record>, Error> {
+    private(history, true)?;
     let mut records = Vec::new();
-    for entry in Dir::read_from(&history)? {
+    for entry in Dir::read_from(history)? {
         let entry = entry?;
         let name = entry.file_name();
         if matches!(name.to_bytes(), b"." | b"..") {
@@ -141,7 +149,7 @@ pub fn history(state: &Path) -> Result<Vec<Record>, Error> {
         if records.len() >= MAX_RECORDS {
             return Err(Error::Invalid("history exceeds 16384 records"));
         }
-        records.push(read_record(&history, name)?);
+        records.push(read_record(history, name)?);
     }
     records.sort_unstable_by(|a, b| a.id.cmp(&b.id));
     Ok(records)
@@ -164,3 +172,6 @@ pub fn write_history(records: &[Record], out: &mut impl io::Write, json: bool) -
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod journal_tests;

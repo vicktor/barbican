@@ -116,10 +116,12 @@ dependencies = [
 name = "barbican-admin"
 version = "0.1.0-dev"
 dependencies = [
+ "aws-lc-rs",
  "rustix",
  "serde",
  "serde_json",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]

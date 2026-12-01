@@ -1,0 +1,487 @@
+//! Serialize configuration transactions and recover prepared changes from exact snapshots.
+use crate::{
+    DIRECTORY, Error, MAX_MANIFEST, Record, Status,
+    image::{self, FILE, MAX_FILE, Stamp, Target},
+    private,
+};
+use rustix::{
+    fs::{
+        AtFlags, FlockOperation, Mode, OFlags, RenameFlags, flock, mkdirat, open, openat, renameat,
+        renameat_with, unlinkat,
+    },
+    io::Errno,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeSet,
+    ffi::OsStr,
+    fs::{DirBuilder, File},
+    io::{self, Write},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{DirBuilderExt, MetadataExt},
+    },
+    path::{Path, PathBuf},
+};
+use zeroize::Zeroizing;
+
+/// Desired state of a single managed path.
+pub enum Desired {
+    /// Regular file with exact contents and Unix permissions.
+    File {
+        /// Bytes to install, wiped after planning.
+        bytes: Zeroizing<Vec<u8>>,
+        /// Unix permissions.
+        mode: u32,
+    },
+    /// A symbolic link, including relative or non-UTF-8 targets.
+    Link(PathBuf),
+    /// Remove an existing file or link if present.
+    Absent,
+}
+
+/// A change relative to the explicit configuration root.
+pub struct Change {
+    /// An entry below the root; parent components must be real directories.
+    pub path: PathBuf,
+    /// Proposed file state.
+    pub desired: Desired,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Entry {
+    path: Vec<u8>,
+    before: Stamp,
+    after: Stamp,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Manifest {
+    #[serde(flatten)]
+    record: Record,
+    root_device: u64,
+    root_inode: u64,
+    entries: Vec<Entry>,
+}
+
+/// An exclusive handle on a private journal and the selected configuration root.
+pub struct Journal {
+    state: File,
+    history: File,
+    root: File,
+    identity: (u64, u64),
+    state_identity: (u64, u64),
+}
+
+fn new_file(dir: &File, name: &str, data: &[u8]) -> Result<(), Error> {
+    let mut file = File::from(openat(
+        dir,
+        name,
+        FILE | OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY,
+        Mode::RUSR | Mode::WUSR,
+    )?);
+    file.write_all(data)?;
+    file.sync_all()?;
+    Ok(())
+}
+
+fn read_file(dir: &File, name: &str, max: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
+    let fd = File::from(openat(dir, name, FILE | OFlags::RDONLY, Mode::empty())?);
+    private(&fd, false)?;
+    image::bounded(&fd, max)
+}
+
+fn private_dir(dir: &File, name: &str) -> Result<File, Error> {
+    let fd = File::from(openat(dir, name, DIRECTORY, Mode::empty())?);
+    private(&fd, true)?;
+    Ok(fd)
+}
+
+fn identity(fd: &File) -> Result<(u64, u64), Error> {
+    let m = fd.metadata()?;
+    Ok((m.dev(), m.ino()))
+}
+
+fn save_manifest(dir: &File, manifest: &Manifest) -> Result<(), Error> {
+    let data = serde_json::to_vec(manifest)
+        .map_err(|_| Error::Invalid("cannot encode transaction manifest"))?;
+    if data.len() as u64 > MAX_MANIFEST {
+        return Err(Error::Invalid("transaction manifest exceeded 1 MiB"));
+    }
+    match unlinkat(dir, "manifest.pending", AtFlags::empty()) {
+        Ok(()) | Err(Errno::NOENT) => {}
+        Err(e) => return Err(e.into()),
+    }
+    new_file(dir, "manifest.pending", &data)?;
+    renameat(dir, "manifest.pending", dir, "manifest.json")?;
+    dir.sync_all()?;
+    Ok(())
+}
+
+fn desired(change: &Desired, before: &Stamp) -> Result<Stamp, Error> {
+    let (uid, gid) = before.owners();
+    Ok(match change {
+        Desired::Absent => Stamp::Absent,
+        Desired::File { bytes, mode } if bytes.len() <= MAX_FILE && mode & !0o777 == 0 => {
+            Stamp::File {
+                uid,
+                gid,
+                mode: *mode,
+                sha256: image::digest(bytes),
+            }
+        }
+        Desired::Link(path)
+            if !path.as_os_str().is_empty()
+                && path.as_os_str().len() <= 4096
+                && !path.as_os_str().as_bytes().contains(&0) =>
+        {
+            Stamp::Link {
+                uid,
+                gid,
+                mode: 0o777,
+                target: path.as_os_str().as_bytes().to_vec(),
+            }
+        }
+        _ => {
+            return Err(Error::Invalid(
+                "invalid desired file mode, length or link target",
+            ));
+        }
+    })
+}
+
+fn reject_state_ancestor(root: &File, state: (u64, u64)) -> Result<(), Error> {
+    let mut at = root.try_clone()?;
+    loop {
+        let here = identity(&at)?;
+        if here == state {
+            return Err(Error::Invalid(
+                "cannot edit an administration state subtree",
+            ));
+        }
+        let parent = File::from(openat(&at, "..", DIRECTORY, Mode::empty())?);
+        if identity(&parent)? == here {
+            return Ok(());
+        }
+        at = parent;
+    }
+}
+
+fn discard_staging(state: &File) -> Result<(), Error> {
+    const NAME: &str = ".barbican-journal-preparing";
+    let dir = match openat(state, NAME, DIRECTORY, Mode::empty()) {
+        Err(Errno::NOENT) => return Ok(()),
+        fd => File::from(fd?),
+    };
+    private(&dir, true)?;
+    let mut children = Vec::new();
+    for file in rustix::fs::Dir::read_from(&dir)? {
+        let file = file?;
+        let name = file.file_name();
+        if matches!(name.to_bytes(), b"." | b"..") {
+            continue;
+        }
+        let text = name
+            .to_str()
+            .map_err(|_| Error::Invalid("unexpected journal staging entry"))?;
+        let snapshot = text.split_once('.').is_some_and(|(index, side)| {
+            index.parse::<u8>().is_ok_and(|n| n < 128) && matches!(side, "before" | "after")
+        });
+        if children.len() >= 258
+            || !(snapshot || matches!(text, "manifest.pending" | "manifest.json"))
+        {
+            return Err(Error::Invalid("unexpected journal staging entry"));
+        }
+        let fd = File::from(openat(&dir, name, FILE | OFlags::RDONLY, Mode::empty())?);
+        private(&fd, false)?;
+        children.push(name.to_owned());
+    }
+    for child in children {
+        unlinkat(&dir, child, AtFlags::empty())?;
+    }
+    unlinkat(state, NAME, AtFlags::REMOVEDIR)?;
+    state.sync_all()?;
+    Ok(())
+}
+
+impl Journal {
+    /// Open or create the store and acquire its exclusive writer lock.
+    ///
+    /// # Errors
+    /// Fails for unsafe paths, another active writer or inaccessible storage.
+    pub fn open(state: &Path, root: &Path) -> Result<Self, Error> {
+        let root = File::from(open(root, DIRECTORY, Mode::empty())?);
+        image::trusted(&root)?;
+        match DirBuilder::new().mode(0o700).create(state) {
+            Ok(()) => File::open(
+                state
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or(Path::new(".")),
+            )?
+            .sync_all()?,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.into()),
+        }
+        let state = File::from(open(state, DIRECTORY, Mode::empty())?);
+        image::trusted(&state)?;
+        let state_identity = identity(&state)?;
+        let root_identity = identity(&root)?;
+        if state_identity == root_identity {
+            return Err(Error::Invalid(
+                "configuration root and state directory must differ",
+            ));
+        }
+        match mkdirat(&state, "history", Mode::RWXU) {
+            Ok(()) => state.sync_all()?,
+            Err(Errno::EXIST) => {}
+            Err(e) => return Err(e.into()),
+        }
+        let history = private_dir(&state, "history")?;
+        flock(&history, FlockOperation::NonBlockingLockExclusive)?;
+        crate::list_dir(&history)?;
+        reject_state_ancestor(&root, state_identity)?;
+        discard_staging(&state)?;
+        Ok(Self {
+            state,
+            history,
+            root,
+            identity: root_identity,
+            state_identity,
+        })
+    }
+
+    fn target(&self, path: &[u8]) -> Result<Target, Error> {
+        Target::open(
+            &self.root,
+            Path::new(OsStr::from_bytes(path)),
+            self.state_identity,
+        )
+    }
+
+    /// Save a durable intent, install the changes and verify the resulting generation.
+    /// The callback also verifies the restored configuration when recovery is needed.
+    /// Returns no record for an unchanged plan.
+    ///
+    /// # Errors
+    /// Returns an error on conflicting edits, an incomplete earlier transaction, or failed verification.
+    pub fn apply(
+        &mut self,
+        changes: &[Change],
+        mut verify: impl FnMut() -> Result<(), Error>,
+    ) -> Result<Option<Record>, Error> {
+        if changes.len() > 128 {
+            return Err(Error::Invalid("too many paths in one transaction"));
+        }
+        let previous = crate::list_dir(&self.history)?;
+        if previous.len() >= crate::MAX_RECORDS
+            || previous.iter().any(|r| r.status == Status::Prepared)
+        {
+            return Err(Error::Invalid(
+                "recover prepared transactions or rotate a full journal before applying changes",
+            ));
+        }
+        let mut random = [0u8; 16];
+        aws_lc_rs::rand::fill(&mut random)
+            .map_err(|_| Error::Invalid("transaction entropy unavailable"))?;
+        let id = format!("tx-{:032x}", u128::from_be_bytes(random));
+        let mut manifest = Manifest {
+            record: Record {
+                version: 1,
+                id: id.clone(),
+                status: Status::Prepared,
+            },
+            root_device: self.identity.0,
+            root_inode: self.identity.1,
+            entries: Vec::new(),
+        };
+        let mut paths = BTreeSet::new();
+        let mut snapshots = Vec::new();
+        let mut size = 0;
+        for change in changes {
+            let path = change.path.as_os_str().as_bytes();
+            if !paths.insert(path) {
+                return Err(Error::Invalid("duplicate path in transaction"));
+            }
+            let target = self.target(path)?;
+            let (before, data) = target.capture()?;
+            let after = desired(&change.desired, &before)?;
+            if before == after {
+                continue;
+            }
+            let next = if let Desired::File { bytes, .. } = &change.desired {
+                bytes.as_slice()
+            } else {
+                &[]
+            };
+            size += data.len() + next.len();
+            if size > 32 * 1024 * 1024 {
+                return Err(Error::Invalid("transaction snapshots exceed 32 MiB"));
+            }
+            target.stage_free(&format!(".barbican-{id}-{}", snapshots.len()))?;
+            snapshots.push((data, next));
+            manifest.entries.push(Entry {
+                path: path.to_vec(),
+                before,
+                after,
+            });
+        }
+        if manifest.entries.is_empty() {
+            return Ok(None);
+        }
+        // This directory is invisible to history readers until all snapshots and intent are durable.
+        let pending = ".barbican-journal-preparing";
+        discard_staging(&self.state)?;
+        mkdirat(&self.state, pending, Mode::RWXU)?;
+        let dir = private_dir(&self.state, pending)?;
+        for (i, (old, new)) in snapshots.iter().enumerate() {
+            let e = &manifest.entries[i];
+            if matches!(e.before, Stamp::File { .. }) {
+                new_file(&dir, &format!("{i}.before"), old)?;
+            }
+            if matches!(e.after, Stamp::File { .. }) {
+                new_file(&dir, &format!("{i}.after"), new)?;
+            }
+        }
+        save_manifest(&dir, &manifest)?;
+        renameat_with(
+            &self.state,
+            pending,
+            &self.history,
+            id.as_str(),
+            RenameFlags::NOREPLACE,
+        )?;
+        self.history.sync_all()?;
+        self.state.sync_all()?;
+        let result = self.install(&dir, &manifest, true).and_then(|()| verify());
+        if let Err(failure) = result {
+            self.restore(&dir, &mut manifest, &mut verify)?;
+            return Err(failure);
+        }
+        manifest.record.status = Status::Committed;
+        save_manifest(&dir, &manifest)?;
+        Ok(Some(manifest.record))
+    }
+
+    fn install(&self, dir: &File, manifest: &Manifest, forward: bool) -> Result<(), Error> {
+        let mut plan = Vec::with_capacity(manifest.entries.len());
+        let mut size = 0;
+        let mut paths = BTreeSet::new();
+        for (i, e) in manifest.entries.iter().enumerate() {
+            e.before.validate()?;
+            e.after.validate()?;
+            if !paths.insert(&e.path) {
+                return Err(Error::Invalid(
+                    "duplicate managed path in stored transaction",
+                ));
+            }
+            let target = self.target(&e.path)?;
+            let current = target.capture()?.0;
+            if current != e.before && current != e.after {
+                return Err(Error::Invalid(
+                    "managed entry differs from both recorded states",
+                ));
+            }
+            let (wanted, suffix) = if forward {
+                (&e.after, "after")
+            } else {
+                (&e.before, "before")
+            };
+            let bytes = if let Stamp::File { sha256, .. } = wanted {
+                let b = read_file(dir, &format!("{i}.{suffix}"), MAX_FILE)?;
+                if image::digest(&b) != *sha256 {
+                    return Err(Error::Invalid("snapshot digest mismatch"));
+                }
+                b
+            } else {
+                Zeroizing::default()
+            };
+            size += bytes.len();
+            if size > 32 * 1024 * 1024 {
+                return Err(Error::Invalid("transaction snapshots exceed 32 MiB"));
+            }
+            plan.push((
+                target,
+                current,
+                wanted,
+                bytes,
+                format!(".barbican-{}-{i}", manifest.record.id),
+            ));
+        }
+        for (target, current, wanted, bytes, stage) in plan {
+            if target.capture()?.0 != current {
+                return Err(Error::Invalid("managed entry changed before replacement"));
+            }
+            target.clear_stage(&stage)?;
+            if &current != wanted {
+                target.replace(wanted, &bytes, &stage)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn restore(
+        &self,
+        dir: &File,
+        manifest: &mut Manifest,
+        verify: &mut impl FnMut() -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        self.install(dir, manifest, false)?;
+        verify()?;
+        manifest.record.status = Status::RolledBack;
+        save_manifest(dir, manifest)
+    }
+
+    /// Restore a committed transaction or resume recovery of a prepared one.
+    ///
+    /// # Errors
+    /// Refuses unknown versions, another root, corrupt snapshots and external edits.
+    pub fn rollback(
+        &mut self,
+        id: &str,
+        mut verify: impl FnMut() -> Result<(), Error>,
+    ) -> Result<Record, Error> {
+        if id.is_empty()
+            || id.len() > 128
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return Err(Error::Invalid("invalid transaction identifier"));
+        }
+        let dir = private_dir(&self.history, id)?;
+        let data = read_file(&dir, "manifest.json", 1024 * 1024)?;
+        let mut manifest: Manifest = serde_json::from_slice(&data)
+            .map_err(|_| Error::Invalid("invalid recovery manifest"))?;
+        if manifest.record.version != 1
+            || manifest.record.id != id
+            || self.identity != (manifest.root_device, manifest.root_inode)
+            || manifest.entries.is_empty()
+            || manifest.entries.len() > 128
+        {
+            return Err(Error::Invalid(
+                "incompatible transaction or configuration root",
+            ));
+        }
+        if manifest.record.status == Status::RolledBack {
+            return Ok(manifest.record);
+        }
+        if manifest.record.status == Status::Committed {
+            for e in &manifest.entries {
+                if self.target(&e.path)?.capture()?.0 != e.after {
+                    return Err(Error::Invalid("managed entry changed after commit"));
+                }
+            }
+            if crate::list_dir(&self.history)?
+                .iter()
+                .any(|r| r.status == Status::Prepared)
+            {
+                return Err(Error::Invalid("recover the prepared transaction first"));
+            }
+            manifest.record.status = Status::Prepared;
+            save_manifest(&dir, &manifest)?;
+        }
+        self.restore(&dir, &mut manifest, &mut verify)?;
+        Ok(manifest.record)
+    }
+}

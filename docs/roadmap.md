@@ -139,6 +139,8 @@ The native client completed public HTTP-01 issuance, linked renewal and revocati
 
 The DNS-01 publisher supports wildcard and base-domain authorizations at a shared TXT owner. Pebble validated two independent TXT digests and the issued leaf contained exactly the two requested SANs. The Cloudflare adapter has now passed a local HTTPS API double paired with Pebble’s real DNS validator. It preserves unrelated TXT values, recovers a successful create after a lost response and checks propagation before requesting validation. Real Cloudflare zone writes were outside this test.
 
+The administration library now journals multi-path changes before replacing any target. The Mac tests covered idempotence, writer exclusion, cancellation by process exit, recovery of mixed states, snapshot digest checks, independent file edits and verification after rollback. Daemon reload acknowledgements and CLI integration are separate milestones.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

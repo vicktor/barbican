@@ -151,3 +151,5 @@ Standalone ACME issuance uses the existing rcgen 0.14 dependency directly for PK
 ARI enables the upstream time and X.509 features in instant-acme. The locked x509-parser 0.18.1 (MIT/Apache-2.0) also reads the leaf validity period for the expiry fallback. Its parser derives require build-time syn 2 alongside syn 3. The duplicate exception is limited to syn 2.0.119.
 
 The standalone TLS-ALPN-01 responder reuses the existing tokio-rustls 0.26 transport and rcgen ACME identifier extension.
+
+The administration journal reuses AWS-LC for SHA-256 snapshot integrity and random transaction IDs. Original configuration buffers use the existing zeroize dependency.
