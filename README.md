@@ -27,7 +27,7 @@ attempt. A POST, PATCH or LOCK already sent requires explicit `non_idempotent`
 before Barbican can replay it. `proxy_next_upstream_timeout` bounds the
 window for starting another attempt. A named upstream can reuse HTTP/1.1 connections
 across locations. The [nginx comparison](docs/validation.md#upstream-persistent-connection-reference) covers idle eviction and connection retirement.
-[Upstream verification](docs/validation.md#named-upstream-reference)
+[Upstream verification](docs/validation.md#named-upstream-reference) · [Origin read timeout reference](docs/validation.md#upstream-read-timeout-reference)
 
 ## Try it locally
 

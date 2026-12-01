@@ -73,6 +73,8 @@ matched on idle cache eviction, request count, age, idle timeout, and an
 active exchange alongside a full cache. [Connection comparison](validation.md#upstream-persistent-connection-reference)
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
+The [nginx read-timeout reference](validation.md#upstream-read-timeout-reference) records header, body and retry behavior before implementing the origin I/O deadlines.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

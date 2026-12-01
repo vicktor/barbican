@@ -850,3 +850,15 @@ Both daemons opened a second connection while the first was occupied, then
 retired the idle connection when the first completed in a one-slot group.
 Both replaced sockets after an explicit origin close and after an origin
 closed unexpectedly between requests.
+
+### Upstream read timeout reference
+
+Run `python3 tests/compat/proxy_io_time.py --nginx /path/to/nginx --long`.
+nginx 1.28.0 on macOS applied the 650 ms deadline to the complete origin
+response header, including a header sent in smaller fragments. After the
+headers, body data every 360 ms kept the response alive past 650 ms. With
+a 1.1 second gap after two of four bytes, the client received the origin's
+200 headers followed by an incomplete body. Neither buffered byte reached
+the client in this small response. The backup received no request after
+the origin headers were accepted. An explicit 25 second interval allowed
+a response after 16 seconds.
