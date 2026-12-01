@@ -429,6 +429,21 @@ pub(crate) fn compile_optional(
             listeners[idx].servers.push(Arc::clone(&routes));
         }
     }
+    let mut cached_groups = std::collections::HashSet::new();
+    let mut idle_budget = crate::MAX_FASTCGI_IDLE;
+    for (name, policy) in files
+        .iter()
+        .filter_map(|f| f.fastcgi.as_ref()?.cache.as_ref())
+    {
+        if cached_groups.insert(name) {
+            idle_budget = idle_budget.checked_sub(policy.capacity).ok_or_else(|| {
+                error(
+                    http,
+                    "configure at most 32 idle FastCGI sockets across active keepalive groups",
+                )
+            })?;
+        }
+    }
     state.finish_logs(http, prefix, &pid_path, &files)?;
     if listeners.is_empty() {
         return Err(error(http, "add a server block inside http"));
@@ -881,9 +896,12 @@ fn settings(
         if !skip.contains(&node.name.value.as_slice()) {
             if matches!(
                 node.name.value.as_slice(),
-                b"fastcgi_pass" | b"fastcgi_index" | b"fastcgi_split_path_info"
+                b"fastcgi_pass"
+                    | b"fastcgi_index"
+                    | b"fastcgi_split_path_info"
+                    | b"fastcgi_keep_conn"
             ) {
-                files.fastcgi_setting(node, location.is_some())?;
+                files.fastcgi_setting(node, location.is_some(), &state.groups)?;
             } else if node.name.value == b"fastcgi_param" {
                 crate::fastcgi::param(
                     node,
@@ -996,7 +1014,8 @@ struct FileSettings {
     error_logs: Option<Arc<Vec<crate::ErrorLog>>>,
     error_pages: Option<ErrorPages>,
     recursive_error_pages: Option<bool>,
-    fcgi_endpoint: Option<crate::FastcgiEndpoint>,
+    fcgi_endpoint: Option<crate::fastcgi::Target>,
+    fcgi_keep_conn: Option<bool>,
     fcgi_params: Option<Arc<Vec<crate::FastcgiParam>>>,
     fcgi_index: Option<String>,
     fcgi_split: Option<bool>,
@@ -1085,6 +1104,7 @@ impl FileSettings {
             fcgi_params: self.fcgi_params.or_else(|| parent.fcgi_params.clone()),
             fcgi_index: self.fcgi_index.or_else(|| parent.fcgi_index.clone()),
             fcgi_split: self.fcgi_split.or(parent.fcgi_split),
+            fcgi_keep_conn: self.fcgi_keep_conn.or(parent.fcgi_keep_conn),
             fcgi_check: self.fcgi_check,
             proxy_pass: self.proxy_pass,
             proxy_set: self.proxy_set.or_else(|| parent.proxy_set.clone()),
@@ -1123,10 +1143,16 @@ impl FileSettings {
         }
     }
 
-    fn fastcgi_setting(&mut self, node: &Directive, in_location: bool) -> Result<(), ConfigError> {
+    fn fastcgi_setting(
+        &mut self,
+        node: &Directive,
+        in_location: bool,
+        groups: &crate::upstream::Groups,
+    ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
+            b"fastcgi_keep_conn" => set_flag(&mut self.fcgi_keep_conn, node),
             b"fastcgi_pass" if in_location => {
-                let endpoint = crate::FastcgiEndpoint::parse(node, argument(node)?)?;
+                let endpoint = crate::fastcgi::Target::parse(node, argument(node)?, groups)?;
                 set_once(&mut self.fcgi_endpoint, endpoint, node)
             }
             b"fastcgi_index" => {
@@ -1182,7 +1208,9 @@ impl FileSettings {
             ));
         }
         Ok(Some(Arc::new(crate::FastcgiPass {
-            endpoint: endpoint.clone(),
+            endpoint: endpoint.endpoint.clone(),
+            keep_conn: self.fcgi_keep_conn.unwrap_or(false),
+            cache: endpoint.cache.clone(),
             params,
             index: self.fcgi_index.clone(),
             split: self.fcgi_split.unwrap_or(false),

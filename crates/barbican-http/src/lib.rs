@@ -8,6 +8,7 @@ mod diagnostics;
 mod error_page;
 mod exchange;
 mod fastcgi;
+mod fastcgi_cache;
 mod hash_ring;
 mod http2;
 mod lifecycle;

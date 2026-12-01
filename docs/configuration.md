@@ -885,8 +885,40 @@ its own parameters replaces its parent's parameter table. The usual
 
 The current handler buffers at most 1 MiB of request body and 1 MiB of response
 body. One exchange has a 15-second deadline. Pool connection or response errors
-produce 502, and deadline expiry produces 504. Pool keep-alive, streaming, custom
+produce 502, and deadline expiry produces 504. Streaming, custom
 FastCGI timeout directives and arbitrary path-info split expressions are pending.
+
+To reuse backend connections, define a named upstream in `http` and reference
+it in the PHP location. Each group accepts one absolute Unix socket or numeric
+loopback TCP endpoint.
+
+```nginx
+upstream php {
+    server unix:/run/php/php-fpm.sock;
+    keepalive 4;
+    keepalive_timeout 100ms;
+    keepalive_requests 1000;
+}
+
+server {
+    listen 127.0.0.1:8080;
+    root /srv/app/public;
+    location ~ \.php$ {
+        include fastcgi.conf;
+        fastcgi_pass php;
+        fastcgi_keep_conn on;
+    }
+}
+```
+
+`fastcgi_keep_conn` defaults to `off` and inherits through `http`, `server` and
+`location`. An idle socket can serve a location with the flag off, then closes
+after that exchange. Literal destinations always open a fresh connection.
+`keepalive` limits idle sockets across the whole Barbican generation. The sum
+of FastCGI cache sizes may be at most 32. Each idle socket can occupy a PHP-FPM
+child. Leave children available for other users of the pool. nginx applies each
+upstream cache size per worker. `keepalive_time` limits connection lifetime at
+the end of an exchange.
 
 On macOS, starting Barbican with a PHP-FPM location selects up to four network
 threads according to available CPU capacity and four filesystem workers.

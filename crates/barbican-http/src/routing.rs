@@ -16,6 +16,7 @@ pub(super) struct Routes {
     pub(super) has_real_ip: bool,
     pub(super) has_gateway: bool,
     pub(super) root_count: usize,
+    fastcgi_caches: Arc<HashMap<String, Arc<super::fastcgi_cache::Cache>>>,
     pub(super) temp_dirs: Arc<HashMap<PathBuf, Arc<std::fs::File>>>,
     pub(super) pools: Arc<HashMap<String, Arc<super::pool::Pool>>>,
 }
@@ -170,8 +171,16 @@ impl Routes {
         let mut roots = HashMap::<PathBuf, Arc<DocumentRoot>>::new();
         let mut files = Vec::new();
         let mut pools = HashMap::new();
+        let mut fastcgi_caches = HashMap::new();
         let mut temp_dirs = HashMap::new();
         for policy in config.files() {
+            if let Some((name, limits)) =
+                policy.fastcgi.as_ref().and_then(|pass| pass.cache.as_ref())
+            {
+                fastcgi_caches
+                    .entry(name.clone())
+                    .or_insert_with(|| super::fastcgi_cache::Cache::new(*limits));
+            }
             if let Some(pass) = &policy.proxy_pass
                 && pass.max_temp_file_size != 0
                 && let std::collections::hash_map::Entry::Vacant(slot) =
@@ -215,9 +224,16 @@ impl Routes {
             config: Arc::new(config),
             files: files.into(),
             root_count: roots.len(),
+            fastcgi_caches: Arc::new(fastcgi_caches),
             pools: Arc::new(pools),
             temp_dirs: Arc::new(temp_dirs),
         })
+    }
+
+    pub(super) fn retire_fastcgi_caches(&self) {
+        for cache in self.fastcgi_caches.values() {
+            cache.retire();
+        }
     }
 
     pub(super) fn for_listeners(self) -> impl Iterator<Item = Self> {
@@ -333,7 +349,7 @@ impl Routes {
             .root
             .as_deref()
             .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-        let request = super::fastcgi::prepare(
+        let mut request = super::fastcgi::prepare(
             pass,
             files,
             root,
@@ -342,6 +358,11 @@ impl Routes {
             route,
             parts,
         )?;
+        request.cache = pass
+            .cache
+            .as_ref()
+            .and_then(|(name, _)| self.fastcgi_caches.get(name))
+            .cloned();
         Ok(Target::Gateway(Dispatch::Php(request)))
     }
 

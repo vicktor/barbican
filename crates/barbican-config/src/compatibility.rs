@@ -432,7 +432,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "upstream",
-        "Named HTTP groups with numeric TCP peers, weighted round robin, down and backup. Refused connections can fail over before any request bytes are sent.",
+        "Local single-peer FastCGI groups with optional keepalive. Named HTTP groups with numeric TCP peers, weighted round robin, down and backup. Refused connections can fail over before any request bytes are sent.",
     ),
     (
         "proxy_buffering",
@@ -556,7 +556,11 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "fastcgi_pass",
-        "Local PHP-FPM over an absolute Unix socket or numeric loopback TCP endpoint in a location, with an explicit document root and validated SCRIPT_FILENAME.",
+        "Local PHP-FPM over an absolute Unix socket or numeric loopback TCP endpoint, directly or through a single-peer named group, in a location, with an explicit document root and validated SCRIPT_FILENAME.",
+    ),
+    (
+        "fastcgi_keep_conn",
+        "Inherited on/off flag. A named single-peer local upstream with keepalive caches reusable connections within one serving generation.",
     ),
     (
         "fastcgi_param",

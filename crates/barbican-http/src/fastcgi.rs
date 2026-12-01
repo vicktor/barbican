@@ -24,6 +24,7 @@ pub(super) fn split(uri: &[u8], enabled: bool) -> (&[u8], &[u8]) {
 
 pub(super) struct Request {
     pass: Arc<FastcgiPass>,
+    pub(super) cache: Option<Arc<super::fastcgi_cache::Cache>>,
     params: Params,
     body: Bytes,
     pub(super) method: Method,
@@ -36,6 +37,17 @@ impl Request {
     ) -> Result<StaticResponse, StatusCode> {
         let head = self.method == Method::HEAD;
         let result = tokio::time::timeout(Duration::from_secs(15), async {
+            if self.pass.keep_conn || self.cache.is_some() {
+                return super::fastcgi_cache::execute(
+                    &self.pass.endpoint,
+                    self.cache.as_ref(),
+                    &self.params,
+                    &self.body,
+                    head,
+                    self.pass.keep_conn,
+                )
+                .await;
+            }
             match &self.pass.endpoint {
                 FastcgiEndpoint::Tcp(addr) => {
                     barbican_fastcgi::request(
@@ -216,6 +228,7 @@ pub(super) fn prepare(
     forwarded(&mut params, parts, pass).map_err(|_| StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?;
     Ok(Request {
         pass: pass.clone(),
+        cache: None,
         params,
         body,
         method: parts.method.clone(),

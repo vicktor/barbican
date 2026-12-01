@@ -136,3 +136,9 @@ successful responses only. Latency runs until the full successful body is read.
 Pass `--previous /path/to/previous/barbican` to include a second release
 executable. The runner exercises all six server orders at each concurrency
 against one PHP-FPM pool and records the SHA-256 of both Barbican binaries. [Three-server results](results/2026-12-01-m4-max-php-io.md)
+
+For the latency profile, add `--fastcgi-keepalive --connections 1 32 128 256`.
+This profile runs 32 PHP-FPM children and permits up to 16 idle sockets in each
+frontend (one per nginx worker). The optional previous Barbican uses fresh
+connections to the same pool. Between trials the runner waits longer than the
+100 ms idle timeout. [FastCGI keepalive measurements](results/2026-12-01-m4-max-php-keepalive.md)

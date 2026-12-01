@@ -175,6 +175,10 @@ def exercise(args):
                             assert actual == oracle, (index, actual, oracle)
             print(f"PHP-FPM over {'Unix' if unix else 'TCP'}: {len(expected)} application responses matched nginx.")
 
+        import php_keepalive
+        with pool(args.php_fpm, base, str(base / "keep.sock"), True):
+            php_keepalive.exercise(args, base, html, listen, port(), base / "keep.sock")
+
         for endpoint, filename in [
             ("192.0.2.1:9000", "$request_filename"),
             ("unix:relative.sock", "$request_filename"),

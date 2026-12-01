@@ -147,6 +147,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "error_page",
             "events",
             "fastcgi_index",
+            "fastcgi_keep_conn",
             "fastcgi_param",
             "fastcgi_pass",
             "fastcgi_split_path_info",

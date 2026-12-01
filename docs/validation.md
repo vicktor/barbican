@@ -1144,3 +1144,10 @@ Run the comparison as an unprivileged user with a curl build supporting HTTP/2.
 python3 tests/compat/php_fpm.py --barbican "$PWD/target/release/barbican" \
   --nginx /path/to/nginx --php-fpm /path/to/php-fpm
 ```
+
+The PHP differential also places a counting relay between each frontend and real
+PHP-FPM. It checks exact backend connection counts over Unix and loopback TCP,
+sharing across two locations, isolation across named groups at the same endpoint,
+rotation after two requests, timed idle release, inherited settings, an explicit
+`off` location and a literal pass. PHP echoes a distinct query and POST body for
+every exchange.

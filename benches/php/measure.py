@@ -36,7 +36,8 @@ def run(args, base, stack):
     subprocess.run(["go", "build", "-o", client, Path(__file__).with_name("client.go")], check=True)
     sock = base / "fpm.sock"
     pool_config = (example / "pool.conf").read_text().replace("127.0.0.1:19083", str(sock))
-    pool_config = pool_config.replace("pm.max_children = 2", "pm.max_children = 16")
+    php_workers = 32 if args.fastcgi_keepalive else 16
+    pool_config = pool_config.replace("pm.max_children = 2", f"pm.max_children = {php_workers}")
     (base / "pool.conf").write_text(pool_config)
     log = stack.enter_context((base / "pool.log").open("w+"))
     pool = stack.enter_context(subprocess.Popen([args.php_fpm, "-F", "-y", base / "pool.conf"],
@@ -45,7 +46,7 @@ def run(args, base, stack):
     for _ in range(250):
         if pool.poll() is not None:
             raise RuntimeError((base / "pool.log").read_text())
-        if sock.exists() and len(children(pool.pid)) == 16:
+        if sock.exists() and len(children(pool.pid)) == php_workers:
             break
         time.sleep(.025)
     else:
@@ -65,6 +66,13 @@ def run(args, base, stack):
         config = config.replace("error_log stderr;", f'error_log "{prefix}/error.log";')
         config = config.replace("root public;", f'root "{example}/public";')
         config = config.replace("127.0.0.1:19083", "unix:" + str(sock))
+        if args.fastcgi_keepalive and name != "previous":
+            # nginx has a cache per worker. Barbican shares its cache across the generation.
+            idle = 1 if name == "nginx" else 16
+            group = (f"upstream php {{ server unix:{sock}; keepalive {idle}; "
+                     "keepalive_requests 1000; keepalive_timeout 100ms; }")
+            config = config.replace("http {", "http { " + group)
+            config = config.replace(f"fastcgi_pass unix:{sock};", "fastcgi_keep_conn on; fastcgi_pass php;")
         if name == "nginx":
             config = "worker_processes 16;\n" + config
         (prefix / "site.conf").write_text(config)
@@ -87,8 +95,10 @@ def run(args, base, stack):
     body_file = base / "expected.json"
     body_file.write_bytes(expected)
     rows = []
-    for concurrency in (32, 128, 256):
+    for concurrency in args.connections:
         def trial(name, count):
+            if args.fastcgi_keepalive:
+                time.sleep(.25)  # Release the other frontend's idle PHP children.
             result = subprocess.run([client, urls[name], str(concurrency), str(count), body_file],
                                     text=True, stdout=subprocess.PIPE, check=True)
             return json.loads(result.stdout)
@@ -109,7 +119,8 @@ def run(args, base, stack):
     return dict(nginx_upstream_connect_errors=dict(socket_errors),
                 somaxconn=int(command("sysctl", "-n", "kern.ipc.somaxconn")), revision=command("git", "-C", ROOT, "rev-parse", "HEAD"),
                 machine=platform.machine(), os=platform.platform(), cpu=command("sysctl", "-n", "machdep.cpu.brand_string"),
-                nginx=command(args.nginx, "-v"), nginx_workers=workers, php=result["php"], php_workers=16,
+                nginx=command(args.nginx, "-v"), nginx_workers=workers, php=result["php"], php_workers=php_workers,
+                fastcgi_keepalive=args.fastcgi_keepalive,
                 client=command("go", "version"), backend="Unix socket", frontend="HTTP/1.1 keep-alive",
                 path="/?name=Victor", body_sha256=sha256(expected).hexdigest(),
                 barbican_sha256=sha256(args.barbican.read_bytes()).hexdigest(),
@@ -119,6 +130,9 @@ def run(args, base, stack):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fastcgi-keepalive", action="store_true",
+                        help="compare cached local upstreams, leaving the optional previous binary on fresh sockets")
+    parser.add_argument("--connections", type=int, nargs="+", choices=(1, 8, 32, 128, 256), default=(32, 128, 256))
     parser.add_argument("--previous", type=Path, help="compare a previous release in all six server orders")
     parser.add_argument("--nginx", type=Path, required=True)
     parser.add_argument("--barbican", type=Path, default=ROOT / "target/release/barbican")

@@ -6,6 +6,9 @@ use std::{
     sync::Arc,
 };
 
+/// Maximum idle PHP-FPM sockets across a serving generation.
+pub const MAX_FASTCGI_IDLE: usize = 32;
+
 /// Local PHP-FPM pool address.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FastcgiEndpoint {
@@ -37,6 +40,75 @@ impl FastcgiEndpoint {
             return Ok(Self::Tcp(addr));
         }
         Err(invalid())
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Target {
+    pub(crate) endpoint: FastcgiEndpoint,
+    pub(crate) cache: Option<(String, crate::Keepalive)>,
+}
+
+// Numeric groups with balancing or peer flags remain available to the HTTP proxy.
+pub(crate) fn local_group(
+    node: &Directive,
+    name: &str,
+    children: &[Directive],
+    unix: bool,
+) -> Result<Option<Target>, ConfigError> {
+    let invalid = || {
+        error(
+            node,
+            "use one unweighted local PHP-FPM server and optional upstream keepalive settings",
+        )
+    };
+    let mut keepalive = crate::upstream_keepalive::Settings::default();
+    let mut endpoint = None;
+    for child in children {
+        if keepalive.apply(child)? {
+            continue;
+        }
+        if child.name.value == b"server"
+            && child.children.is_none()
+            && endpoint.is_none()
+            && let [word] = child.arguments.as_slice()
+            && let Ok(local) = FastcgiEndpoint::parse(child, &word.value)
+        {
+            endpoint = Some(local);
+        } else if unix {
+            return Err(invalid());
+        } else {
+            return Ok(None);
+        }
+    }
+    Ok(endpoint.map(|endpoint| Target {
+        endpoint,
+        cache: keepalive
+            .finish()
+            .map(|settings| (name.to_owned(), settings)),
+    }))
+}
+
+impl Target {
+    pub(crate) fn parse(
+        node: &Directive,
+        word: &[u8],
+        groups: &crate::upstream::Groups,
+    ) -> Result<Self, ConfigError> {
+        let name = String::from_utf8_lossy(word).to_ascii_lowercase();
+        if let Some(target) = groups.local.get(&name) {
+            return Ok(target.clone());
+        }
+        if groups.tcp.contains_key(&name) {
+            return Err(error(
+                node,
+                "use a named group with one unweighted local PHP-FPM server",
+            ));
+        }
+        Ok(Self {
+            endpoint: FastcgiEndpoint::parse(node, word)?,
+            cache: None,
+        })
     }
 }
 
@@ -100,6 +172,10 @@ pub enum ScriptCheck {
 pub struct FastcgiPass {
     /// PHP-FPM pool.
     pub endpoint: FastcgiEndpoint,
+    /// Request persistent `FastCGI` transport.
+    pub keep_conn: bool,
+    /// Named upstream and its idle limits.
+    pub cache: Option<(String, crate::Keepalive)>,
     /// Inherited parameter list.
     pub params: Arc<Vec<FastcgiParam>>,
     /// Optional index appended for directory requests.

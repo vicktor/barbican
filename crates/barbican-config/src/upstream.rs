@@ -64,10 +64,14 @@ pub struct Peer {
     pub down: bool,
 }
 
-pub(crate) type Groups = HashMap<String, Arc<UpstreamGroup>>;
+#[derive(Default)]
+pub(crate) struct Groups {
+    pub(crate) tcp: HashMap<String, Arc<UpstreamGroup>>,
+    pub(crate) local: HashMap<String, crate::fastcgi::Target>,
+}
 
 pub(crate) fn groups(nodes: &[Directive], maps: &crate::HttpMaps) -> Result<Groups, ConfigError> {
-    let mut groups = Groups::new();
+    let mut groups = Groups::default();
     let mut ring_weights = 4096_u32;
     for node in nodes.iter().filter(|n| n.name.value == b"upstream") {
         let [word] = node.arguments.as_slice() else {
@@ -86,6 +90,21 @@ pub(crate) fn groups(nodes: &[Directive], maps: &crate::HttpMaps) -> Result<Grou
             .children
             .as_ref()
             .ok_or_else(|| error(node, "declare server entries inside the upstream block"))?;
+        if groups.local.contains_key(&name) || groups.tcp.contains_key(&name) {
+            return Err(error(node, "declare an upstream name only once"));
+        }
+        let has_unix = children.iter().any(|d| {
+            d.name.value == b"server"
+                && d.arguments
+                    .first()
+                    .is_some_and(|w| w.value.starts_with(b"unix:"))
+        });
+        if let Some(target) = crate::fastcgi::local_group(node, &name, children, has_unix)? {
+            groups.local.insert(name.clone(), target);
+        }
+        if has_unix {
+            continue;
+        }
         let mut balance = Balance::default();
         let mut peers = Vec::new();
         let mut keepalive = crate::upstream_keepalive::Settings::default();
@@ -147,9 +166,7 @@ pub(crate) fn groups(nodes: &[Directive], maps: &crate::HttpMaps) -> Result<Grou
             name: name.clone(),
             peers,
         });
-        if groups.insert(name, group).is_some() {
-            return Err(error(node, "declare an upstream name only once"));
-        }
+        groups.tcp.insert(name, group);
     }
     Ok(groups)
 }

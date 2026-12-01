@@ -280,3 +280,27 @@ fn rejects_duplicate_misplaced_and_nonliteral_pid_directives() {
         );
     }
 }
+
+#[test]
+fn named_fastcgi_pools_reject_unsupported_peers_and_excess_idle_capacity() {
+    for (group, valid) in [
+        ("server unix:/tmp/fpm; keepalive 32;", true),
+        ("server unix:relative;", false),
+        ("server 192.0.2.1:9000;", false),
+        ("server unix:/tmp/fpm; server 127.0.0.1:9000;", false),
+        ("server 127.0.0.1:9000 max_conns=2;", false),
+        ("server unix:/tmp/fpm; least_conn;", false),
+        ("server unix:/tmp/fpm; keepalive 33;", false),
+    ] {
+        let nodes = directives(&format!(
+            "events {{}} http {{ upstream app {{ {group} }} server {{ listen 127.0.0.1:8080; root html;
+             location / {{ fastcgi_pass app; fastcgi_keep_conn on;
+             fastcgi_param SCRIPT_FILENAME $request_filename; }} }} }}"
+        ));
+        assert_eq!(
+            compile_static(&nodes, Path::new(".")).is_ok(),
+            valid,
+            "{group}"
+        );
+    }
+}

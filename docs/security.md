@@ -89,5 +89,5 @@ The client uses one connection per request and forwards only verified regular
 `.php` files. Incoming Proxy headers and header names with underscores are
 excluded from CGI header variables. Configure PHP settings in the pool.
 Barbican rejects `PHP_VALUE`, `PHP_ADMIN_VALUE` and `HTTP_PROXY` parameters.
-Malformed or oversized replies fail the exchange. FastCGI stderr stays out of
+Named FastCGI caches isolate groups and configuration generations. A failed or cancelled exchange closes the socket, including after a partially written POST. Only a validated reply permits reuse. Each request still verifies its script. Malformed or oversized replies fail the exchange. FastCGI stderr stays out of
 the HTTP response. [Exchange limits](configuration.md#serve-php-directly-with-php-fpm)

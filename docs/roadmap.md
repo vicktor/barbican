@@ -198,6 +198,12 @@ The optimized FastCGI path delivered 57,334–62,425 successful requests/s and
 zero errors on the same Mac. Its p95 was lower than nginx at each tested load.
 nginx kept the lead in successful throughput and median latency. [Paired results](../benches/results/2026-12-01-m4-max-php-io.md)
 
+Opt-in FastCGI connection reuse passed against nginx over Unix and loopback
+TCP. With 32 PHP-FPM children on the M4 Max it reduced Barbican p50 by
+10–17% across 1, 32, 128 and 256 connections. At 32–256 connections
+Barbican delivered a lower p95 in all six paired rounds and zero errors.
+nginx retained the p50 lead. [FastCGI keepalive measurements](../benches/results/2026-12-01-m4-max-php-keepalive.md)
+
 Phase 5 remains open. Next is the PHP site template for `barbican site new`.
 The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
 site templates with automatic HTTPS and nginx configuration validation.

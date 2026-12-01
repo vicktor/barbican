@@ -133,4 +133,5 @@
 
 ### Phase 5 — application protocols and sites
 
+- Add opt-in FastCGI keepalive for named single-peer local PHP-FPM upstreams, with bounded idle sockets and no request replay. [Configuration](docs/configuration.md#serve-php-directly-with-php-fpm)
 - Serve local PHP-FPM pools over FastCGI using Unix sockets or loopback TCP, with Debian PHP parameters, PATH_INFO and front-controller routing. [Example](docs/configuration.md#serve-php-directly-with-php-fpm) · [nginx comparison](docs/validation.md#direct-php-fpm)

@@ -15,7 +15,9 @@ mod error_log;
 mod fastcgi;
 mod geo;
 pub use error_log::{ErrorLog, LogLevel};
-pub use fastcgi::{FastcgiEndpoint, FastcgiParam, FastcgiPass, FastcgiValue, ScriptCheck};
+pub use fastcgi::{
+    FastcgiEndpoint, FastcgiParam, FastcgiPass, FastcgiValue, MAX_FASTCGI_IDLE, ScriptCheck,
+};
 mod error_page;
 mod lexer;
 mod loader;

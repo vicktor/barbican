@@ -38,8 +38,9 @@ Startup always validates the complete serving configuration.
 | `fastcgi_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `fastcgi_index` | Supported within the stated scope | One literal .php index appended to a directory URI in a FastCGI location. |
 | `fastcgi_intercept_errors` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `fastcgi_keep_conn` | Supported within the stated scope | Inherited on/off flag. A named single-peer local upstream with keepalive caches reusable connections within one serving generation. |
 | `fastcgi_param` | Supported within the stated scope | Inherited CGI parameters, standard fastcgi.conf/fastcgi_params, request expressions and if_not_empty. PHP settings belong in the FPM pool. |
-| `fastcgi_pass` | Supported within the stated scope | Local PHP-FPM over an absolute Unix socket or numeric loopback TCP endpoint in a location, with an explicit document root and validated SCRIPT_FILENAME. |
+| `fastcgi_pass` | Supported within the stated scope | Local PHP-FPM over an absolute Unix socket or numeric loopback TCP endpoint, directly or through a single-peer named group, in a location, with an explicit document root and validated SCRIPT_FILENAME. |
 | `fastcgi_read_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `fastcgi_split_path_info` | Supported within the stated scope | The Debian PHP split expression, including the saved PATH_INFO pattern in snippets/fastcgi-php.conf. |
 | `geo` | Supported within the stated scope | HTTP CIDR tables using the effective client IP or a source variable. Longest IPv4/IPv6 prefix, literal results, default, include and delete. Results can supply HTTP maps, proxy headers and hash keys. |
@@ -138,7 +139,7 @@ Startup always validates the complete serving configuration.
 | `tcp_nopush` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `try_files` | Supported within the stated scope | Ordered file/directory probes at server or location scope, URI or named fallback, or =status. Supports $uri and query arguments. |
 | `types` | Supported within the stated scope | Literal type/subtype and extension mappings in http, server and location. A local table replaces its inherited table. Empty and repeated blocks and included MIME tables are supported. |
-| `upstream` | Supported within the stated scope | Named HTTP groups with numeric TCP peers, weighted round robin, down and backup. Refused connections can fail over before any request bytes are sent. |
+| `upstream` | Supported within the stated scope | Local single-peer FastCGI groups with optional keepalive. Named HTTP groups with numeric TCP peers, weighted round robin, down and backup. Refused connections can fail over before any request bytes are sent. |
 | `user` | Supported within the stated scope | Main-context account and optional group. Linux root startup drops credentials before serving; unprivileged startup warns and ignores the directive. |
 | `uwsgi_param` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `uwsgi_pass` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

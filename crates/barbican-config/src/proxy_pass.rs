@@ -150,7 +150,11 @@ impl ProxyPass {
         let split = value.find('/').unwrap_or(value.len());
         let (authority, replacement) = value.split_at(split);
         let parsed: Authority = authority.parse().map_err(|_| invalid())?;
-        let (endpoint, host) = if let Some(group) = groups.get(&authority.to_ascii_lowercase()) {
+        let (endpoint, host) = if groups.local.contains_key(&authority.to_ascii_lowercase())
+            && !groups.tcp.contains_key(&authority.to_ascii_lowercase())
+        {
+            return Err(invalid());
+        } else if let Some(group) = groups.tcp.get(&authority.to_ascii_lowercase()) {
             (
                 crate::Endpoint::Group(Arc::clone(group)),
                 HeaderValue::from_str(authority).map_err(|_| invalid())?,

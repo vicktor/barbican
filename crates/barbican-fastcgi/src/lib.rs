@@ -1,4 +1,4 @@
-//! Bounded `FastCGI` v1 responder client. One request per backend connection.
+//! Bounded `FastCGI` v1 responder client.
 #![forbid(unsafe_code)]
 use bytes::Bytes;
 use http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
@@ -76,10 +76,10 @@ async fn record(w: &mut (impl AsyncWrite + Unpin), kind: u8, data: &[u8]) -> Res
     Ok(())
 }
 
-fn preamble(params: &Params, empty_body: bool) -> Result<Vec<u8>, Error> {
+fn preamble(params: &Params, empty_body: bool, keep: bool) -> Result<Vec<u8>, Error> {
     let mut frame = Vec::with_capacity(params.0.len() + 48);
     frame.extend_from_slice(&header(1, 8)?);
-    frame.extend_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0]);
+    frame.extend_from_slice(&[0, 1, u8::from(keep), 0, 0, 0, 0, 0]);
     for data in params.0.chunks(usize::from(u16::MAX)) {
         frame.extend_from_slice(&header(4, data.len())?);
         frame.extend_from_slice(data);
@@ -91,8 +91,14 @@ fn preamble(params: &Params, empty_body: bool) -> Result<Vec<u8>, Error> {
     Ok(frame)
 }
 
-async fn send(mut w: impl AsyncWrite + Unpin, params: &Params, body: &[u8]) -> Result<(), Error> {
-    w.write_all(&preamble(params, body.is_empty())?).await?;
+async fn send(
+    mut w: impl AsyncWrite + Unpin,
+    params: &Params,
+    body: &[u8],
+    keep: bool,
+) -> Result<(), Error> {
+    w.write_all(&preamble(params, body.is_empty(), keep)?)
+        .await?;
     if !body.is_empty() {
         for chunk in body.chunks(usize::from(u16::MAX)) {
             record(&mut w, 5, chunk).await?;
@@ -103,7 +109,7 @@ async fn send(mut w: impl AsyncWrite + Unpin, params: &Params, body: &[u8]) -> R
     Ok(())
 }
 
-async fn receive(r: impl AsyncRead + Unpin) -> Result<Vec<u8>, Error> {
+async fn receive(r: impl AsyncRead + Unpin, keep: bool) -> Result<Vec<u8>, Error> {
     let mut r = tokio::io::BufReader::with_capacity(4096, r);
     let mut out = Vec::new();
     let mut total = 0usize;
@@ -142,6 +148,9 @@ async fn receive(r: impl AsyncRead + Unpin) -> Result<Vec<u8>, Error> {
                     return Err(Error::Protocol);
                 }
                 r.read_exact(&mut scratch[..usize::from(h[6])]).await?;
+                if keep && !r.buffer().is_empty() {
+                    return Err(Error::Protocol);
+                }
                 return Ok(out);
             }
             _ => return Err(Error::Protocol),
@@ -252,7 +261,7 @@ pub async fn request_unix(
         }
         return request(stream, params, body, head).await;
     }
-    let frame = preamble(params, true)?;
+    let frame = preamble(params, true, false)?;
     let mut socket: std::os::unix::net::UnixStream = socket.into();
     let sent = match socket.write(&frame) {
         Ok(n) => n,
@@ -268,7 +277,7 @@ pub async fn request_unix(
     };
     let mut stream = UnixStream::from_std(socket)?;
     stream.write_all(&frame[sent..]).await?;
-    parse(receive(stream).await?, head)
+    parse(receive(stream, false).await?, head)
 }
 
 /// Exchange one request with an already connected PHP-FPM responder.
@@ -281,11 +290,26 @@ pub async fn request(
     body: &[u8],
     head: bool,
 ) -> Result<Reply, Error> {
+    exchange(stream, params, body, head, false).await
+}
+
+/// Execute one request, setting `FCGI_KEEP_CONN` when requested. A failed
+/// exchange leaves the stream unusable.
+///
+/// # Errors
+/// Returns a transport, framing, size or CGI header error.
+pub async fn exchange(
+    stream: impl AsyncRead + AsyncWrite + Unpin,
+    params: &Params,
+    body: &[u8],
+    head: bool,
+    keep: bool,
+) -> Result<Reply, Error> {
     if body.len() > LIMIT {
         return Err(Error::Protocol);
     }
     let (r, w) = tokio::io::split(stream);
-    let ((), data) = tokio::try_join!(send(w, params, body), receive(r))?;
+    let ((), data) = tokio::try_join!(send(w, params, body, keep), receive(r, keep))?;
     parse(data, head)
 }
 
@@ -296,7 +320,7 @@ mod tests {
     #[test]
     fn preamble_splits_a_full_parameter_stream_before_closing_stdin() {
         let params = Params(vec![b'x'; 65_536]);
-        let frame = preamble(&params, true).unwrap();
+        let frame = preamble(&params, true, false).unwrap();
         assert_eq!(
             &frame[..16],
             &[1, 1, 0, 1, 0, 8, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]
@@ -308,7 +332,10 @@ mod tests {
             &frame[next + 9..],
             &[1, 4, 0, 1, 0, 0, 0, 0, 1, 5, 0, 1, 0, 0, 0, 0]
         );
-        let post = preamble(&params, false).unwrap();
+        let persistent = preamble(&params, true, true).unwrap();
+        assert_eq!(persistent[10], 1);
+        assert_eq!(&persistent[11..], &frame[11..]);
+        let post = preamble(&params, false, false).unwrap();
         assert_eq!(post, frame[..frame.len() - 8]);
     }
 
@@ -325,10 +352,14 @@ mod tests {
         record(&mut wire, 6, &[]).await.unwrap();
         wire.extend_from_slice(&[1, 3, 0, 1, 0, 8, 2, 0]);
         wire.extend_from_slice(&[0; 10]);
-        let reply = parse(receive(wire.as_slice()).await.unwrap(), false).unwrap();
+        let reply = parse(receive(wire.as_slice(), false).await.unwrap(), false).unwrap();
         assert_eq!(&reply.body[..], b"first second");
+        assert!(receive(wire.as_slice(), true).await.is_ok());
+        wire.push(1);
+        assert!(receive(wire.as_slice(), true).await.is_err());
         wire.pop();
-        assert!(receive(wire.as_slice()).await.is_err());
+        wire.pop();
+        assert!(receive(wire.as_slice(), false).await.is_err());
     }
 
     #[test]

@@ -26,7 +26,10 @@ struct Generation {
 impl Generation {
     fn connection_limit(&self) -> usize {
         connection_limit(
-            self.sites[0].routes.root_count + self.logs.file_count() + self.sites.len(),
+            self.sites[0].routes.root_count
+                + barbican_config::MAX_FASTCGI_IDLE
+                + self.logs.file_count()
+                + self.sites.len(),
         )
     }
 
@@ -463,6 +466,7 @@ impl Live {
             self.pid = pid;
         }
         self.listeners = listeners;
+        self.generation.sites[0].routes.retire_fastcgi_caches();
         self.generation = next;
         self.drain.send_replace(());
         Ok(())

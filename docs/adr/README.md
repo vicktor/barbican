@@ -30,6 +30,7 @@
 | [026](026-renewal-scheduling.md) | Coordinate the daemon and timer using the active generation |
 | [027](027-ocsp-stapling.md) | Authenticate issuer and delegated OCSP responses and refresh them outside the handshake |
 | [028](028-local-php-fpm.md) | Serve PHP through a bounded local FastCGI responder connection |
+| [029](029-fastcgi-keepalive.md) | Reuse local FastCGI connections in a named upstream |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.
