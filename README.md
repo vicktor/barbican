@@ -95,7 +95,7 @@ The native ACME library can restore accounts after restart. Two separate local C
 
 Inspect the public certificates referenced by a configuration with `barbican cert list -c FILE` and `barbican cert show DOMAIN -c FILE --json`. These commands work offline, including with a service account that cannot read the private key. [Inventory comparison](tests/acme/cert_inventory.py)
 
-The shared ACME client can also use an existing HTTP server. A local Pebble test registered challenges on a running Barbican listener, completed issuance, renewal and revocation, and checked that both token files were removed. [Existing-listener test](tests/acme/published_http.py) This client completed the same cycle with Let’s Encrypt staging through a shared nginx server. [Native staging result](docs/validation.md#native-public-staging-lifecycle)
+The shared ACME client can also use an existing HTTP server. A local Pebble test registered challenges on a running Barbican listener, completed issuance, renewal and revocation, and checked that both token files were removed. [Existing-listener test](tests/acme/published_http.py) This client completed the same cycle with Let’s Encrypt staging through a shared nginx server. [Native staging result](docs/validation.md#native-public-staging-lifecycle) Offline DNS-01 testing also covers a wildcard and its base domain in the same order. [DNS-01 comparison](tests/acme/native_dns.py)
 
 ## Try it locally
 

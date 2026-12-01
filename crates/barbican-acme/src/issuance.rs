@@ -9,7 +9,7 @@ use instant_acme::{
 };
 use rcgen::{CertificateParams, DistinguishedName, KeyPair, PublicKeyData, RsaKeySize};
 use rustls::{
-    pki_types::{CertificateDer, DnsName, ServerName, pem::PemObject},
+    pki_types::{CertificateDer, DnsName, pem::PemObject},
     server::ParsedCertificate,
 };
 use std::{collections::BTreeSet, time::Duration};
@@ -93,7 +93,7 @@ pub async fn issue_standalone(
     predecessor: Option<&str>,
 ) -> Result<Certificate, Error> {
     let predecessor = replacement_id(predecessor)?;
-    let names = names(domains)?;
+    let names = names(domains, false)?;
     let table = Responder::new(challenge)?;
     tokio::select! {
         result = tokio::time::timeout(Duration::from_secs(300), issue(account, &names, key_type, table.kind(), predecessor,
@@ -116,7 +116,7 @@ pub async fn issue_published_http<G>(
     predecessor: Option<&str>,
     mut publish: impl AsyncFnMut(String, &str, &str) -> Result<G, Error>,
 ) -> Result<Certificate, Error> {
-    let names = names(domains)?;
+    let names = names(domains, false)?;
     let id = replacement_id(predecessor)?;
     tokio::time::timeout(
         Duration::from_secs(300),
@@ -129,6 +129,41 @@ pub async fn issue_published_http<G>(
             async |name, token, key| {
                 crate::http01::validate_token(token)?;
                 publish(name, token, key.as_str()).await
+            },
+        ),
+    )
+    .await
+    .map_err(|_| Error::Remote("order deadline"))?
+}
+
+/// Order or renew DNS names, including wildcards, using a DNS-01 publisher.
+/// The publisher receives the ACME name, fully qualified TXT owner and digest.
+/// It must confirm propagation before acknowledging. Multiple TXT records can
+/// coexist at one owner. Each returned lease owns only its own record.
+///
+/// # Errors
+/// Returns an error on an invalid name or a failed publication, validation or issuance.
+pub async fn issue_published_dns<G>(
+    account: &Account,
+    domains: &[String],
+    key_type: KeyType,
+    predecessor: Option<&str>,
+    mut publish: impl AsyncFnMut(String, String, String) -> Result<G, Error>,
+) -> Result<Certificate, Error> {
+    let names = names(domains, true)?;
+    let id = replacement_id(predecessor)?;
+    tokio::time::timeout(
+        Duration::from_secs(300),
+        issue(
+            account,
+            &names,
+            key_type,
+            ChallengeType::Dns01,
+            id,
+            async |name, _token, key| {
+                let zone_name = name.strip_prefix("*.").unwrap_or(&name);
+                let owner = format!("_acme-challenge.{zone_name}.");
+                publish(name, owner, key.dns_value()).await
             },
         ),
     )
@@ -154,17 +189,22 @@ fn replacement_id(
         .map(Option::flatten)
 }
 
-fn names(domains: &[String]) -> Result<BTreeSet<String>, Error> {
+fn names(domains: &[String], allow_wildcards: bool) -> Result<BTreeSet<String>, Error> {
     if domains.is_empty() || domains.len() > 100 {
         return Err(Error::Invalid("expected 1 to 100 DNS names"));
     }
     domains
         .iter()
         .map(|name| {
-            if name.ends_with('.')
-                || !name.contains('.')
-                || name.contains('_')
-                || DnsName::try_from(name.as_str()).is_err()
+            let host = if allow_wildcards {
+                name.strip_prefix("*.").unwrap_or(name)
+            } else {
+                name
+            };
+            if host.ends_with('.')
+                || !host.contains('.')
+                || host.contains('_')
+                || DnsName::try_from(host).is_err()
             {
                 return Err(Error::Invalid(
                     "expected a DNS name; wildcards require DNS-01",
@@ -266,16 +306,31 @@ async fn issue<G>(
     if parsed.subject_public_key_info().as_ref() != key.subject_public_key_info() {
         return Err(Error::Invalid("issued certificate key mismatch"));
     }
-    for name in names {
-        let dns = ServerName::try_from(name.as_str())
-            .map_err(|_| Error::Invalid("invalid order name"))?;
-        rustls::client::verify_server_name(&parsed, &dns)
-            .map_err(|_| Error::Invalid("issued certificate name mismatch"))?;
-    }
+    verify_names(&leaf, names)?;
     Ok(Certificate {
         key: Zeroizing::new(key.serialize_pem()),
         chain,
     })
+}
+
+fn verify_names(leaf: &CertificateDer<'_>, names: &BTreeSet<String>) -> Result<(), Error> {
+    let invalid = || Error::Invalid("issued certificate name mismatch");
+    let (_, parsed) = x509_parser::parse_x509_certificate(leaf).map_err(|_| invalid())?;
+    let san = parsed
+        .subject_alternative_name()
+        .map_err(|_| invalid())?
+        .ok_or_else(invalid)?;
+    let mut received = BTreeSet::new();
+    for entry in &san.value.general_names {
+        let x509_parser::extensions::GeneralName::DNSName(name) = entry else {
+            return Err(invalid());
+        };
+        received.insert(name.to_ascii_lowercase());
+    }
+    if &received != names {
+        return Err(invalid());
+    }
+    Ok(())
 }
 
 pub(super) fn leaf(pem: &str) -> Result<CertificateDer<'static>, Error> {

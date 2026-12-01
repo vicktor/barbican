@@ -44,8 +44,10 @@ def process(args, port, log, env=None):
 
 
 @contextmanager
-def authority(base, pebble, chall, http_port, tls_port):
-    ca_port, management, dns, dns_management = ports(4)
+def authority(base, pebble, chall, http_port, tls_port, *, dns_management=None):
+    ca_port, management, dns, allocated_management = ports(4)
+    if dns_management is None:
+        dns_management = allocated_management
     cert, key = base / "pebble.pem", base / "pebble.key"
     trust, signer, request = (base / n for n in ("root.pem", "root.key", "pebble.csr"))
     extensions = base / "server.ext"

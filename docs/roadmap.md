@@ -137,6 +137,8 @@ The native ACME publisher waits for confirmation that each HTTP-01 token is serv
 
 The native client completed public HTTP-01 issuance, linked renewal and revocation against Let’s Encrypt staging. Both certificates had the authorized SAN and different serial numbers. The shared nginx master kept its PID. [Native public staging evidence](validation.md#native-public-staging-lifecycle)
 
+The DNS-01 publisher supports wildcard and base-domain authorizations at a shared TXT owner. Pebble validated two independent TXT digests and the issued leaf contained exactly the two requested SANs. The provider-specific Cloudflare API is a separate integration.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
