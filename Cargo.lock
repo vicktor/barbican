@@ -135,6 +135,7 @@ dependencies = [
  "barbican-tls",
  "nix",
  "serde_json",
+ "tokio",
  "tracing-subscriber",
 ]
 
@@ -154,7 +155,11 @@ dependencies = [
 name = "barbican-control"
 version = "0.1.0-dev"
 dependencies = [
+ "nix",
  "rustix",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

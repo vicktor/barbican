@@ -37,7 +37,7 @@ fn run() -> Result<(), String> {
         }
         Action::Help => {
             println!(
-                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nbarbican history [--json] [--state-dir DIRECTORY]\nbarbican cert list | cert show NAME [-p prefix] [-c file] [--json]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
+                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nbarbican history [--json] [--state-dir DIRECTORY]\nbarbican cert list | cert show NAME [-p prefix] [-c file] [--json]\nbarbican control status|reload [--socket PATH] [--json]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
             );
             Ok(())
         }
@@ -85,6 +85,11 @@ fn run() -> Result<(), String> {
         Action::Certificates { ref name, json } => {
             certificates::print(&load_static(&options)?, name.as_deref(), json)
         }
+        Action::Control {
+            operation,
+            ref socket,
+            json,
+        } => control(socket, operation, json),
         Action::History { ref state, json } => {
             let records = barbican_admin::history(state).map_err(|e| e.to_string())?;
             barbican_admin::write_history(&records, &mut io::stdout().lock(), json)
@@ -179,6 +184,39 @@ fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
             stdout.write_all(&source.bytes).map_err(|e| e.to_string())?;
             writeln!(stdout).map_err(|e| e.to_string())?;
         }
+    }
+    Ok(())
+}
+
+fn control(
+    socket: &std::path::Path,
+    operation: barbican_control::rpc::Operation,
+    json: bool,
+) -> Result<(), String> {
+    let reply = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?
+        .block_on(barbican_control::rpc::call(
+            socket,
+            u64::from(std::process::id()),
+            operation,
+        ))
+        .map_err(|e| e.to_string())?;
+    let out = &mut io::stdout().lock();
+    if json {
+        serde_json::to_writer(&mut *out, &reply).map_err(|e| e.to_string())?;
+        writeln!(out).map_err(|e| e.to_string())?;
+    } else {
+        writeln!(
+            out,
+            "PID {}, generation {} ({:?})",
+            reply.pid, reply.generation, reply.outcome
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    if reply.outcome != barbican_control::rpc::Outcome::Success {
+        return Err("daemon did not apply the requested operation".into());
     }
     Ok(())
 }

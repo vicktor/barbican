@@ -8,6 +8,8 @@ listing. The modifying commands below describe the v1.0 target.
 
 `barbican cert list [-p PREFIX] [-c FILE] [--json]` enumerates unique public certificate paths from the compiled configuration. `cert show NAME` returns the configured chains whose leaf covers the DNS name or IP. The offline output includes SHA-256 fingerprints, certificate validity, SANs, advertised OCSP responder URIs and the local 30-day renewal threshold. The threshold is independent of a live ARI schedule.
 
+`barbican control status|reload [--socket PATH] [--json]` contacts the running daemon. The packaged service publishes `/run/barbican/control.sock`. Standalone instances can set `BARBICAN_CONTROL_SOCKET` to an absolute path under a directory they own. A success reply contains the serving PID, instance and generation. A rejected reload exits nonzero and returns the generation that retained traffic. [Protocol decision](adr/023-local-administration-control.md)
+
 ## Shared mutation guarantees
 
 All modifying commands support --dry-run (unified diff, no side effects), are

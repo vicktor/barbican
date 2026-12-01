@@ -141,6 +141,8 @@ The DNS-01 publisher supports wildcard and base-domain authorizations at a share
 
 The administration library now journals multi-path changes before replacing any target. The Mac tests covered idempotence, writer exclusion, cancellation by process exit, recovery of mixed states, snapshot digest checks, independent file edits and verification after rollback. Daemon reload acknowledgements and CLI integration are separate milestones.
 
+The daemon now answers status and reload requests over a bounded Unix socket. The real CLI comparison verifies generation changes, failed reload retention, HUP, takeover by a new binary and restoration after the successor exits. The packaged unit enables the socket; custom paths use owner-only mode.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

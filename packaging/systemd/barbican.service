@@ -9,6 +9,7 @@ ExecStart=/usr/local/bin/barbican -p /etc/barbican -c barbican.conf
 DynamicUser=yes
 User=barbican
 RuntimeDirectory=barbican
+Environment=BARBICAN_CONTROL_SOCKET=%t/%N/control.sock
 LogsDirectory=barbican
 UMask=0027
 KillSignal=SIGQUIT

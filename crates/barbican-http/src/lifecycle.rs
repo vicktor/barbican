@@ -217,12 +217,26 @@ impl Live {
         })
     }
 
+    fn prepare_reload(
+        &self,
+        load: &Arc<impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static>,
+        preparing: &mut JoinSet<Result<Generation, ServeError>>,
+    ) {
+        if let Err(error) = self.manager.reloading() {
+            tracing::warn!(%error,"notifying reload start");
+        }
+        let load = Arc::clone(load);
+        let reads = Arc::clone(&self.generation.sites[0].file_reads);
+        let responses = Arc::clone(&self.generation.sites[0].responses);
+        preparing.spawn_blocking(move || Generation::prepare(load()?, &reads, &responses));
+    }
+
     async fn finish_reload(
         &mut self,
         result: Result<Result<Generation, ServeError>, tokio::task::JoinError>,
         logs: &mut Vec<std::sync::Weak<Logs>>,
         upgrading: bool,
-    ) {
+    ) -> bool {
         let ready = result
             .map_err(io::Error::other)
             .map_err(ServeError::from)
@@ -234,6 +248,7 @@ impl Live {
             Ok(next) => self.switch(next).await,
             Err(error) => Err(error),
         };
+        let success = result.is_ok();
         let status = match result {
             Ok(()) => {
                 logs.retain(|old| old.strong_count() > 0);
@@ -254,6 +269,7 @@ impl Live {
         if let Err(error) = self.manager.notify(status) {
             tracing::warn!(%error, "notifying reload completion");
         }
+        success
     }
 
     fn announce(&self, incoming: Option<super::upgrade::Incoming>) -> io::Result<()> {
@@ -384,6 +400,7 @@ async fn run(
     let mut preparing = JoinSet::new();
     let mut reopening = JoinSet::new();
     let mut logs = vec![Arc::downgrade(&live.generation.logs)];
+    let mut control = super::admin_control::Control::start(binary.is_some(), incoming.is_some())?;
     live.announce(incoming)?;
     let exit = loop {
         if fast || (quitting && transfer.is_empty()) {
@@ -407,14 +424,16 @@ async fn run(
             _ = interrupt.recv() => fast = true,
             _ = quit.recv() => { live.generation.logs.daemon(LogLevel::Notice, "gracefully shutting down"); quitting = true; },
             _ = reload.recv(), if preparing.is_empty() => {
-                if let Err(error) = live.manager.reloading() { tracing::warn!(%error, "notifying reload start"); }
-                let load = Arc::clone(&load);
-                let reads = Arc::clone(&live.generation.sites[0].file_reads);
-                let responses = Arc::clone(&live.generation.sites[0].responses);
-                preparing.spawn_blocking(move || Generation::prepare(load()?, &reads, &responses));
+                live.prepare_reload(&load,&mut preparing);
+            }
+            Some(call)=control.receive()=>{
+                if control.dispatch(call,!preparing.is_empty() || successor.is_some() || quitting || fast){
+                    live.prepare_reload(&load,&mut preparing);
+                }
             }
             Some(result) = preparing.join_next() => {
-                live.finish_reload(result, &mut logs, successor.is_some()).await;
+                let success=live.finish_reload(result, &mut logs, successor.is_some()).await;
+                control.complete(success);
             }
             _ = upgrade.recv() => {
                 if let Err(error) = live.start_upgrade(binary.as_ref(), &mut successor, &mut transfer, !preparing.is_empty()) {
@@ -428,6 +447,7 @@ async fn run(
             }
             _ = children.recv(), if successor.is_some() => {
                 live.reap(&mut successor, &mut transfer);
+                if successor.is_none() && let Err(error)=control.reclaim(){tracing::error!(%error,"restoring primary control endpoint");}
             }
             _ = reopen.recv(), if reopening.is_empty() => {
                 live.generation.logs.daemon(LogLevel::Notice, "reopening logs");

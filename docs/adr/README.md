@@ -24,6 +24,7 @@
 | [020](020-request-rewrite-variables.md) | Evaluate assignments in request-local rewrite order |
 | [021](021-uri-rewrite-dispatch.md) | Distinguish location selection from URI internal redirects |
 | [022](022-persistent-administration-formats.md) | Store transaction snapshots and per-CA ACME accounts in separate versioned records |
+| [023](023-local-administration-control.md) | Authenticate local administration requests and acknowledge the active generation |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

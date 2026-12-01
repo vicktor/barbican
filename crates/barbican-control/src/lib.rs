@@ -1,6 +1,7 @@
 //! Unix PID file ownership and signal delivery for the foreground server.
 #![forbid(unsafe_code)]
 
+pub mod rpc;
 pub mod sockets;
 
 /// Internal exec marker requiring the successor to verify its inherited Linux credentials.

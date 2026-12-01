@@ -5,12 +5,27 @@ use std::{
 
 pub enum Action {
     Run,
-    Test { dump: bool },
-    Version { verbose: bool },
+    Test {
+        dump: bool,
+    },
+    Version {
+        verbose: bool,
+    },
     Help,
     Signal(String),
-    History { state: PathBuf, json: bool },
-    Certificates { name: Option<String>, json: bool },
+    History {
+        state: PathBuf,
+        json: bool,
+    },
+    Certificates {
+        name: Option<String>,
+        json: bool,
+    },
+    Control {
+        operation: barbican_control::rpc::Operation,
+        socket: PathBuf,
+        json: bool,
+    },
     Admin(String),
 }
 
@@ -49,6 +64,10 @@ impl Options {
                     }
                 }
                 options.action = Action::History { state, json };
+                return Ok(options);
+            }
+            if arg == "control" {
+                options.action = control(args)?;
                 return Ok(options);
             }
             if arg == "cert" {
@@ -174,4 +193,30 @@ fn attached_value(arg: &OsStr, start: usize) -> Option<&OsStr> {
     {
         arg.to_str().and_then(|s| s.get(start..)).map(OsStr::new)
     }
+}
+
+fn control(mut args: impl Iterator<Item = OsString>) -> Result<Action, String> {
+    use barbican_control::rpc::{DEFAULT_PATH, Operation, SOCKET_ENV};
+    let operation = match args.next().as_deref().and_then(OsStr::to_str) {
+        Some("status") => Operation::Status,
+        Some("reload") => Operation::Reload,
+        _ => return Err("use control status|reload [--socket PATH] [--json]".into()),
+    };
+    let mut socket =
+        std::env::var_os(SOCKET_ENV).map_or_else(|| PathBuf::from(DEFAULT_PATH), PathBuf::from);
+    let mut json = false;
+    while let Some(flag) = args.next() {
+        if flag == "--json" {
+            json = true;
+        } else if flag == "--socket" {
+            socket = args.next().ok_or("--socket requires a path")?.into();
+        } else {
+            return Err("use control status|reload [--socket PATH] [--json]".into());
+        }
+    }
+    Ok(Action::Control {
+        operation,
+        socket,
+        json,
+    })
 }

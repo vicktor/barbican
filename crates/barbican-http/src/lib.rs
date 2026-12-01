@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod access;
+mod admin_control;
 mod diagnostics;
 mod error_page;
 mod exchange;

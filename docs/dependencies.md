@@ -153,3 +153,5 @@ ARI enables the upstream time and X.509 features in instant-acme. The locked x50
 The standalone TLS-ALPN-01 responder reuses the existing tokio-rustls 0.26 transport and rcgen ACME identifier extension.
 
 The administration journal reuses AWS-LC for SHA-256 snapshot integrity and random transaction IDs. Original configuration buffers use the existing zeroize dependency.
+
+The control protocol uses the workspace versions of Tokio for Unix streams and deadlines, serde/serde_json for bounded frames and nix for local Unix account/group lookups.
