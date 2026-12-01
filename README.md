@@ -58,6 +58,8 @@ Before migrating an nginx installation, run `barbican migrate --from /etc/nginx 
 
 The Linux daemon and scheduled renewal service share systemd restrictions on system calls, kernel settings, clock changes and namespace creation. [Packaged units](packaging/README.md)
 
+Protect a site or location with `auth_basic` and an absolute `auth_basic_user_file` containing bcrypt entries. Password rotation takes effect on the next request. The Debian comparison covers HTTP/1.1, HTTP/2 over TLS and a protected proxy upload. [Configuration and supported forms](docs/configuration.md#http-basic-authentication)
+
 Run `barbican doctor --json` to check the local daemon, listener reachability, managed TLS key ownership against the live service UID, document-root and alias directory modes, certificate expiry, renewal scheduling and pending site recovery. The command reports a stopped service without starting it. [Operational diagnostics](docs/administration.md#check-the-local-installation)
 
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,

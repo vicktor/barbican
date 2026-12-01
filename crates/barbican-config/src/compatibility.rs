@@ -583,6 +583,14 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "Emit Vary: Accept-Encoding for an available gzip_static on representation.",
     ),
     (
+        "auth_basic",
+        "Literal HTTP Basic realm or off in http, server and location. Independent realm and password-file inheritance.",
+    ),
+    (
+        "auth_basic_user_file",
+        "Literal absolute htpasswd file with bcrypt entries. Checked at request time within bounded file and verification limits.",
+    ),
+    (
         "allow",
         "Ordered IPv4, IPv6, CIDR and all address rules in http, server and location; evaluated after real-IP selection.",
     ),
@@ -724,4 +732,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format auth_basic auth_basic_user_file stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_sandbox barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_sandbox barbican_security_headers barbican_connect_allow";

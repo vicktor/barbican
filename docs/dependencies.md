@@ -165,3 +165,12 @@ packages to the lockfile. PHP-FPM and nginx are external test programs.
 The Unix FastCGI send path also uses the existing locked socket2 and rustix
 packages for nonblocking socket creation and the in-progress connect error.
 The connection remains owned by Rust values through registration with Tokio.
+
+## Phase 6 HTTP Basic authentication
+
+bcrypt 0.19.3 (MIT) verifies existing htpasswd entries in-process. Upstream
+labels the crate passively maintained and has released a fix for non-ASCII
+hash input. This version includes that fix. The adapter bounds the hash cost
+and validates the encoding before verification. Cargo audit passed on the
+locked graph and cargo-deny passed its license, source and duplicate checks.
+[Upstream](https://github.com/Keats/rust-bcrypt) · [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0199.html)

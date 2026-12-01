@@ -14,6 +14,21 @@ pub(super) struct ClientPolicy {
     pub(super) connections: bool,
 }
 
+impl ClientPolicy {
+    fn for_config(config: &StaticConfig) -> Self {
+        let files = config.files();
+        let connections = files.iter().any(|f| f.limit_conn.is_some());
+        Self {
+            connections,
+            admission: connections
+                || files.iter().any(|f| {
+                    f.basic_auth.is_some() || f.address_access.is_some() || f.limit_req.is_some()
+                }),
+            real_ip: files.iter().any(|f| f.real_ip.enabled()),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Routes {
     endpoint: usize,
@@ -102,6 +117,7 @@ pub(super) enum Target {
 
 pub(super) enum Dispatch {
     Upload,
+    Authenticate(Arc<barbican_config::BasicAuth>),
     Local(Box<super::gateway::Local>),
     Proxy(
         Arc<barbican_config::ProxyPass>,
@@ -143,6 +159,23 @@ impl Files {
         file.extension = path.extension();
         Ok(file)
     }
+    fn content_target(
+        &self,
+        path: &RequestPath,
+        local: Option<&RequestPath>,
+        server: &StaticServer,
+        config: &barbican_config::StaticFiles,
+        parts: &mut hyper::http::request::Parts,
+    ) -> Result<Target, StaticError> {
+        if let Some(local) = local {
+            self.root
+                .open_path(local, &self.index)
+                .map(|file| Target::file(file, config, false))
+        } else {
+            self.static_target(path, None, server, config, parts)
+        }
+    }
+
     fn index_name<'a>(
         &self,
         path: &RequestPath,
@@ -252,8 +285,6 @@ impl Routes {
             config.rate_zones.iter().map(|z| (z.name.as_str(), z.bytes)),
             barbican_limits::Zone::new,
         );
-        let connections = config.files().iter().any(|f| f.limit_conn.is_some());
-
         let mut roots = HashMap::<PathBuf, Arc<DocumentRoot>>::new();
         let mut files = Vec::new();
         let mut pools = HashMap::new();
@@ -307,15 +338,7 @@ impl Routes {
                 .files()
                 .iter()
                 .any(|f| f.gzip_static == barbican_config::GzipStatic::On),
-            client: ClientPolicy {
-                connections,
-                admission: connections
-                    || config
-                        .files()
-                        .iter()
-                        .any(|f| f.address_access.is_some() || f.limit_req.is_some()),
-                real_ip: config.files().iter().any(|f| f.real_ip.enabled()),
-            },
+            client: ClientPolicy::for_config(&config),
             has_gateway: config
                 .files()
                 .iter()
@@ -586,23 +609,34 @@ impl Routes {
         use super::try_files::{Choice, choose};
         use std::borrow::Cow;
         let server = route.server;
-        while route.remaining > 0 {
-            route.remaining -= 1;
-            if self.rewrites != RewriteMode::None {
-                match self.rewrite_phase(route, parts, forced)? {
-                    super::returned::Phase::Response(response) => {
-                        return Ok(Target::Return(response));
+        let mut authorized = parts
+            .extensions
+            .remove::<super::basic_auth::Authorized>()
+            .is_some();
+        while authorized || route.remaining > 0 {
+            if !std::mem::take(&mut authorized) {
+                route.remaining -= 1;
+                if self.rewrites != RewriteMode::None {
+                    match self.rewrite_phase(route, parts, forced)? {
+                        super::returned::Phase::Response(response) => {
+                            return Ok(Target::Return(response));
+                        }
+                        super::returned::Phase::Reselect => {
+                            route.select_location()?;
+                            continue;
+                        }
+                        super::returned::Phase::Content | super::returned::Phase::Break => {}
                     }
-                    super::returned::Phase::Reselect => {
-                        route.select_location()?;
-                        continue;
-                    }
-                    super::returned::Phase::Content | super::returned::Phase::Break => {}
+                }
+                let id = route.scope;
+                let config = &self.config.files()[id];
+                self.access(config, parts)?;
+                if let Some(auth) = &config.basic_auth {
+                    return Ok(Target::Gateway(Dispatch::Authenticate(Arc::clone(auth))));
                 }
             }
             let id = route.scope;
             let config = &self.config.files()[id];
-            self.access(config, parts)?;
             if self.has_gateway
                 && let Some(target) = self.gateway_target(route, parts)?
             {
@@ -666,14 +700,7 @@ impl Routes {
                 route.select_uri()?;
                 continue;
             }
-            let target = if let Some(local) = local {
-                policy
-                    .root
-                    .open_path(&local, &policy.index)
-                    .map(|file| Target::file(file, config, false))
-            } else {
-                policy.static_target(path, None, server, config, parts)
-            };
+            let target = policy.content_target(path, local.as_ref(), server, config, parts);
             if matches!(target, Err(StaticError::Directory)) {
                 return Ok(Target::directory(path, &route.query));
             }

@@ -12,6 +12,9 @@ description = "Barbican: HTTP serving, virtual hosts, locations, rewrites and re
 workspace = true
 
 [dependencies]
+base64 = "0.22.1"
+bcrypt = "0.19.3"
+zeroize = "1.9"
 barbican-limits = { path = "../barbican-limits", version = "0.1.0-dev" }
 barbican-uwsgi = { path = "../barbican-uwsgi", version = "0.1.0-dev" }
 barbican-fastcgi = { path = "../barbican-fastcgi", version = "0.1.0-dev" }

@@ -66,6 +66,7 @@ pub use lexer::{Token, TokenKind, lex};
 pub use loader::{LoadedConfig, expand_fragment, load, load_with_globals};
 pub use parser::{parse, parse_with_limits};
 pub use routing::StaticServer;
+pub use static_config::BasicAuth;
 pub use static_config::{
     AcmePolicy, ClientAuth, ClientVerification, SessionZone, StaticConfig, StaticFiles,
     StaticListener, TlsCipher, TlsIdentity, TlsPolicy, TlsVersions, compile_static,

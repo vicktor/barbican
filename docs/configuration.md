@@ -1083,3 +1083,33 @@ reloads with the same zone name and size. Process replacement starts fresh.
 When a reset and new HTTP/2 request arrive together, cancellation and admission
 can race. The comparison synchronizes cancellation with an HTTP/2 PING.
 [nginx semantics](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html) · [Differential test](../tests/compat/http_connection_limits.py)
+
+## HTTP Basic authentication
+
+To protect a site or location with a literal realm, point it at an absolute
+htpasswd path outside every document root and alias. Give the service read
+access. For example, create a new password file with
+`htpasswd -cB -C 10 /etc/barbican/users.htpasswd reader`. Omit `-c` when
+updating an existing file. Use HTTPS when sending Basic credentials.
+
+```nginx
+auth_basic "Members";
+auth_basic_user_file /etc/barbican/users.htpasswd;
+location /public/ { auth_basic off; }
+```
+
+The two directives inherit independently at HTTP, server and location scope.
+Rewrite-phase returns run first. Address denial takes precedence over a password
+challenge. An internal redirect checks its selected location. Each request
+checks the current file, so an atomic password-file replacement takes effect
+without a reload. The file may contain comments, optional comment columns and
+LF or CRLF line endings.
+
+Barbican supports bcrypt prefixes `$2a$`, `$2b$` and `$2y$` with cost 4–14.
+It rejects passwords longer than 72 bytes. Variable realms, variable paths
+and relative password paths fail configuration validation. Credential checks
+require a regular file of at most 1 MiB and reject a final symlink. An unknown
+user or incorrect password receives a 401 with the selected realm. A matching
+entry with an unsupported hash returns 500. A missing file with credentials
+presented returns 403. Configuration testing validates the directives;
+file contents are checked when the request uses them.

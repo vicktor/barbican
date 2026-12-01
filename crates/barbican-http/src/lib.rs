@@ -4,6 +4,7 @@
 mod access;
 mod acme_http;
 mod admin_control;
+mod basic_auth;
 mod cgi;
 mod diagnostics;
 mod error_page;
@@ -752,7 +753,7 @@ async fn handle(
                     || (parts.version == Version::HTTP_2
                         && !hyper::body::Body::is_end_stream(&incoming));
                 let mut response = if body_expected
-                    && site.routes.client.connections
+                    && site.routes.client.admission
                     && site.routes.has_gateway
                 {
                     parts.extensions.insert(error_page::AwaitUpload);
@@ -1038,7 +1039,7 @@ async fn read_response(
     let Ok((mut outcome, site, host, mut scope, mut issues)) = lookup else {
         return empty(StatusCode::INTERNAL_SERVER_ERROR);
     };
-    let mut response = loop {
+    let response = loop {
         let next = match outcome {
             Ok(response) => break response,
             Err(error_page::Work::Backend(upstream)) => {
@@ -1053,6 +1054,12 @@ async fn read_response(
                     break response;
                 };
                 Box::new(error_page::Deferred::after_response(resume, response))
+            }
+            Err(error_page::Work::Authenticate(policy, resume)) => {
+                match resume.authenticate(policy).await {
+                    Ok(checked) => checked,
+                    Err(status) => break empty(status),
+                }
             }
             Err(error_page::Work::Upload(mut resume)) => {
                 let Some(incoming) = upload.take() else {
@@ -1087,6 +1094,15 @@ async fn read_response(
         };
         (outcome, scope, issues) = result;
     };
+    finish_response(&site, scope, issues, response)
+}
+
+fn finish_response(
+    site: &Site,
+    scope: usize,
+    issues: diagnostics::Issues,
+    mut response: StaticResponse,
+) -> StaticResponse {
     static_policy::response_headers(&site.routes.config.files()[scope], &mut response);
     if !issues.0.is_empty() {
         response.extensions_mut().insert(issues);

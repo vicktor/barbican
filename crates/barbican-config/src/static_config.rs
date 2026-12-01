@@ -1,5 +1,7 @@
+mod basic_auth;
 mod tls;
 use crate::StaticAlias;
+pub use basic_auth::BasicAuth;
 use http::HeaderValue;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -226,6 +228,8 @@ type ErrorPages = Arc<HashMap<http::StatusCode, Arc<crate::ErrorPage>>>;
 pub struct StaticFiles {
     /// Effective address-based admission policy, in configuration order.
     pub address_access: Option<Arc<crate::AddressAccess>>,
+    /// Effective literal HTTP Basic challenge and password file.
+    pub basic_auth: Option<Arc<BasicAuth>>,
     /// Effective immediate rate limit.
     pub limit_req: Option<crate::LimitReq>,
     /// Inherited per-client concurrent request limit.
@@ -865,6 +869,7 @@ fn compile_locations(
     files.push(StaticFiles {
         response_headers: effective.response_headers.clone(),
         address_access: effective.address_access.clone(),
+        basic_auth: effective.basic_auth.compile(node)?,
         limit_req: effective.limit_req,
         limit_conn: effective.limit_conn.clone(),
         expires: effective.expires.unwrap_or_default(),
@@ -977,10 +982,8 @@ fn settings(
                 b"expires" | b"gzip_static" | b"gzip_vary" | b"add_header" | b"server_tokens"
             ) {
                 files.static_policy(node, &mut server_tokens)?;
-            } else if matches!(node.name.value.as_slice(), b"allow" | b"deny") {
-                crate::AddressAccess::add(&mut files.address_access, node)?;
-            } else if matches!(node.name.value.as_slice(), b"limit_conn" | b"limit_req") {
-                files.set_limit(node, state)?;
+            } else if let Some(result) = files.access_setting(node, state) {
+                result?;
             } else if node.name.value == b"fastcgi_param" {
                 crate::fastcgi::param(
                     node,
@@ -1088,6 +1091,7 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    basic_auth: basic_auth::Settings,
     response_headers: Option<Arc<Vec<crate::ResponseHeader>>>,
     address_access: Option<Arc<crate::AddressAccess>>,
     limit_req: Option<crate::LimitReq>,
@@ -1208,6 +1212,7 @@ impl FileSettings {
             response_headers: self
                 .response_headers
                 .or_else(|| parent.response_headers.clone()),
+            basic_auth: self.basic_auth.inherit(&parent.basic_auth),
             address_access: self
                 .address_access
                 .or_else(|| parent.address_access.clone()),
@@ -1441,6 +1446,19 @@ impl FileSettings {
             crate::LimitReq::parse(node, &state.rate_zones)?,
             node,
         )
+    }
+
+    fn access_setting(
+        &mut self,
+        node: &Directive,
+        state: &CompileState,
+    ) -> Option<Result<(), ConfigError>> {
+        Some(match node.name.value.as_slice() {
+            b"allow" | b"deny" => crate::AddressAccess::add(&mut self.address_access, node),
+            b"auth_basic" | b"auth_basic_user_file" => self.basic_auth.set(node),
+            b"limit_conn" | b"limit_req" => self.set_limit(node, state),
+            _ => return None,
+        })
     }
 
     fn apply(

@@ -132,6 +132,8 @@ const SUPPORTED_DIRECTIVES: &[&str] = &[
     "add_header",
     "alias",
     "allow",
+    "auth_basic",
+    "auth_basic_user_file",
     "barbican_acme",
     "barbican_acme_email",
     "barbican_compat",

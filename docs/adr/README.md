@@ -39,6 +39,7 @@
 | [035](035-permission-transactions.md) | Bind permission transactions and rollback to filesystem identity |
 | [036](036-concurrent-request-zones.md) | Hold per-client request slots through frontend delivery |
 | [037](037-php-pool-write-subtrees.md) | Declare PHP pool write subtrees in a private per-site profile |
+| [038](038-http-basic-authentication.md) | Verify bcrypt htpasswd entries outside the routing and file-read workers |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

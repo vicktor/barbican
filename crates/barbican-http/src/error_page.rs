@@ -27,6 +27,7 @@ pub(super) struct AwaitUpload;
 
 pub(super) enum Work {
     Backend(Backend),
+    Authenticate(std::sync::Arc<barbican_config::BasicAuth>, Box<Deferred>),
     Upload(Box<Deferred>),
 }
 
@@ -96,6 +97,46 @@ impl Deferred {
             rewrite_uri: crate::routing::RewriteUri::Changed,
             mapping: Mapping::default(),
         }
+    }
+
+    fn at(start: Start, route: RouteState<'_>, parts: Parts, mapping: Mapping) -> Box<Self> {
+        Box::new(Self {
+            start,
+            rewrite_uri: route.rewrite_uri,
+            mapping,
+            resume: Resume::at(parts, route),
+        })
+    }
+
+    pub(super) async fn authenticate(
+        mut self: Box<Self>,
+        policy: std::sync::Arc<barbican_config::BasicAuth>,
+    ) -> Result<Box<Self>, StatusCode> {
+        let permit = crate::basic_auth::CHECKS
+            .acquire()
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            let parts = &mut self.resume.parts;
+            match crate::basic_auth::check(&policy.file, parts) {
+                Ok(()) => {
+                    parts.extensions.insert(crate::basic_auth::Authorized);
+                }
+                Err(status) => {
+                    let mut response = special(status, &parts.method);
+                    if status == StatusCode::UNAUTHORIZED {
+                        response
+                            .headers_mut()
+                            .insert(hyper::header::WWW_AUTHENTICATE, policy.challenge.clone());
+                    }
+                    self.start = Start::Response(response);
+                }
+            }
+            self
+        })
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
     }
 
     pub(super) fn attach_body(&mut self, body: hyper::body::Bytes) {
@@ -205,13 +246,19 @@ impl Routes {
                     Ok(response) => response,
                     Err(dispatch) => {
                         let (pass, path) = match dispatch {
+                            Dispatch::Authenticate(policy) => {
+                                return Err(Work::Authenticate(
+                                    policy,
+                                    Deferred::at(Start::Lookup, route, parts, mapping),
+                                ));
+                            }
                             Dispatch::Upload => {
-                                return Err(Work::Upload(Box::new(Deferred {
-                                    start: Start::Gateway,
-                                    rewrite_uri: route.rewrite_uri,
+                                return Err(Work::Upload(Deferred::at(
+                                    Start::Gateway,
+                                    route,
+                                    parts,
                                     mapping,
-                                    resume: Resume::at(parts, route),
-                                })));
+                                )));
                             }
                             Dispatch::Proxy(pass, path) => (pass, path),
                             Dispatch::Local(request) => {
