@@ -38,6 +38,8 @@ The local TLS comparison uses a private CA and separate TLS 1.2 and 1.3 handshak
 
 Preview a method policy with `barbican secure DOMAIN --only methods --allow-methods GET,HEAD --dry-run`. The guard runs before the application and can be undone independently of browser headers. [Conditional returns](docs/configuration.md#conditional-returns)
 
+The `hide` measure returns 404 for hidden paths and backup files, while allowing normal discovery files under `/.well-known/`. Preview with `barbican secure DOMAIN --only hide --dry-run`. [Private paths](docs/administration.md#hide-private-paths-and-backup-files)
+
 Before migrating an nginx installation, run `barbican migrate --from /etc/nginx --json` to see each directive's matrix entry and the first strict compilation blocker with its source location. [Assess an nginx configuration](docs/administration.md#assess-an-nginx-configuration)
 
 The Linux daemon and scheduled renewal service share systemd restrictions on system calls, kernel settings, clock changes and namespace creation. [Packaged units](packaging/README.md)

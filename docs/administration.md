@@ -311,10 +311,24 @@ use `secure DOMAIN --undo methods --yes`. The browser-header measure can be
 applied and removed independently. `--all` applies the explicit method list to
 every managed application in one transaction. [Method policy differential](../tests/admin/secure_methods.py)
 
+### Hide private paths and backup files
+
+Preview `barbican secure DOMAIN --only hide --dry-run` and review any public
+downloads whose names end in `~`, `.bak` or `.sql`. Applying with `--yes`
+returns 404 for those paths and dotfiles before dispatch to the application.
+The root `/.well-known/` directory remains available for regular discovery
+files and ACME challenges. Hidden descendants and backup files remain
+protected there. The application uses `server_tokens off`. An existing
+site-level declaration stays under the operator's ownership.
+
+Use `secure DOMAIN --undo hide --yes` for selective removal. Reapplying
+`hide` and `methods` in either order gives the same policy. If both would
+reject a request, `hide` returns 404 first. [Guard comparison and undo](../tests/admin/secure_methods.py)
+
 ### Remaining profile scope
 
-`secure <domain>` (or --all) supports --profile modern|intermediate|strict,
---only features, --dry-run and --undo [feature]. Features:
+The implemented standalone measures are described above. The roadmap also calls
+for named profiles (`modern`, `intermediate` and `strict`) and additional measures.
 
 - tls: Mozilla-based policies, modern TLS 1.3, intermediate TLS 1.2/1.3 AEAD,
   strict modern with optional mTLS; OCSP and resumption without static tickets.
@@ -324,9 +338,7 @@ every managed application in one transaction. [Method policy differential](../te
 - headers: nosniff, referrer/permissions/framing and site-appropriate cross-origin
   headers; CSP starts Report-Only, with optional reporting; enforcement requires
   explicit operator choice.
-- hide: server_tokens off; deny hidden/sensitive/backup files except /.well-known/.
 - limits: body/time/request/connection limits, including login endpoints.
-- methods: permit only the site's required HTTP methods.
 - realip: official HTTPS-fetched Cloudflare ranges, cached and updated through
   --update-cloudflare-ips, CF-Connecting-IP; optional direct-access rejection.
 - php: disallow PHP in uploads, safe path-info and hide X-Powered-By.
@@ -336,7 +348,7 @@ every managed application in one transaction. [Method policy differential](../te
 Show changes and risks before applying. Measures that may make a site inaccessible
 require --yes or interactive confirmation. Undo must restore original bytes.
 
-`audit [domain|--all]` supports --json, --min-severity low|medium|high and
+The planned `audit [domain|--all]` command includes --json, --min-severity low|medium|high and
 --fail-on high. Local scoring must disclose rules, severity, explanations and
 exact remediation commands. Check TLS, certificates, headers, redirects, indexes,
 sensitive files, exposed status/metrics, open CONNECT, server identity, permissions,

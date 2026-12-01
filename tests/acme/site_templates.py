@@ -363,6 +363,23 @@ def run(args, automatic):
                     )
                 finally:
                     key.chmod(0o600)
+            if automatic:
+                assert (
+                    cli("secure", "static.example.test", "--only", "hide", "--yes")["action"]
+                    == "secured"
+                )
+                assert (
+                    cli(
+                        "secure",
+                        "static.example.test",
+                        "--only",
+                        "methods",
+                        "--allow-methods",
+                        "GET,HEAD",
+                        "--yes",
+                    )["action"]
+                    == "secured"
+                )
             old_leaf = fetch("static.example.test")[0]
             renewed = cli("cert", "renew", "static.example.test", "--force")
             assert fetch("static.example.test")[0] != old_leaf
@@ -370,6 +387,14 @@ def run(args, automatic):
             if automatic:
                 assert (
                     cli("secure", "static.example.test", "--undo", "headers", "--yes")["action"]
+                    == "undone"
+                )
+                assert (
+                    cli("secure", "static.example.test", "--undo", "hide", "--yes")["action"]
+                    == "undone"
+                )
+                assert (
+                    cli("secure", "static.example.test", "--undo", "methods", "--yes")["action"]
                     == "undone"
                 )
                 assert static_file.read_bytes() == before_secure

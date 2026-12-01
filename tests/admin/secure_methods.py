@@ -1,4 +1,4 @@
-"""Verify a managed method policy and its independent rollback under nginx and Barbican."""
+"""Compare managed method and private-path policies, including independent rollback."""
 
 import argparse
 from contextlib import closing
@@ -51,9 +51,9 @@ def run(args):
             if ok:
                 return json.loads(result.stdout)
 
-        def fetch(method, host="app.test"):
+        def fetch(method, host="app.test", path="/"):
             with closing(HTTPConnection("127.0.0.1", port, timeout=4)) as client:
-                client.request(method, "/", headers={"Host": host})
+                client.request(method, path, headers={"Host": host})
                 response = client.getresponse()
                 return (
                     response.status,
@@ -75,6 +75,21 @@ def run(args):
             assert fetch("POST")[::2] == (403, "nosniff")
             assert fetch("POST", "other.test") == (200, b"other", None)
 
+        def verify_hide():
+            for path in (
+                "/.test-hidden",
+                "/nested/.private/item",
+                "/draft.bak",
+                "/draft.SQL",
+                "/saved~/part",
+                "/.well-known/mock.bak",
+            ):
+                assert fetch("GET", path=path)[0] == 404, path
+            for path in ("/.well-known/example.txt", "/manual.backup-notes", "/public"):
+                assert fetch("GET", path=path)[0] == 200, path
+            assert fetch("POST", path="/draft.bak")[0] == 404
+            assert fetch("GET", "other.test", path="/draft.bak")[0] == 200
+
         with process([args.barbican, *config], port, base / "server.log", env):
             cli("--only", "headers", "--yes")
             headers_only = site.read_bytes()
@@ -92,12 +107,46 @@ def run(args):
             cli(*apply, "GET,HEAD", "--yes")
             cli("--only", "headers", "--yes")
             verify()
+            other_measures = site.read_bytes()
+            assert (
+                cli("--only", "hide", "--dry-run")["action"] == "would_secure"
+                and site.read_bytes() == other_measures
+            )
+            assert cli("--only", "hide", "--yes")["action"] == "secured"
+            verify_hide()
+            assert cli(*apply, "GET,HEAD", "--yes")["action"] == "unchanged"
+            assert cli("--only", "hide", "--yes")["action"] == "unchanged"
+            assert (
+                cli("--undo", "hide", "--yes")["action"] == "undone"
+                and site.read_bytes() == other_measures
+            )
+            assert fetch("GET", path="/draft.bak")[0] == 200
+            cli(*undo, "--yes")
+            existing_tokens = site.read_bytes().replace(
+                b"    listen ", b"    server_tokens off;\n    listen "
+            )
+            site.write_bytes(existing_tokens)
+            cli("--only", "hide", "--yes")
+            cli(*apply, "GET,HEAD", "--yes")
+            assert site.read_bytes().count(b"server_tokens off;") == 1
+            verify_hide()
+            assert (
+                cli("--only", "hide", "--yes")["action"]
+                == cli(*apply, "GET,HEAD", "--yes")["action"]
+                == "unchanged"
+            )
+            cli(*undo, "--yes")
+            cli("--undo", "hide", "--yes")
+            assert site.read_bytes() == existing_tokens
+            cli("--only", "hide", "--yes")
+            cli(*apply, "GET,HEAD", "--yes")
         check = subprocess.run([args.nginx, *config, "-t"], capture_output=True)
         assert check.returncode == 0, check.stderr
         with process([args.nginx, *config, "-g", "daemon off;"], port, base / "nginx.log"):
             verify()
+            verify_hide()
         print(
-            "Method policy matched nginx, preceded application returns and preserved the independent header measure."
+            "Method and hide policies matched nginx, remained idempotent and supported independent undo."
         )
 
 

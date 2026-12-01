@@ -6,6 +6,7 @@ use zeroize::Zeroizing;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Measure {
     Headers,
+    Hide,
     Methods,
 }
 
@@ -14,6 +15,7 @@ impl Measure {
         match self {
             Self::Headers => "headers",
             Self::Methods => "methods",
+            Self::Hide => "hide",
         }
     }
 }
@@ -46,6 +48,15 @@ fn method_guard(methods: &str) -> String {
     format!("    if ($request_method !~ ^(?:{methods})$) {{ return 403; }}\n")
 }
 
+const TOKENS_OFF: &str = "    server_tokens off;\n";
+// Preserve the root discovery directory while protecting hidden descendants and backup files.
+const HIDE_GUARD: &str = concat!(
+    r"    if ($uri ~ (?:^/(?!\.well-known(?:/|$))\.|/[^/]+/\.|(?:~|\.(?i:bak|sql))(?:/|$))) { return 404; }",
+    "\n"
+);
+const HIDE_BEGIN: &[u8] = b"\n# barbican:begin secure hide v1\n";
+const HIDE_END: &[u8] = b"# barbican:end secure hide\n";
+
 const HEADER_BEGIN: &[u8] = b"# barbican:begin secure headers v1\n";
 const HEADER_END: &[u8] = b"# barbican:end secure headers\n";
 const HEADERS: &[(&str, &str)] = &[
@@ -72,6 +83,15 @@ fn validate_block(path: &Path, content: &[u8], measure: Measure) -> Result<()> {
                 .any(|d| d.name.value != b"add_header" || d.children.is_some())
             {
                 return Err("managed header block contains unrelated configuration".into());
+            }
+        }
+        Measure::Hide => {
+            if content
+                .strip_prefix(TOKENS_OFF.as_bytes())
+                .unwrap_or(content)
+                != HIDE_GUARD.as_bytes()
+            {
+                return Err("altered managed hide guard".into());
             }
         }
         Measure::Methods => {
@@ -208,6 +228,57 @@ fn plan_scope(
     Ok(())
 }
 
+fn server_guard(
+    server: &Directive,
+    bytes: &[u8],
+    measure: Measure,
+    allowed: Option<&str>,
+) -> Result<(usize, Vec<u8>)> {
+    let mut at = server.header_terminator.end.offset;
+    if at == 0 || bytes.get(at - 1) != Some(&b'{') {
+        return Err("unexpected server block start".into());
+    }
+    let guard = match measure {
+        Measure::Hide => {
+            let tokens = if server
+                .children
+                .iter()
+                .flatten()
+                .any(|d| d.name.value == b"server_tokens")
+            {
+                ""
+            } else {
+                TOKENS_OFF
+            };
+            format!("{tokens}{HIDE_GUARD}")
+        }
+        Measure::Methods => {
+            // Keep the hide response identical for every method, in either application order.
+            if let Some(after) = bytes[at..].strip_prefix(HIDE_BEGIN) {
+                let content = after.strip_prefix(TOKENS_OFF.as_bytes()).unwrap_or(after);
+                if !content
+                    .strip_prefix(HIDE_GUARD.as_bytes())
+                    .is_some_and(|tail| tail.starts_with(HIDE_END))
+                {
+                    return Err("altered managed hide guard".into());
+                }
+                at += HIDE_BEGIN.len()
+                    + (after.len() - content.len())
+                    + HIDE_GUARD.len()
+                    + HIDE_END.len();
+            }
+            method_guard(allowed.ok_or("missing method list")?)
+        }
+        Measure::Headers => return Err("headers require scope-specific planning".into()),
+    };
+    let name = measure.name();
+    Ok((
+        at,
+        format!("\n# barbican:begin secure {name} v1\n{guard}# barbican:end secure {name}\n")
+            .into_bytes(),
+    ))
+}
+
 pub(super) fn apply(
     opts: &Options,
     path: &Path,
@@ -252,13 +323,8 @@ pub(super) fn apply(
         {
             match measure {
                 Measure::Headers => plan_scope(&doc, path, server, &inherited, true, &mut edits)?,
-                Measure::Methods => {
-                    let at = server.header_terminator.end.offset;
-                    if at == 0 || bytes.get(at - 1) != Some(&b'{') {
-                        return Err("unexpected server block start".into());
-                    }
-                    let guard = method_guard(allowed.ok_or("missing method list")?);
-                    edits.push((at, format!("\n# barbican:begin secure methods v1\n{guard}# barbican:end secure methods\n").into_bytes()));
+                Measure::Methods | Measure::Hide => {
+                    edits.push(server_guard(server, &bytes, measure, allowed)?);
                 }
             }
         }

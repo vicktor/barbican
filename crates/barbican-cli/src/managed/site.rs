@@ -175,7 +175,19 @@ pub(super) fn plan(
             )
         })
         .collect();
-    if body.starts_with(text.as_bytes()) && identity.len() == 2 {
+    // A site policy can precede the certificate block. Require the exact managed
+    // bytes around the two real, direct certificate directives in this source.
+    if identity.len() == 2
+        && body.windows(text.len()).enumerate().any(|(at, candidate)| {
+            let start = offset + at;
+            candidate == text.as_bytes()
+                && identity.iter().all(|d| {
+                    d.span.file == site.span.file
+                        && d.span.start.offset >= start
+                        && d.span.end.offset <= start + text.len()
+                })
+        })
+    {
         return Ok(None);
     }
     if redirect.is_some()
