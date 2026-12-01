@@ -179,11 +179,18 @@ def main():
             strict = run(barbican, path, prefix)
             assert (strict.returncode, strict.stdout) == (1, b''), (case, strict.stderr)
             message, filename, line = diagnostic(strict.stderr)
-            assert b'unsupported directive semantics' in message and b'retain nginx for serving' in message, (
-                case, message)
+            if case == 'fastapi/nginx.conf':
+                # The upstream directive is implemented for TCP peers. This fixture uses Unix sockets.
+                assert message.startswith(b'"server": use server with a numeric IP and port'), message
+                assert b'retain nginx for other configurations' in message, message
+            else:
+                assert b'unsupported directive semantics' in message and b'retain nginx for serving' in message, (
+                    case, message)
             reported_path = Path(os.fsdecode(filename)).resolve()
             assert reported_path.is_relative_to(corpus.resolve()) and reported_path.is_file(), (case, filename)
             assert 1 <= line <= len(reported_path.read_bytes().splitlines()), (case, filename, line)
+            if case == 'fastapi/nginx.conf':
+                assert b'server unix:' in reported_path.read_bytes().splitlines()[line - 1]
             results.append({'case': f'{case} (strict)', 'outcome': 'unsupported semantics rejected with location and alternative'})
     print(json.dumps({'reference': subprocess.run([nginx, '-v'], capture_output=True, check=True).stderr.decode().strip(),
                       'passed': len(results), 'results': results}, indent=2))
