@@ -1015,7 +1015,8 @@ a map variable. A final map embedded the selected class in a header.
 
 ### Conditional returns
 
-The nginx reference produced fourteen server and location responses for
+Barbican and nginx 1.28.0 matched on macOS and Debian arm64 for fourteen
+server and location responses covering
 truth tests, bytewise equality, inequality and declaration order. Cases
 include the host condition in a Certbot redirect and another server with a
 terminal fallback. A URI redirect re-entered the server rewrite phase and a

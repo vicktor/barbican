@@ -748,3 +748,22 @@ Include CIDR rows from another file with `include`. Use `delete NETWORK;`
 to remove a previously defined prefix. Map expressions, proxy request
 headers and upstream hash keys can use geo results. Address ranges and
 the geo-specific forwarding directives require separate support.
+
+### Conditional returns
+
+A server or location may declare `if` blocks containing a single `return`.
+The first matching return ends the rewrite phase. A URI internal redirect
+runs the server conditions again. A named location starts with its own rules.
+
+```nginx
+if ($host = cert.example.test) {
+    return 301 https://$host$request_uri;
+}
+```
+
+Use a request variable alone to test its value. An empty value or the single
+byte `0` is false. Use `=` and `!=` for bytewise comparisons. Both operands
+support the request variables available to static returns, including
+`$host`, `$uri`, `$args`, `$request_uri`, `$scheme` and `$request_method`.
+The left operand is a single variable. The right operand may also contain
+literal bytes. Each scope supports up to 128 conditional returns.

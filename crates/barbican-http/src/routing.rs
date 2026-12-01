@@ -26,7 +26,19 @@ pub(super) struct RouteState<'a> {
     pub(super) path: RequestPath,
     pub(super) query: std::borrow::Cow<'a, str>,
     pub(super) scope: usize,
+    pub(super) server_rewrite: bool,
     pub(super) remaining: u8,
+}
+
+impl RouteState<'_> {
+    fn select_uri(&mut self) -> Result<(), StatusCode> {
+        self.server_rewrite = true;
+        self.scope = self
+            .server
+            .select(&self.path.normalized())
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        Ok(())
+    }
 }
 
 pub(super) enum Target {
@@ -124,10 +136,11 @@ impl Routes {
             }));
         }
         Ok(Self {
-            has_rewrite_or_errors: config
-                .files()
-                .iter()
-                .any(|f| f.return_rule.is_some() || !f.error_pages.is_empty()),
+            has_rewrite_or_errors: config.files().iter().any(|f| {
+                f.return_rule.is_some()
+                    || !f.conditional_returns.is_empty()
+                    || !f.error_pages.is_empty()
+            }),
             has_real_ip: config.files().iter().any(|f| f.real_ip.enabled()),
             has_proxy: config.files().iter().any(|f| f.proxy_pass.is_some()),
             endpoint: 0,
@@ -187,6 +200,28 @@ impl Routes {
         Ok((server, path))
     }
 
+    fn rewrite_return(
+        &self,
+        route: &mut RouteState<'_>,
+        parts: &hyper::http::request::Parts,
+        forced: Option<StatusCode>,
+    ) -> Result<Option<super::StaticResponse>, StatusCode> {
+        let server_scope = route.server.files;
+        if std::mem::take(&mut route.server_rewrite)
+            && route.scope != server_scope
+            && let Some(response) = super::returned::from_scope(
+                &self.config.files()[server_scope],
+                route,
+                parts,
+                forced,
+            )?
+        {
+            route.scope = server_scope;
+            return Ok(Some(response));
+        }
+        super::returned::from_scope(&self.config.files()[route.scope], route, parts, forced)
+    }
+
     pub(super) fn lookup(
         &self,
         route: &mut RouteState<'_>,
@@ -199,14 +234,14 @@ impl Routes {
         let server = route.server;
         while route.remaining > 0 {
             route.remaining -= 1;
-            let id = route.scope;
-            let path = &mut route.path;
-            let config = &self.config.files()[id];
-            if let Some(rule) = &config.return_rule {
-                let mime = config.content_type(path.extension().as_deref());
-                return super::returned::evaluate(rule, route, parts, mime, forced)
-                    .map(Target::Return);
+            if self.has_rewrite_or_errors
+                && let Some(response) = self.rewrite_return(route, parts, forced)?
+            {
+                return Ok(Target::Return(response));
             }
+            let id = route.scope;
+            let config = &self.config.files()[id];
+            let path = &mut route.path;
             if self.has_real_ip {
                 super::real_ip::Identity::apply(&config.real_ip, parts);
             }
@@ -248,9 +283,7 @@ impl Routes {
                     } => {
                         *path = next;
                         route.query = Cow::Owned(args);
-                        route.scope = server
-                            .select(&path.normalized())
-                            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                        route.select_uri()?;
                         continue;
                     }
                 }
@@ -277,9 +310,7 @@ impl Routes {
                     .select_index(directory, config.index_names())
                     .map_err(|error| issues.lookup(config, id, path, error))?;
                 path.append_index(name).map_err(status)?;
-                route.scope = server
-                    .select(&path.normalized())
-                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                route.select_uri()?;
                 continue;
             }
             let file = if let Some(local) = local {

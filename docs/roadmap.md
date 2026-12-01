@@ -92,7 +92,7 @@ Numeric trust lists, header selection and recursive real IP lookup passed the [p
 
 CIDR geo variables now classify IPv4 and IPv6 addresses for proxy headers, maps and upstream hash keys. Both daemons passed the [geo comparison](validation.md#http-geo-cidr-reference).
 
-The [conditional return reference](validation.md#conditional-returns) covers the Certbot redirect pattern and internal dispatch.
+Server and location `if` blocks containing a single `return` support truth, equality and inequality. The [paired comparison](validation.md#conditional-returns) covers Certbot-style redirection, declaration order and internal dispatch.
 
 ## Release requirements
 

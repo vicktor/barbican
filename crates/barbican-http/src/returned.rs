@@ -14,26 +14,46 @@ use hyper::{
 #[derive(Clone, Copy)]
 pub(super) struct Special;
 
-pub(super) fn evaluate(
-    rule: &ReturnRule,
+pub(super) fn from_scope(
+    policy: &barbican_config::StaticFiles,
     route: &super::routing::RouteState<'_>,
     parts: &Parts,
-    mime: HeaderValue,
     forced: Option<StatusCode>,
-) -> Result<StaticResponse, StatusCode> {
+) -> Result<Option<StaticResponse>, StatusCode> {
+    if policy.conditional_returns.is_empty() && policy.return_rule.is_none() {
+        return Ok(None);
+    }
+    let path = route.path.normalized();
     let original = parts.uri.path_and_query().map_or("/", |pq| pq.as_str());
-    let value = rule
-        .value
-        .expand_request(
-            &route.path.normalized(),
+    let expand = |expr: &barbican_config::PathExpression| {
+        expr.expand_request(
+            &path,
             route.query.as_bytes(),
             route.host,
             original.as_bytes(),
             parts.method.as_str().as_bytes(),
             64 * 1024,
         )
-        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-    Ok(respond(rule, value, mime, parts, forced))
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)
+    };
+    let mut selected = policy.return_rule.as_ref();
+    for rule in &policy.conditional_returns {
+        if rule.matches(expand)? {
+            selected = Some(&rule.action);
+            break;
+        }
+    }
+    let Some(rule) = selected else {
+        return Ok(None);
+    };
+    let mime = policy.content_type(route.path.extension().as_deref());
+    Ok(Some(respond(
+        rule,
+        expand(&rule.value)?,
+        mime,
+        parts,
+        forced,
+    )))
 }
 
 fn respond(

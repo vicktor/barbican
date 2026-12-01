@@ -44,6 +44,7 @@ impl Resume {
             path: self.path,
             query: Cow::Owned(self.query),
             scope: self.scope,
+            server_rewrite: false,
             remaining: self.remaining,
         };
         let mut response = response;
@@ -78,6 +79,7 @@ impl Routes {
             path,
             query: Cow::Borrowed(original.query().unwrap_or_default()),
             scope: *scope,
+            server_rewrite: true,
             remaining: 11,
         };
         self.process(route, parts, scope, issues, None)
@@ -189,6 +191,7 @@ impl Routes {
             .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
         match value.first() {
             Some(b'/') => {
+                route.server_rewrite = true;
                 let (path, query) =
                     value.split_at(value.iter().position(|b| *b == b'?').unwrap_or(value.len()));
                 route.path = RequestPath::from_mapped(path).map_err(crate::routing::status)?;

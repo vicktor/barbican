@@ -8,6 +8,8 @@ mod alias;
 mod ast;
 mod cidr;
 pub mod compatibility;
+mod condition;
+pub use condition::ConditionalReturn;
 mod duration;
 mod error_log;
 mod geo;
