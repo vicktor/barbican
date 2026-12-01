@@ -179,6 +179,8 @@ dependencies = [
  "bytes",
  "http",
  "httparse",
+ "rustix",
+ "socket2",
  "thiserror",
  "tokio",
 ]

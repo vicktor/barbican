@@ -132,3 +132,7 @@ status. Transport failures or incorrect bodies abort the run. Throughput counts
 successful responses only. Latency runs until the full successful body is read.
 
 [Recorded PHP results](results/2026-12-01-m4-max-php-fpm.md)
+
+Pass `--previous /path/to/previous/barbican` to include a second release
+executable. The runner exercises all six server orders at each concurrency
+against one PHP-FPM pool and records the SHA-256 of both Barbican binaries. [Three-server results](results/2026-12-01-m4-max-php-io.md)

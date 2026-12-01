@@ -194,6 +194,10 @@ The initial PHP benchmark on the M4 Max measured about 29,000–30,000 successfu
 requests/s for Barbican. nginx delivered more successful requests/s at all three
 loads and returned 502 for 19.39% at 256 connections. [Measured PHP results](../benches/results/2026-12-01-m4-max-php-fpm.md)
 
+The optimized FastCGI path delivered 57,334–62,425 successful requests/s and
+zero errors on the same Mac. Its p95 was lower than nginx at each tested load.
+nginx kept the lead in successful throughput and median latency. [Paired results](../benches/results/2026-12-01-m4-max-php-io.md)
+
 Phase 5 remains open. Next is the PHP site template for `barbican site new`.
 The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
 site templates with automatic HTTPS and nginx configuration validation.

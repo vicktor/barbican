@@ -161,3 +161,7 @@ The control protocol uses the workspace versions of Tokio for Unix streams and d
 The native responder client reuses the workspace's locked Tokio I/O, bytes,
 http, httparse and thiserror packages. This milestone adds no third-party
 packages to the lockfile. PHP-FPM and nginx are external test programs.
+
+The Unix FastCGI send path also uses the existing locked socket2 and rustix
+packages for nonblocking socket creation and the in-progress connect error.
+The connection remains owned by Rust values through registration with Tokio.

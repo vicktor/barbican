@@ -105,7 +105,7 @@ extensions are `html`, `gif` and `jpg`. A GET reads the current regular file. A 
 
 Start the foreground process as an unprivileged user. HTTP/1.1 connections allow up to 1,000 sequential requests with a 15-second
 idle timeout. The process admits up to 512 connections (fewer when the soft
-descriptor limit requires headroom), 32 concurrent responses and two concurrent file reads on macOS or eight on Linux. Idle connections release their response permits. Explicit close requests and invalid request headers end reuse. A directory URL ending in a slash resolves the configured index.
+descriptor limit requires headroom), 32 concurrent responses and eight concurrent file reads on Linux. On macOS, the file-read limit is four when the initial configuration includes PHP-FPM and two otherwise. Idle connections release their response permits. Explicit close requests and invalid request headers end reuse. A directory URL ending in a slash resolves the configured index.
 A slashless directory request returns 301 to its public URL with a trailing slash and the original query. Requests below the configured
 root refuse symlinks. Files larger than 1 MiB return 413. The daemon applies
 strict configuration checks even when the operator used lenient mode for `-t`.
@@ -887,3 +887,15 @@ The current handler buffers at most 1 MiB of request body and 1 MiB of response
 body. One exchange has a 15-second deadline. Pool connection or response errors
 produce 502, and deadline expiry produces 504. Pool keep-alive, streaming, custom
 FastCGI timeout directives and arbitrary path-info split expressions are pending.
+
+On macOS, starting Barbican with a PHP-FPM location selects up to four network
+threads according to available CPU capacity and four filesystem workers.
+`TOKIO_WORKER_THREADS` overrides the network thread count. Worker sizing is
+selected at process start. A configuration reload can add a PHP location to
+an existing process, and a process restart applies the new sizing.
+
+PHP loads its own extensions when PHP-FPM starts, including shared extensions
+configured through `extension` or `zend_extension` in the FPM PHP configuration.
+To inspect that configuration, run the pool's `php-fpm -i` and look for the
+loaded configuration file and additional INI scan directory. Reload PHP-FPM
+after changing extensions. [PHP configuration files](https://www.php.net/manual/en/configuration.file.php)

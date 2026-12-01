@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from contextlib import ExitStack
 from hashlib import sha256
+from itertools import permutations
 import json
 from pathlib import Path
 import platform
@@ -54,7 +55,8 @@ def run(args, base, stack):
     workers = 0
     expected = None
     get = build_opener(ProxyHandler({})).open
-    for name in ("nginx", "barbican"):
+    names = ("nginx", "barbican", "previous") if args.previous else ("nginx", "barbican")
+    for name in names:
         prefix = base / name
         prefix.mkdir()
         (prefix / "logs").mkdir()
@@ -92,12 +94,12 @@ def run(args, base, stack):
             return json.loads(result.stdout)
         for name in urls:
             trial(name, 2048)
-        for rep in range(6):
-            order = list(urls) if rep % 2 == 0 else list(reversed(urls))
+        orders = list(permutations(names)) if args.previous else [names, names[::-1]] * 3
+        for rep, order in enumerate(orders):
             for name in order:
                 row = trial(name, 32768)
                 rows.append(dict(server=name, concurrency=concurrency, round=rep+1, **row))
-            print(f"{concurrency} connections, pair {rep+1}/6 complete", file=sys.stderr, flush=True)
+            print(f"{concurrency} connections, round {rep+1}/6 complete", file=sys.stderr, flush=True)
     socket_errors = Counter()
     with (base / "nginx/error.log").open() as errors:
         for line in errors:
@@ -110,11 +112,14 @@ def run(args, base, stack):
                 nginx=command(args.nginx, "-v"), nginx_workers=workers, php=result["php"], php_workers=16,
                 client=command("go", "version"), backend="Unix socket", frontend="HTTP/1.1 keep-alive",
                 path="/?name=Victor", body_sha256=sha256(expected).hexdigest(),
-                barbican_sha256=sha256(args.barbican.read_bytes()).hexdigest(), trials=rows)
+                barbican_sha256=sha256(args.barbican.read_bytes()).hexdigest(),
+                previous_sha256=sha256(args.previous.read_bytes()).hexdigest() if args.previous else None,
+                trials=rows)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--previous", type=Path, help="compare a previous release in all six server orders")
     parser.add_argument("--nginx", type=Path, required=True)
     parser.add_argument("--barbican", type=Path, default=ROOT / "target/release/barbican")
     parser.add_argument("--php-fpm", type=Path, required=True)

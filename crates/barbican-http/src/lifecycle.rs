@@ -232,21 +232,27 @@ fn serve_process(
     } else {
         None
     };
+    // The static macOS profile uses one I/O thread. A PHP exchange drives
+    // both a frontend and a backend socket, alongside fresh script lookups.
+    let php_on_mac =
+        cfg!(target_os = "macos") && config.files().iter().any(|f| f.fastcgi.is_some());
+    let readers = if php_on_mac { 4 } else { MAX_FILE_READS };
     let initial = Generation::prepare(
         config,
         &super::acme_http::Challenges::default(),
-        &Arc::new(Semaphore::new(MAX_FILE_READS)),
+        &Arc::new(Semaphore::new(readers)),
         &Arc::new(Semaphore::new(MAX_RESPONSES)),
     )?;
     let mut runtime = Builder::new_multi_thread();
     #[cfg(target_os = "macos")]
     if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
-        runtime.worker_threads(1);
+        let cpus = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        runtime.worker_threads(if php_on_mac { cpus.min(4) } else { 1 });
     }
     runtime
         .enable_io()
         .enable_time()
-        .max_blocking_threads(MAX_FILE_READS)
+        .max_blocking_threads(readers)
         .build()?
         .block_on(run(
             initial,

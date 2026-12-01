@@ -9,8 +9,7 @@ credentials. The configuration, account directory and binary must be trusted
 by the administrator. The service account needs read access to config/includes
 for reload and write access to its PID and log directories. It limits headers
 to 8 KiB and 64 fields, allows up to 512 connections and 32 simultaneous
-responses, and caps each file at 1 MiB. The filesystem pool permits two
-concurrent reads on macOS and eight on Linux. Header reading has a five-second deadline
+responses, and caps each file at 1 MiB. The filesystem pool permits eight concurrent reads on Linux. On macOS it permits four when PHP-FPM is configured at startup and two otherwise. Header reading has a five-second deadline
 and frontend response work has a 15-second deadline. Origin exchanges use
 separate I/O timers and retain their admission slot while awaiting the origin. Buffered origin reads use a bounded queue sized by the administrator. The default read-ahead budget is eight OS pages per buffered response, plus the active header/body batch and transport buffers. A blocked client can consume up to the configured per-response file limit
 (default 1 GiB) as well as that memory. Concurrent disk use scales with

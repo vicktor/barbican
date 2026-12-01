@@ -47,13 +47,7 @@ impl Request {
                     .await
                 }
                 FastcgiEndpoint::Unix(path) => {
-                    barbican_fastcgi::request(
-                        tokio::net::UnixStream::connect(path).await?,
-                        &self.params,
-                        &self.body,
-                        head,
-                    )
-                    .await
+                    barbican_fastcgi::request_unix(path, &self.params, &self.body, head).await
                 }
             }
         })
