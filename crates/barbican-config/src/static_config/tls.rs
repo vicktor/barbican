@@ -40,6 +40,10 @@ pub struct TlsPolicy {
     pub versions: TlsVersions,
     /// Approved TLS 1.2 suites; an empty table uses the provider defaults.
     pub ciphers: Vec<TlsCipher>,
+    /// Offer encrypted resumption tickets on this virtual server.
+    pub tickets: bool,
+    /// Maximum age of a resumption ticket, in seconds.
+    pub session_timeout: u32,
     /// Prefer the server's cipher order.
     pub prefer_server: bool,
 }
@@ -50,6 +54,8 @@ impl Default for TlsPolicy {
             versions: TlsVersions::Both,
             ciphers: Vec::new(),
             prefer_server: false,
+            tickets: true,
+            session_timeout: 300,
         }
     }
 }
@@ -62,6 +68,8 @@ impl TlsPolicy {
     ) -> Result<Self, ConfigError> {
         let mut ciphers = None;
         let mut prefer = None;
+        let mut tickets = None;
+        let mut timeout = None;
         for node in nodes {
             match node.name.value.as_slice() {
                 b"ssl_ciphers" => {
@@ -87,15 +95,27 @@ impl TlsPolicy {
                     }
                     set_once(&mut ciphers, list, node)?;
                 }
-                b"ssl_prefer_server_ciphers" => {
+                b"ssl_prefer_server_ciphers" | b"ssl_session_tickets" => {
                     let value = match argument(node)? {
                         b"on" => true,
                         b"off" => false,
-                        _ => {
-                            return Err(error(node, "specify ssl_prefer_server_ciphers on or off"));
-                        }
+                        _ => return Err(error(node, "specify on or off")),
                     };
-                    set_once(&mut prefer, value, node)?;
+                    let setting = if node.name.value == b"ssl_session_tickets" {
+                        &mut tickets
+                    } else {
+                        &mut prefer
+                    };
+                    set_once(setting, value, node)?;
+                }
+                b"ssl_session_timeout" => {
+                    let seconds = crate::duration::seconds(argument(node)?)
+                        .and_then(|d| u32::try_from(d.as_secs()).ok())
+                        .filter(|s| (1..=604_800).contains(s))
+                        .ok_or_else(|| {
+                            error(node, "use a TLS session timeout from 1 second to 7 days")
+                        })?;
+                    set_once(&mut timeout, seconds, node)?;
                 }
                 _ => {}
             }
@@ -104,6 +124,8 @@ impl TlsPolicy {
             versions: versions(nodes, parent.versions, warnings)?,
             ciphers: ciphers.unwrap_or_else(|| parent.ciphers.clone()),
             prefer_server: prefer.unwrap_or(parent.prefer_server),
+            tickets: tickets.unwrap_or(parent.tickets),
+            session_timeout: timeout.unwrap_or(parent.session_timeout),
         })
     }
 }

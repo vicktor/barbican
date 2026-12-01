@@ -91,6 +91,9 @@ Barbican accepts `ssl_dhparam FILE;` in `http` and `server` and emits a notice. 
 
 After renewing a certificate, use `-s reload` to publish the new pair. Both servers finished a 1 MiB download over the old connection, and both retained the last valid certificate when a later reload supplied a mismatched key. [Rotation test](tests/compat/tls_reload.py)
 
+Barbican supports `ssl_session_tickets` and `ssl_session_timeout`. The nginx comparison verified immediate reuse and expiration on TLS 1.2 and 1.3. Keys are generated per TLS virtual server and replaced on reload. With tickets disabled and no session cache, neither server resumed. nginx can still send an unusable TLS 1.3 ticket in this mode. [Session comparison](tests/compat/tls_sessions.py)
+
+
 Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against local Pebble with Barbican serving the challenges. The same Certbot client revoked the renewed certificate. [ACME integration test](tests/acme/certbot_webroot.py) Certbot also passed issuance, forced renewal and revocation on Let’s Encrypt staging through an existing nginx webroot. [Public staging result](docs/validation.md#public-http-01-staging-reference)
 
 Certbot can also authenticate through `certonly --nginx` against the running daemon. Issuance, forced renewal and revocation passed against local Pebble. [Certbot adapter](docs/administration.md#using-certbots-nginx-authenticator)

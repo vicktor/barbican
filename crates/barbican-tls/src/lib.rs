@@ -3,6 +3,7 @@
 
 pub mod inventory;
 pub mod probe;
+mod tickets;
 
 use std::{
     fs::File,
@@ -20,6 +21,9 @@ use zeroize::Zeroizing;
 /// Failure to load public certificates or their associated private key.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The cryptographic provider could not initialize ticket keys.
+    #[error("TLS session ticket initialization failed")]
+    Tickets,
     /// Certificate inventory filter is invalid.
     #[error("invalid DNS name or IP address")]
     Name,
@@ -140,6 +144,10 @@ fn server(
         .map_err(|_| Error::Invalid(identity.certificate.clone()))?
         .with_no_client_auth()
         .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(key)));
+    config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+    if identity.policy.tickets {
+        config.ticketer = Arc::new(tickets::Rotating::new(identity.policy.session_timeout)?);
+    }
     config.ignore_client_order = identity.policy.prefer_server;
     config.alpn_protocols.push(b"http/1.1".to_vec());
     Ok(Arc::new(config))

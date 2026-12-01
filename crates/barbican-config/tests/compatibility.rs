@@ -194,6 +194,8 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "ssl_ciphers",
             "ssl_prefer_server_ciphers",
             "ssl_protocols",
+            "ssl_session_tickets",
+            "ssl_session_timeout",
             "try_files",
             "types",
             "upstream",

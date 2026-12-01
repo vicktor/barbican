@@ -157,6 +157,8 @@ The public `rollback ID` command now restores managed deployments. The integrati
 
 Certbot's nginx authenticator issued and renewed through a running Barbican instance. The two HTTP-01 proofs were served through the plugin's temporary configuration edits and the original file was restored byte for byte. The plugin's capture-only rewrite and exact challenge location also passed the nginx differential test. [Plugin test](../tests/acme/certbot_webroot.py) · [Rewrite comparison](../tests/compat/http_rewrite.py)
 
+TLS 1.2 and TLS 1.3 both resumed using encrypted tickets on Barbican and nginx 1.28.0. Disabling tickets prevented resumption with the default cache. Both servers advertised the configured ticket lifetime and rejected the two-second ticket after expiry. [Session comparison](../tests/compat/tls_sessions.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
