@@ -1094,3 +1094,9 @@ performance threshold remains tracked separately.
 On 2026-12-01 a dedicated test hostname resolved directly to the operator’s Debian server. After retrieving a unique temporary challenge file from outside the server, Certbot 4.0.0 completed HTTP-01 issuance, forced renewal and revocation against the explicit Let’s Encrypt staging directory. The old and new leaf had different serials and the issuer identified itself as staging. The CA acknowledged revocation of both leaves.
 
 The existing nginx process served the token files. Certbot used isolated configuration, work and log directories, webroot mode and disabled directory hooks. Afterward the temporary state and newly created challenge directories were removed, and nginx remained active. This run measures the Certbot reference client. Native library protocol coverage is recorded separately with the Pebble tests.
+
+## Native public staging lifecycle
+
+On 2026-12-01 the native `barbican-acme` library ran on macOS, with a temporary local account and the public Let’s Encrypt staging directory. Its published-HTTP test driver issued a P-256 certificate, submitted a linked replacement order and received successful revocation responses for both leaves. OpenSSL confirmed the authorized DNS SAN and two distinct serials and staging issuers.
+
+Only the public HTTP-01 challenge material was delivered to the shared Debian server. The driver checked the public HTTP response before acknowledging publication and verified the content before removing its token. Newly created empty directories were removed. The nginx master PID matched before and after the test. The public endpoint remained on nginx. This run exercises the shared client library; installation, managed rollback and scheduled renewal remain separate phase 4 deliverables.

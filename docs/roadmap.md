@@ -135,6 +135,8 @@ The read-only `cert list` and `cert show` commands inspect configured certificat
 
 The native ACME publisher waits for confirmation that each HTTP-01 token is served and releases it after validation or cancellation. The existing-listener test exercised issuance, linked renewal and revocation without rebinding Barbican’s listener. The daemon control socket remains pending.
 
+The native client completed public HTTP-01 issuance, linked renewal and revocation against Let’s Encrypt staging. Both certificates had the authorized SAN and different serial numbers. The shared nginx master kept its PID. [Native public staging evidence](validation.md#native-public-staging-lifecycle)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
