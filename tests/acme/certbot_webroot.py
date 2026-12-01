@@ -45,7 +45,7 @@ def process(args, port, log, env=None):
 
 
 @contextmanager
-def authority(base, pebble, chall, http_port, tls_port, *, dns_management=None):
+def authority(base, pebble, chall, http_port, tls_port, *, dns_management=None, eab_keys=None):
     ca_port, management, dns, allocated_management = ports(4)
     if dns_management is None:
         dns_management = allocated_management
@@ -67,6 +67,7 @@ def authority(base, pebble, chall, http_port, tls_port, *, dns_management=None):
     config = base / "pebble.json"
     config.write_text(json.dumps({"pebble": {
         "listenAddress": addr(ca_port), "managementListenAddress": addr(management),
+        "externalAccountBindingRequired": bool(eab_keys), "externalAccountMACKeys": eab_keys or {},
         "certificate": str(cert), "privateKey": str(key), "httpPort": http_port, "tlsPort": tls_port,
         "retryAfter": {"authz": 1, "order": 1}}}))
     with ExitStack() as stack:

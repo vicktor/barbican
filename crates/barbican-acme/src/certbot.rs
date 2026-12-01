@@ -276,6 +276,7 @@ pub fn read_lineages(root: &Path, dns: Option<&Challenge>) -> Result<Vec<Lineage
             return Err(Error::Invalid("Certbot import exceeds 16 MiB"));
         }
         let profile = Profile {
+            eab: None,
             version: 1,
             directory: param("server")
                 .ok_or(Error::Invalid("missing Certbot CA directory"))?

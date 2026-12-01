@@ -3,6 +3,7 @@
 
 pub mod certbot;
 pub mod cloudflare;
+pub mod eab;
 mod http01;
 mod issuance;
 pub mod profile;
@@ -75,6 +76,16 @@ pub async fn account(
     name: &str,
     trust: Option<&[u8]>,
 ) -> Result<Account, Error> {
+    account_with_binding(state, directory, name, trust, None).await
+}
+
+async fn account_with_binding(
+    state: &Path,
+    directory: &str,
+    name: &str,
+    trust: Option<&[u8]>,
+    binding: Option<&eab::Binding>,
+) -> Result<Account, Error> {
     if !secure_url(directory) {
         return Err(Error::Invalid("invalid HTTPS ACME directory"));
     }
@@ -116,18 +127,35 @@ pub async fn account(
             .await
             .map_err(|_| Error::Remote("account restoration"));
     }
-    let signer = Key::from_pkcs8_der(PrivatePkcs8KeyDer::from(key.as_slice()))
-        .map_err(|_| Error::Invalid("invalid ACME account key"))?;
-    let (active, _) = builder
-        .create_from_key(
-            (
-                signer,
-                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec())),
-            ),
-            directory.to_owned(),
-        )
-        .await
-        .map_err(|_| Error::Remote("account registration"))?;
+    let active = if let Some(binding) = binding {
+        let id = eab::register(&transport::https(trust)?, directory, &key, binding).await?;
+        builder
+            .from_parts(
+                id,
+                PrivatePkcs8KeyDer::from(key.as_slice()),
+                directory.to_owned(),
+            )
+            .await
+            .map_err(|_| Error::Remote("bound account restoration"))?
+    } else {
+        let signer = Key::from_pkcs8_der(PrivatePkcs8KeyDer::from(key.as_slice()))
+            .map_err(|_| Error::Invalid("invalid ACME account key"))?;
+        let (account, _) = builder
+            .create_from_key(
+                (
+                    signer,
+                    PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.to_vec())),
+                ),
+                directory.to_owned(),
+            )
+            .await
+            .map_err(|error| match error {
+                instant_acme::Error::Api(problem) if problem.r#type.as_deref() == Some("urn:ietf:params:acme:error:externalAccountRequired") =>
+                    Error::Invalid("CA requires external account binding; provide --eab-kid and --eab-key-file"),
+                _ => Error::Remote("account registration"),
+            })?;
+        account
+    };
     if !secure_url(active.id()) {
         return Err(Error::Invalid("CA returned an invalid account identifier"));
     }

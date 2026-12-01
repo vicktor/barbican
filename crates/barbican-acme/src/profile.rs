@@ -30,6 +30,9 @@ pub struct Profile {
     pub version: u8,
     /// Exact ACME directory.
     pub directory: String,
+    /// Optional external account binding used at registration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eab: Option<crate::eab::Binding>,
     /// Optional PEM root bundle for a private CA.
     pub trust: Option<PathBuf>,
     /// DNS SANs. The first is the deployment name.
@@ -70,6 +73,9 @@ impl Profile {
     /// # Errors
     /// Fails for incompatible versions, malformed names, CA URLs or provider settings.
     pub fn validate(&self) -> Result<(), Error> {
+        if let Some(binding) = &self.eab {
+            binding.validate()?;
+        }
         if self.https_port == 0
             || !self.health_path.starts_with('/')
             || self.health_path.starts_with("//")
@@ -138,7 +144,18 @@ impl Profile {
             .as_deref()
             .map(crate::transport::read_roots)
             .transpose()?;
-        crate::account(state, &self.directory, "default", trust.as_deref()).await
+        let name = self
+            .eab
+            .as_ref()
+            .map_or_else(|| "default".to_owned(), crate::eab::Binding::account_name);
+        crate::account_with_binding(
+            state,
+            &self.directory,
+            &name,
+            trust.as_deref(),
+            self.eab.as_ref(),
+        )
+        .await
     }
 
     /// Issue through the selected publisher, using an ARI replacement when the

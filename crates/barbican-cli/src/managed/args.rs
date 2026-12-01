@@ -35,6 +35,7 @@ pub(crate) struct Command {
     pub challenge: Challenge,
     pub key: KeyType,
     pub email: Option<String>,
+    pub eab: Option<barbican_acme::eab::Binding>,
     pub hook: Option<PathBuf>,
     pub https_port: Option<u16>,
     pub health: Option<String>,
@@ -69,6 +70,7 @@ impl Command {
             challenge: Challenge::Http,
             key: KeyType::P256,
             email: None,
+            eab: None,
             hook: None,
             https_port: None,
             health: None,
@@ -80,14 +82,9 @@ impl Command {
         config: &mut PathBuf,
         prefix: &mut PathBuf,
     ) -> Result<Self, String> {
-        let op = match op {
-            "issue" => Op::Issue,
-            "renew" => Op::Renew,
-            "revoke" => Op::Revoke,
-            "import" => Op::Import,
-            _ => return Err("unknown certificate command".into()),
-        };
+        let op = operation(op)?;
         let mut c = Self::new(op);
+        let (mut kid, mut key_file) = (None, None);
         let mut args = args.peekable();
         let mut challenge = String::from("http");
         let (mut zone, mut zone_id, mut creds, mut provider) = (None, None, None, None);
@@ -154,6 +151,8 @@ impl Command {
                         _ => return Err("use ecdsa-p256, rsa2048 or rsa3072".into()),
                     }
                 }
+                "--eab-kid" if c.op == Op::Issue => kid = Some(value()?),
+                "--eab-key-file" if c.op == Op::Issue => key_file = Some(value()?.into()),
                 "--email" if c.op == Op::Issue => c.email = Some(value()?),
                 "--deploy-hook" if matches!(c.op, Op::Issue | Op::Import) => {
                     c.hook = Some(value()?.into());
@@ -171,6 +170,11 @@ impl Command {
                 }
             }
         }
+        c.eab = match (kid, key_file) {
+            (None, None) => None,
+            (Some(kid), Some(key_file)) => Some(barbican_acme::eab::Binding { kid, key_file }),
+            _ => return Err("provide both --eab-kid and --eab-key-file".into()),
+        };
         c.provider(&challenge, zone, zone_id, creds, provider.as_deref())?;
         c.validate_selection()?;
         Ok(c)
@@ -238,6 +242,7 @@ impl Command {
             revoked: false,
             deploy_hook: self.hook.clone(),
             email: self.email.clone(),
+            eab: self.eab.clone(),
             health_path: self.health.clone().unwrap_or_else(|| "/".into()),
             https_port: self.https_port.unwrap_or(443),
         }
@@ -253,4 +258,14 @@ fn reason(word: &str) -> Result<barbican_acme::RevocationReason, String> {
         "cessationofoperation" | "cessation-of-operation" | "5" => Ok(R::CessationOfOperation),
         _ => Err("unsupported subscriber revocation reason".into()),
     }
+}
+
+fn operation(op: &str) -> Result<Op, String> {
+    Ok(match op {
+        "issue" => Op::Issue,
+        "renew" => Op::Renew,
+        "revoke" => Op::Revoke,
+        "import" => Op::Import,
+        _ => return Err("unknown certificate command".into()),
+    })
 }

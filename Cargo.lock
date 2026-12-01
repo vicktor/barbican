@@ -94,6 +94,7 @@ version = "0.1.0-dev"
 dependencies = [
  "aws-lc-rs",
  "barbican-control",
+ "base64 0.22.1",
  "http",
  "http-body-util",
  "hyper",

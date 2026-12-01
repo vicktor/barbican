@@ -116,6 +116,9 @@ With the control socket enabled, the ACME client can serve HTTP-01 challenges di
 
 The native CLI supports `cert issue`, `cert renew`, `cert revoke` and `cert import --from-certbot`. A macOS integration test imported an actual Certbot lineage, renewed it through Barbican and retrieved the replacement leaf over TLS. The original Certbot files remained byte-identical. [Certificate administration](docs/administration.md#managed-certificate-deployment) · [Integration test](tests/acme/managed_certificates.py)
 
+For a CA requiring external account binding, supply `--eab-kid ID --eab-key-file PATH` on first issuance. Pebble required a valid HS256 binding and accepted a subsequent renewal after the registration credential had been removed. [EAB integration test](tests/acme/external_account.py)
+
+
 Set `barbican_acme on;` to renew managed certificates in the running daemon. Linux installations can use the twice-daily randomized systemd timer. Both honor the CA renewal window and check which scheduler owns renewal before placing an order. [Scheduling](docs/administration.md#automatic-renewal)
 
 Use `barbican rollback ID --dry-run` to inspect the paths a certificate deployment would restore. Applying the rollback checks the configuration, reloads the daemon and probes the restored site. [Rollback commands](docs/administration.md#restoring-a-deployment)

@@ -192,3 +192,7 @@ certbot certonly --staging --nginx --nginx-ctl /usr/local/bin/barbican-nginx \
 ```
 
 Certbot temporarily adds a challenge location, validates the configuration through Barbican, and reloads the daemon. The adapter reports the nginx compatibility target and the actual Barbican version and TLS provider. Certbot warns that the derivative is unofficial. It records the authenticator for subsequent renewals. The standalone Certbot TLS installer has separate configuration requirements.
+
+### ACME external account binding
+
+For a CA requiring HS256 external account binding, use `cert issue NAME --ca URL --eab-kid ID --eab-key-file /absolute/path`. The file must contain the issuer's unpadded base64url MAC key, be owned by the account running the command, and have mode 0600. The private renewal profile records the identifier and path. Account keys are generated and saved before registration and isolated by issuer and external key identifier. After registration the native client restores its account without reading the MAC key. [RFC 8555, section 7.3.4](https://www.rfc-editor.org/rfc/rfc8555#section-7.3.4)
