@@ -125,6 +125,10 @@ For mutual TLS, configure `ssl_client_certificate` and `ssl_verify_client on;` o
 
 The native CLI supports `cert issue`, `cert renew`, `cert revoke` and `cert import --from-certbot`. A macOS integration test imported an actual Certbot lineage, renewed it through Barbican and retrieved the replacement leaf over TLS. The original Certbot files remained byte-identical. [Certificate administration](docs/administration.md#managed-certificate-deployment) · [Integration test](tests/acme/managed_certificates.py)
 
+The [manual public staging check](.github/workflows/acme-staging.yml) runs native issuance, linked renewal and revocation on GitHub Actions. Supply a dedicated hostname and serve each challenge artifact’s `value` at `/.well-known/acme-challenge/<publish>` until the run completes, then remove the files.
+
+OCSP stapling supports signed DER files and automatic refresh from the certificate’s HTTP responder. Both modes were compared with nginx over TLS 1.2 and TLS 1.3. [OCSP test](tests/compat/tls_ocsp.py)
+
 For a CA requiring external account binding, supply `--eab-kid ID --eab-key-file PATH` on first issuance. Pebble required a valid HS256 binding and accepted a subsequent renewal after the registration credential had been removed. [EAB integration test](tests/acme/external_account.py)
 
 
@@ -284,5 +288,3 @@ Package names are local only (`publish = false`); crates.io publication is undec
 On 2026-11-30, the crates.io API reported `barbican` already registered (0.2.4)
 and `barbican-server` not found. No name has been reserved or published; the
 published name needs owner approval before release.
-
-The [manual public staging check](.github/workflows/acme-staging.yml) runs native issuance, linked renewal and revocation on GitHub Actions. Supply a dedicated hostname and serve each challenge artifact’s `value` at `/.well-known/acme-challenge/<publish>` until the run completes, then remove the files.

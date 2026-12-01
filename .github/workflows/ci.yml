@@ -147,6 +147,7 @@ jobs:
           "$RUNNER_TEMP/h2-venv/bin/pip" install 'h2==4.3.0'
           PATH="/usr/bin:$PATH" "$RUNNER_TEMP/h2-venv/bin/python" tests/compat/tls_h2.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/tls_clients.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
+      - run: python3 tests/compat/tls_ocsp.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/tls_protocols.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/tls_reload.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/tls_http.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"

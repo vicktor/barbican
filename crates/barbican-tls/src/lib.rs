@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod inventory;
+mod ocsp;
 pub mod probe;
 mod sessions;
 mod tickets;
@@ -23,6 +24,11 @@ use zeroize::Zeroizing;
 /// Failure to load public certificates or their associated private key.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The OCSP proof, issuing certificate or trust path is invalid.
+    #[error(
+        "invalid OCSP response or issuer; check the status, validity and trusted certificate chain"
+    )]
+    Ocsp,
     /// An authenticated virtual server needs a trust store.
     #[error("ssl_verify_client requires a client CA or trusted CA file")]
     ClientTrust,
@@ -187,7 +193,7 @@ fn server(
         })
         .map_err(|_| Error::Invalid(identity.certificate.clone()))?
         .with_client_cert_verifier(verifier)
-        .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(key)));
+        .with_cert_resolver(ocsp::resolver(key, identity)?);
     let storage = zones.storage(&identity.policy)?;
     if identity.policy.client_auth.mode == barbican_config::ClientVerification::Off {
         config.session_storage = storage;

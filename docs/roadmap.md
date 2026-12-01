@@ -171,6 +171,8 @@ With `http2 on;`, TLS listeners now negotiate HTTP/2 per virtual server. Four si
 
 The manual public staging workflow runs the native ACME client on GitHub Actions. The operator publishes the public HTTP-01 artifacts in the dedicated hostname’s challenge directory. The runner receives no access to the web server. [Staging workflow](../.github/workflows/acme-staging.yml)
 
+OCSP stapling now accepts fresh issuer-signed and delegated responses from a file or the certificate’s HTTP AIA. Barbican and nginx served the same leaf status under TLS 1.2 and 1.3. Barbican rejects malformed, mismatched and revoked file responses. [OCSP comparison](../tests/compat/tls_ocsp.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

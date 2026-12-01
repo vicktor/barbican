@@ -129,11 +129,24 @@ impl ClientAuth {
     }
 }
 
+/// OCSP response source and trust policy.
+#[derive(Clone, Debug, Default)]
+pub struct Stapling {
+    /// Enable delivery of current OCSP responses.
+    pub enabled: bool,
+    /// Require the server chain to validate against the configured trust file.
+    pub verify: bool,
+    /// Read a DER response at configuration load instead of using the leaf AIA.
+    pub file: Option<PathBuf>,
+}
+
 /// Handshake policy inherited from http and overridden per virtual server.
 #[derive(Clone, Debug)]
 pub struct TlsPolicy {
     /// Offer HTTP/2 over TLS using ALPN.
     pub http2: bool,
+    /// OCSP stapling policy.
+    pub stapling: Stapling,
     /// Client authentication policy.
     pub client_auth: ClientAuth,
     /// Effective protocol versions.
@@ -156,6 +169,7 @@ impl Default for TlsPolicy {
             versions: TlsVersions::Both,
             client_auth: ClientAuth::default(),
             http2: false,
+            stapling: Stapling::default(),
             ciphers: Vec::new(),
             prefer_server: false,
             tickets: true,
@@ -175,6 +189,8 @@ impl TlsPolicy {
         let mut prefer = None;
         let mut tickets = None;
         let mut http2 = None;
+        let mut stapling = None;
+        let mut verify = None;
         let mut timeout = None;
         let mut zone = None;
         for node in nodes {
@@ -202,7 +218,11 @@ impl TlsPolicy {
                     }
                     set_once(&mut ciphers, list, node)?;
                 }
-                b"ssl_prefer_server_ciphers" | b"ssl_session_tickets" | b"http2" => {
+                b"ssl_prefer_server_ciphers"
+                | b"ssl_session_tickets"
+                | b"http2"
+                | b"ssl_stapling"
+                | b"ssl_stapling_verify" => {
                     let value = match argument(node)? {
                         b"on" => true,
                         b"off" => false,
@@ -210,6 +230,8 @@ impl TlsPolicy {
                     };
                     let setting = match node.name.value.as_slice() {
                         b"http2" => &mut http2,
+                        b"ssl_stapling" => &mut stapling,
+                        b"ssl_stapling_verify" => &mut verify,
                         b"ssl_session_tickets" => &mut tickets,
                         _ => &mut prefer,
                     };
@@ -230,6 +252,12 @@ impl TlsPolicy {
         }
         Ok(Self {
             http2: http2.unwrap_or(parent.http2),
+            stapling: Stapling {
+                enabled: stapling.unwrap_or(parent.stapling.enabled),
+                verify: verify.unwrap_or(parent.stapling.verify),
+                file: pem_path(nodes, b"ssl_stapling_file")?
+                    .or_else(|| parent.stapling.file.clone()),
+            },
             client_auth: ClientAuth::compile(nodes, &parent.client_auth)?,
             versions: versions(nodes, parent.versions, warnings)?,
             ciphers: ciphers.unwrap_or_else(|| parent.ciphers.clone()),

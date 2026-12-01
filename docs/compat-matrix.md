@@ -126,8 +126,9 @@ Startup always validates the complete serving configuration.
 | `ssl_session_cache` | Supported within the stated scope | off, none or one shared:NAME:SIZE zone (32 KiB to 256 MiB). Stateful sessions share a bounded budget and are isolated by TLS identity and generation. |
 | `ssl_session_tickets` | Supported within the stated scope | Enable or disable stateless TLS 1.2 and TLS 1.3 resumption on a virtual server. Default on. Keys are isolated per virtual server and generation. |
 | `ssl_session_timeout` | Supported within the stated scope | Maximum resumption lifetime, 1 second to 7 days, default 5 minutes. Rotating keys can expire tickets earlier. |
-| `ssl_stapling` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `ssl_stapling_verify` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `ssl_stapling` | Supported within the stated scope | Enable per-server OCSP stapling from an issuer-authorized response, using the leaf HTTP responder or a configured DER file. |
+| `ssl_stapling_file` | Supported within the stated scope | Load a DER response for the configured leaf on start or reload. Expired responses are never served. |
+| `ssl_stapling_verify` | Supported within the stated scope | Require a valid server certificate path to the configured trusted CA bundle before enabling stapling. |
 | `ssl_trusted_certificate` | Supported within the stated scope | Absolute PEM path to additional trust anchors for client verification, excluded from the advertised CA list. |
 | `ssl_verify_client` | Supported within the stated scope | off, optional or on. Required sites reject missing client certificates with HTTP 400. Untrusted chains fail during the TLS handshake. |
 | `stream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
