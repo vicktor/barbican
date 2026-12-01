@@ -243,8 +243,12 @@ PHP were denied. The fourth immediate login from the same IP received 503,
 another client could reach the login page, and the limit survived a reload.
 [WordPress differential](../tests/admin/wordpress_site.py)
 
-All seven templates now have HTTP coverage. Phase 5 still requires single-command
-automatic HTTPS for each type, failure recovery and nginx configuration validation.
+All seven templates passed HTTP and HTTPS checks. Creating the HTTP site and issuing
+its certificate in separate commands served fourteen primary and alias names on a
+shared TLS port. Editing each site to separate the HTTP redirect and HTTP/2 application
+preserved paths and queries and allowed a fresh Pebble HTTP-01 renewal. nginx validated
+and served the same configuration. Phase 5 still requires single-command automatic
+HTTPS with recovery across issuance and deployment. [HTTPS differential](../tests/acme/site_templates.py)
 
 ## Release requirements
 

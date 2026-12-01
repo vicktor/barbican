@@ -1,0 +1,263 @@
+"""Issue local certificates for all seven generated site types sharing HTTP and HTTPS ports."""
+
+import argparse
+from contextlib import ExitStack
+from http.client import HTTPConnection, HTTPResponse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+from urllib.request import urlopen
+from unittest.mock import patch
+
+from certbot_webroot import authority, ports, process
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compat"))
+from php_fpm import pool
+
+
+class Origin(BaseHTTPRequestHandler):
+    def do_GET(self):
+        data = self.headers["Host"].encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    do_HEAD = do_GET
+
+    def log_message(self, *_):
+        pass
+
+
+KINDS = ("static", "php", "laravel", "wordpress", "proxy", "python", "redirect")
+
+
+def run(args):
+    with tempfile.TemporaryDirectory(dir="/tmp", prefix="bc-seven-") as tmp, ExitStack() as stack:
+        base = Path(tmp).resolve()
+        http, https = ports(2)
+        for folder in ("logs", "fallback", "sites-enabled", "sites-available"):
+            (base / folder).mkdir()
+        (base / "fallback/index.html").write_bytes(b"default")
+        ctl = base / "ctl"
+        env = dict(
+            os.environ, BARBICAN_STATE_DIR=str(base / "state"), BARBICAN_CONTROL_SOCKET=str(ctl)
+        )
+        stack.enter_context(patch.dict(os.environ, env))
+        config = base / "main.conf"
+        config.write_text(
+            f"pid logs/server.pid; error_log stderr; events {{}} http {{ access_log off; "
+            f"server {{ listen 127.0.0.1:{http}; server_name default.test; root fallback; }} "
+            "include sites-enabled/*.conf; }"
+        )
+        conf = ["-p", str(base) + "/", "-c", config]
+        fpm = base / "php.sock"
+        stack.enter_context(pool(args.php_fpm, base, str(fpm), True))
+        origin = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Origin))
+        thread = threading.Thread(target=origin.serve_forever)
+        thread.start()
+        stack.callback(thread.join)
+        stack.callback(origin.shutdown)
+        directory, trust = stack.enter_context(
+            authority(base, args.pebble, args.challtestsrv, http, https)
+        )
+        management = json.loads((base / "pebble.json").read_text())["pebble"][
+            "managementListenAddress"
+        ]
+        with urlopen(
+            f"https://{management}/roots/0",
+            context=ssl.create_default_context(cafile=str(trust)),
+            timeout=5,
+        ) as r:
+            issuer = base / "issuer.pem"
+            issuer.write_bytes(r.read())
+            ca = ssl.create_default_context(cafile=str(issuer))
+
+        def cli(*argv):
+            r = subprocess.run(
+                [args.barbican, *argv, *conf, "--json"], capture_output=True, timeout=90
+            )
+            assert r.returncode == 0, (argv[:4], r.stderr.decode(errors="replace")[-1000:])
+            return json.loads(r.stdout)
+
+        def fetch(host):
+            with socket.create_connection(("127.0.0.1", https), timeout=5) as raw:
+                with ca.wrap_socket(raw, server_hostname=host) as sock:
+                    peer = sock.getpeercert(binary_form=True)
+                    sock.sendall(
+                        f"GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode()
+                    )
+                    r = HTTPResponse(sock)
+                    r.begin()
+                    return peer, r.status, r.getheader("Location"), r.read()
+
+        def verify(kind):
+            host = kind + ".example.test"
+            alias = "www." + host
+            path = base / "managed-certificates" / (host + ".fullchain.pem")
+            first = (
+                path.read_text().split("-----END CERTIFICATE-----", 1)[0]
+                + "-----END CERTIFICATE-----"
+            )
+            expected = ssl.PEM_cert_to_DER_cert(first)
+            for name in (host, alias):
+                leaf, code, location, body = fetch(name)
+                assert leaf == expected, (kind, name, "wrong TLS identity")
+                if kind == "redirect":
+                    assert code == 308 and location == "https://target.example.test/"
+                else:
+                    assert (
+                        code == 200
+                        and body == (name if kind in ("proxy", "python") else kind).encode()
+                    ), (name, code, body[:100])
+
+        def verify_redirect_and_h2(kind):
+            host = kind + ".example.test"
+            for name in (host, "www." + host):
+                path = "/some/path?x=1&x=2"
+                conn = HTTPConnection("127.0.0.1", http, timeout=5)
+                try:
+                    conn.request("GET", path, headers={"Host": name})
+                    response = conn.getresponse()
+                    assert (response.status, response.getheader("Location")) == (
+                        308,
+                        f"https://{host}:{https}{path}",
+                    ), name
+                finally:
+                    conn.close()
+                result = subprocess.run(
+                    [
+                        "/usr/bin/curl",
+                        "--noproxy",
+                        "*",
+                        "--http2",
+                        "--cacert",
+                        issuer,
+                        "--resolve",
+                        f"{name}:{https}:127.0.0.1",
+                        "-sS",
+                        "--max-time",
+                        "5",
+                        "-w",
+                        "\\n%{http_version} %{http_code} %{redirect_url}",
+                        f"https://{name}:{https}/",
+                    ],
+                    capture_output=True,
+                    check=True,
+                )
+                payload, metadata = result.stdout.rsplit(b"\n", 1)
+                if kind == "redirect":
+                    assert metadata == b"2 308 https://target.example.test/", (name, metadata)
+                else:
+                    assert (
+                        metadata == b"2 200 "
+                        and payload == (name if kind in ("proxy", "python") else kind).encode()
+                    ), (name, metadata, payload[:100])
+
+        editor = base / "edit-https"
+        editor.write_text(r"""#!/usr/bin/env python3
+import os, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+lines = path.read_text().splitlines(keepends=True)
+listen = next(line for line in lines if line.startswith('    listen ') and ' ssl;' not in line)
+names = next(line for line in lines if line.startswith('    server_name '))
+lines.remove(listen)
+lines.insert(lines.index('    # barbican:end certificate\n') + 1, '    http2 on;\n')
+redirect = '    return 308 https://' + os.environ['TEST_HTTPS_AUTHORITY'] + '$request_uri;\n'
+lines.insert(lines.index('server {\n'), 'server {\n' + listen + names + redirect + '}\n')
+path.write_text(''.join(lines))
+""")
+        editor.chmod(0o700)
+        with process([args.barbican, *conf], http, base / "barbican.log", env):
+            for kind in KINDS:
+                name = kind + ".example.test"
+                root = base / kind
+                public = root / "public" if kind == "laravel" else root
+                public.mkdir(parents=True)
+                options = []
+                if kind in ("php", "wordpress", "laravel"):
+                    (public / "index.php").write_text(f"<?php echo '{kind}';")
+                    options = ["--php-fpm", fpm]
+                elif kind == "static":
+                    (public / "index.html").write_text(kind)
+                else:
+                    options = [
+                        "--upstream",
+                        "https://target.example.test"
+                        if kind == "redirect"
+                        else f"127.0.0.1:{origin.server_port}",
+                    ]
+                alias = "www." + name
+                new = cli(
+                    "site",
+                    "new",
+                    name,
+                    "--type",
+                    kind,
+                    "--https",
+                    "off",
+                    "--root",
+                    root,
+                    "--listen",
+                    f"127.0.0.1:{http}",
+                    "--aliases",
+                    alias,
+                    *options,
+                )
+                assert new["action"] == "created"
+                cert = cli(
+                    "cert",
+                    "issue",
+                    name,
+                    alias,
+                    "--ca",
+                    directory,
+                    "--ca-bundle",
+                    trust,
+                    "--https-port",
+                    str(https),
+                )
+                assert cert["certificates"][0]["action"] == "issued"
+                verify(kind)
+            for kind in KINDS:
+                verify(kind)
+                name = kind + ".example.test"
+                with patch.dict(
+                    os.environ, EDITOR=str(editor), TEST_HTTPS_AUTHORITY=f"{name}:{https}"
+                ):
+                    edit = cli("site", "edit", name)
+                assert edit["action"] == "edited"
+                verify_redirect_and_h2(kind)
+            old_leaf = fetch("static.example.test")[0]
+            renewed = cli("cert", "renew", "static.example.test", "--force")
+            assert fetch("static.example.test")[0] != old_leaf
+            assert renewed["certificates"][0]["action"] == "renewed"
+            for kind in KINDS:
+                verify(kind)
+                verify_redirect_and_h2(kind)
+        check = subprocess.run([args.nginx, *conf, "-t"], capture_output=True)
+        assert check.returncode == 0, check.stderr
+        with process([args.nginx, *conf, "-g", "daemon off;"], http, base / "nginx.log"):
+            for kind in KINDS:
+                verify(kind)
+                verify_redirect_and_h2(kind)
+        print(
+            "Seven two-step deployments served all fourteen verified SNI names under both servers, with HTTPS redirects, HTTP/2 and Pebble HTTP-01 renewal."
+        )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for tool in ("barbican", "nginx", "php-fpm", "pebble", "challtestsrv"):
+        parser.add_argument("--" + tool, type=Path, required=True)
+    run(parser.parse_args())

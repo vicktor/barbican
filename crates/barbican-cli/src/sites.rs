@@ -1,6 +1,7 @@
 //! Install a portable site and verify its live application through the control generation.
 use crate::{managed::verify, options::Options};
 use barbican_admin::{Change, Desired, ExpectedFile, Journal, sites};
+use barbican_config::{Argument, Directive};
 use serde_json::json;
 use std::{
     ffi::OsString,
@@ -195,6 +196,73 @@ pub(crate) struct Endpoint {
     names: Vec<String>,
 }
 
+/// Recognize a dedicated HTTP redirect and its TLS application in the same site file.
+pub(crate) fn redirect_pair<'a>(
+    a: &'a Directive,
+    b: &'a Directive,
+    source: &[u8],
+) -> Result<(&'a Directive, &'a Directive)> {
+    fn arguments<'a>(children: &'a [Directive], key: &[u8]) -> Option<&'a [Argument]> {
+        let mut matches = children.iter().filter(|d| d.name.value == key);
+        let first = matches.next()?;
+        matches.next().is_none().then_some(&first.arguments)
+    }
+
+    let section =
+        sites::managed_section(source)?.ok_or("split listeners require a managed site")?;
+    if a.span.file != b.span.file
+        || ![a, b].iter().all(|d| {
+            d.name.value == b"server"
+                && section.contains(&d.span.start.offset)
+                && d.span.end.offset <= section.end
+        })
+    {
+        return Err("both servers must be inside the same managed site".into());
+    }
+
+    for (http, tls) in [(a, b), (b, a)] {
+        let (Some(plain), Some(app)) = (&http.children, &tls.children) else {
+            continue;
+        };
+        let (Some([listen]), Some([status, url]), Some(names), Some(tls_names)) = (
+            arguments(plain, b"listen"),
+            arguments(plain, b"return"),
+            arguments(plain, b"server_name"),
+            arguments(app, b"server_name"),
+        ) else {
+            continue;
+        };
+        let (Some(primary), Some([addr, ssl])) = (names.first(), arguments(app, b"listen")) else {
+            continue;
+        };
+        if plain.len() != 3
+            || ssl.value != b"ssl"
+            || !matches!(status.value.as_slice(), b"301" | b"308")
+            || !names
+                .iter()
+                .map(|n| &n.value)
+                .eq(tls_names.iter().map(|n| &n.value))
+        {
+            continue;
+        }
+        let http_addr: SocketAddr = std::str::from_utf8(&listen.value)?.parse()?;
+        let tls_addr: SocketAddr = std::str::from_utf8(&addr.value)?.parse()?;
+        if http_addr.ip() != tls_addr.ip() || http_addr == tls_addr {
+            continue;
+        }
+        let host = sites::name(std::str::from_utf8(&primary.value)?)?;
+        let port = if tls_addr.port() == 443 {
+            String::new()
+        } else {
+            format!(":{}", tls_addr.port())
+        };
+        if url.value == format!("https://{host}{port}$request_uri").as_bytes() {
+            return Ok((http, tls));
+        }
+    }
+    Err("expected one HTTP redirect to the canonical site and one matching TLS application".into())
+}
+
 impl Endpoint {
     pub(crate) fn snapshot(path: &Path, bytes: &[u8]) -> Result<Self> {
         let doc = barbican_config::parse(path, bytes)?;
@@ -203,13 +271,18 @@ impl Endpoint {
             .iter()
             .filter(|d| d.name.value != b"limit_req_zone");
         let server = blocks.next().ok_or("missing site server")?;
-        if blocks.next().is_some() {
-            return Err("expected one managed server".into());
-        }
-        let children = server
+        let (plain, application) = if let Some(second) = blocks.next() {
+            if blocks.next().is_some() {
+                return Err("expected one managed site".into());
+            }
+            redirect_pair(server, second, bytes)?
+        } else {
+            (server, server)
+        };
+        let children = plain
             .children
             .as_ref()
-            .filter(|_| server.name.value == b"server")
+            .filter(|_| plain.name.value == b"server")
             .ok_or("missing generated server")?;
         let values = |key| {
             children
@@ -236,8 +309,10 @@ impl Endpoint {
         if names.first().map(String::as_str) != path.file_stem().and_then(|s| s.to_str()) {
             return Err("site snapshot hostname differs from filename".into());
         }
-        let tls = children
+        let tls = application
+            .children
             .iter()
+            .flatten()
             .filter(|d| d.name.value == b"listen" && d.arguments.iter().any(|w| w.value == b"ssl"))
             .map(|d| Ok(std::str::from_utf8(&d.arguments[0].value)?.parse()?))
             .collect::<Result<_>>()?;

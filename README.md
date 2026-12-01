@@ -26,6 +26,8 @@ The site CLI also generates HTTP reverse-proxy, Python and permanent redirect co
 
 The WordPress template serves PHP through the selected pool, blocks XML-RPC and PHP in uploads, and rate-limits the login per client. A real WordPress installation served its homepage and login through Barbican and nginx with the same configuration. [WordPress site](docs/administration.md#create-a-wordpress-site)
 
+All seven templates served their primary names and aliases over HTTPS on one shared port in a local Pebble test. After issuing certificates, `site edit` can put the application on a dedicated HTTP/2 listener and redirect HTTP to its canonical hostname. nginx validated and served the same files. [HTTPS site verification](tests/acme/site_templates.py)
+
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
 and keyed `hash` with optional consistent placement. Peer settings include
 `max_conns`, `down` and `backup` for the supported algorithms. With weights 3:1 both daemons chose the same peer for every request,

@@ -136,6 +136,29 @@ A later `cert issue` on this layout journals the configuration in
 `sites-available/` and preserves the same-name relative link in
 `sites-enabled/`. Nonstandard link targets fail before requesting issuance.
 
+### Redirect HTTP to the managed HTTP/2 application
+
+After `cert issue`, use `site edit NAME` to move the plaintext listener into a
+second server block within the managed site. That block takes exactly the HTTP
+listener, the same ordered `server_name` list, and a 301 or 308 return to the
+literal primary hostname followed by `$request_uri`. Include the HTTPS port
+when it differs from 443. Keep the existing certificate block at the start of
+the application server, add `http2 on;` after it, and keep the application
+locations there. Here is the plaintext block for a local example.
+
+```nginx
+server {
+    listen 127.0.0.1:8080;
+    server_name app.example.test www.app.example.test;
+    return 308 https://app.example.test:8443$request_uri;
+}
+```
+
+The same IPv4 or IPv6 loopback address must host both listeners. A
+managed renewal recognizes this pair without changing the redirect. Editing
+and activation check the certificate and application for every alias.
+[Seven-template HTTPS test](../tests/acme/site_templates.py)
+
 ### Create a WordPress site
 
 Use `site new blog.example.test --type wordpress --https off --root /srv/wordpress

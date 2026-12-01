@@ -98,13 +98,10 @@ pub(super) fn edit_path(prefix: &Path, source: &Path) -> Result<PathBuf> {
     Ok(prefix.join(available))
 }
 
-pub(super) fn plan(
-    prefix: &Path,
-    doc: &LoadedConfig,
-    profile: &Profile,
-    files: &Stored,
-) -> Result<Option<Edit>> {
-    let primary = &profile.names[0];
+fn select_site<'a>(
+    doc: &'a LoadedConfig,
+    primary: &str,
+) -> Result<(Option<&'a Directive>, &'a Directive)> {
     let mut candidates = servers(doc).filter(|s| {
         s.children
             .iter()
@@ -116,9 +113,28 @@ pub(super) fn plan(
     let site = candidates
         .next()
         .ok_or("add an explicit server_name for the certificate's first DNS name")?;
-    if candidates.next().is_some() {
-        return Err("certificate deployment needs an unambiguous server_name".into());
+    if let Some(second) = candidates.next() {
+        if candidates.next().is_some() {
+            return Err("certificate deployment needs an unambiguous server_name".into());
+        }
+        let source = doc
+            .sources
+            .iter()
+            .find(|s| s.path == site.span.file)
+            .ok_or("missing site source")?;
+        let (http, tls) = crate::sites::redirect_pair(site, second, &source.bytes)?;
+        return Ok((Some(http), tls));
     }
+    Ok((None, site))
+}
+
+pub(super) fn plan(
+    prefix: &Path,
+    doc: &LoadedConfig,
+    profile: &Profile,
+    files: &Stored,
+) -> Result<Option<Edit>> {
+    let (redirect, site) = select_site(doc, &profile.names[0])?;
     let children = site.children.as_ref().ok_or("missing site block")?;
     let source = doc
         .sources
@@ -130,7 +146,15 @@ pub(super) fn plan(
         .bytes
         .get(offset..site.span.end.offset)
         .ok_or("invalid site offsets")?;
-    let text = block(children, profile, files)?;
+    let text = block(
+        redirect
+            .unwrap_or(site)
+            .children
+            .as_deref()
+            .ok_or("missing HTTP site")?,
+        profile,
+        files,
+    )?;
     let identity: Vec<_> = children
         .iter()
         .filter(|n| {
@@ -143,7 +167,8 @@ pub(super) fn plan(
     if body.starts_with(text.as_bytes()) && identity.len() == 2 {
         return Ok(None);
     }
-    if !identity.is_empty()
+    if redirect.is_some()
+        || !identity.is_empty()
         || body
             .windows(b"# barbican:begin certificate".len())
             .any(|w| w == b"# barbican:begin certificate")

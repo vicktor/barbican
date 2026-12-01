@@ -67,6 +67,14 @@ jobs:
           ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug/barbican" "$RUNNER_TEMP/acme-venv/bin/certbot" "$RUNNER_TEMP/acme-bin"
       - name: Build the nginx reference for installer validation
         run: sh scripts/build-nginx-reference.sh "$RUNNER_TEMP/acme-nginx" > "$RUNNER_TEMP/acme-nginx-build.log" 2>&1
+      - name: Install PHP-FPM for the seven-site HTTPS differential
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends php8.3-fpm
+      - name: Serve seven managed HTTPS sites and their aliases with Barbican and nginx
+        run: |
+          sudo unshare --net -- sh -ec '
+            ip link set lo up
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/site_templates.py --barbican "$3" --nginx "$4" --php-fpm /usr/sbin/php-fpm8.3 --pebble "$5/pebble" --challtestsrv "$5/pebble-challtestsrv"
+          ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug/barbican" "$RUNNER_TEMP/acme-nginx/nginx-1.28.0/objs/nginx" "$RUNNER_TEMP/acme-bin"
       - name: Install and renew via Certbot with the portable TLS template
         run: |
           sudo unshare --net -- sh -ec '
