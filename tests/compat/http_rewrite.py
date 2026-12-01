@@ -39,8 +39,11 @@ def exercise(binary, name):
         (base / "site.conf").write_text(f"""
 events {{}}
 http {{
+    server_names_hash_bucket_size 128;
     server {{
         listen 127.0.0.1:{port}; root html;
+        rewrite ^(/.well-known/acme-challenge/.*) $1 break;
+        location = /.well-known/acme-challenge/token {{ return 200 proof; }}
         rewrite ^/entry/(.*)$ /output/$1?from=server last;
         location /chain/ {{
             rewrite ^/chain/(.*)$ /temp/$1?first=yes;
@@ -77,6 +80,7 @@ http {{
         args = [binary, "-p", str(base) + "/", "-c", "site.conf"]
         stack.enter_context(running(args + (["-g", "daemon off;"] if name == "nginx" else []), port, name))
         cases = [
+            ("/.well-known/acme-challenge/token", 200, "proof"),
             ("/entry/book?q=7", 200, "/output/book|from=server&q=7|/entry/book?q=7"),
             ("/chain/red?orig=1", 200, "/output/red|second=yes&first=yes&orig=1|/chain/red?orig=1"),
             ("/discard/key?q=old", 200, "/output/key||/discard/key?q=old"),

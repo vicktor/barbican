@@ -181,3 +181,14 @@ barbican rollback ID -p /etc/barbican -c barbican.conf
 ```
 
 The preview checks snapshot digests and current path state and lists affected paths without exposing private data. Applying the rollback restores the old files, tests the configuration, reloads the same daemon and checks the affected site over HTTP or TLS. Repeating a completed rollback skips the reload. A failed check after an explicit rollback reinstalls the committed generation. Recovery of an interrupted rollback also returns to that generation. The command refuses to undo recorded CA revocation. When the CA reports that a restored predecessor was already replaced, its next renewal can obtain a fresh order. [ACME replacement rules](https://www.rfc-editor.org/rfc/rfc9773.html#section-5)
+
+## Using Certbot's nginx authenticator
+
+Install the executable `packaging/certbot/barbican-nginx` beside the Barbican binary. Point Certbot at the adapter and the directory containing the running instance's `nginx.conf`. The adapter uses this directory as its prefix, so start Barbican with the same prefix. For example, on a dedicated test instance:
+
+```sh
+certbot certonly --staging --nginx --nginx-ctl /usr/local/bin/barbican-nginx \
+  --nginx-server-root /etc/barbican -d www.example.org
+```
+
+Certbot temporarily adds a challenge location, validates the configuration through Barbican, and reloads the daemon. The adapter reports the nginx compatibility target and the actual Barbican version and TLS provider. Certbot warns that the derivative is unofficial. It records the authenticator for subsequent renewals. The standalone Certbot TLS installer has separate configuration requirements.

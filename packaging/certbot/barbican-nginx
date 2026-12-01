@@ -1,0 +1,28 @@
+#!/bin/sh
+# Install beside the Barbican binary. Certbot passes the absolute configuration path.
+set -eu
+binary="${0%/*}/barbican"
+if { [ "$#" = 1 ] && [ "$1" = "-V" ]; } ||
+   { [ "$#" = 3 ] && [ "$1" = "-c" ] && [ "$3" = "-V" ]; }; then
+    "$binary" -V
+    echo 'nginx version: Barbican/1.28.0 (nginx configuration compatibility target)' >&2
+    echo 'TLS SNI support enabled' >&2
+    echo 'compatible modules: --with-http_ssl_module' >&2
+    exit 0
+fi
+if [ "$#" -ge 3 ] && [ "$1" = "-c" ]; then
+    config=$2
+    shift 2
+    case "$config" in
+        /*) prefix=${config%/*} ;;
+        *) echo 'barbican-nginx needs an absolute configuration path' >&2; exit 1 ;;
+    esac
+    if [ "$#" = 1 ] && [ "$1" = "-t" ]; then
+        exec "$binary" -p "${prefix:-/}" -c "$config" -t
+    fi
+    if [ "$#" = 2 ] && [ "$1" = "-s" ] && [ "$2" = reload ]; then
+        exec "$binary" -p "${prefix:-/}" -c "$config" -s reload
+    fi
+fi
+echo 'Use barbican-nginx with Certbot and an already running Barbican service.' >&2
+exit 1

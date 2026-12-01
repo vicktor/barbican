@@ -101,6 +101,9 @@ fn apply_rewrite(
         }
         return Ok(Some(Phase::Response(response)));
     }
+    if !target.path.starts_with(b"/") {
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    }
     route.path =
         barbican_static::RequestPath::from_mapped(&target.path).map_err(super::routing::status)?;
     route.query = std::borrow::Cow::Owned(

@@ -55,6 +55,11 @@ pub fn registry() -> Vec<Entry> {
         note: "Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only.",
     }).collect();
     entries.push(Entry {
+        name: "server_names_hash_bucket_size",
+        status: Status::Ignored,
+        note: "One decimal byte count at http scope. Emits a notice. Barbican's virtual host lookup does not use nginx hash buckets.",
+    });
+    entries.push(Entry {
         name: "ssl_dhparam",
         status: Status::Ignored,
         note: "One parameter file in http or server. Emits a notice. Barbican uses ECDHE and does not open the finite-field DH file.",
@@ -176,7 +181,7 @@ fn visit(
     lenient: bool,
     output: &mut Vec<Diagnostic>,
 ) -> Result<(), ConfigError> {
-    let mut ignored_setting_seen = false;
+    let mut ignored_settings = std::collections::BTreeSet::new();
     for node in nodes {
         let name = node.name.value.as_slice();
         if name == b"include" {
@@ -196,7 +201,10 @@ fn visit(
         }
         let ignored = matches!(
             name,
-            b"worker_processes" | b"worker_connections" | b"ssl_dhparam"
+            b"worker_processes"
+                | b"worker_connections"
+                | b"ssl_dhparam"
+                | b"server_names_hash_bucket_size"
         );
         if matches!(name, b"map" | b"geo") {
             if parent != Some(b"http") {
@@ -233,14 +241,8 @@ fn visit(
             continue;
         }
         let message = if ignored {
-            validate_ignored_setting(node, parent, ignored_setting_seen)?;
-            ignored_setting_seen = true;
-            if name == b"ssl_dhparam" {
-                "accepted but ignored; ECDHE does not use a finite-field DH parameter file"
-            } else {
-                "accepted but ignored; does not configure workers or enforce a connection limit"
-            }
-            .to_owned()
+            validate_ignored_setting(node, parent, !ignored_settings.insert(name))?;
+            ignored_notice(name).to_owned()
         } else if name == b"load_module"
             || name == b"mail"
             || name.starts_with(b"lua_")
@@ -275,6 +277,16 @@ fn visit(
     Ok(())
 }
 
+fn ignored_notice(name: &[u8]) -> &'static str {
+    if name == b"server_names_hash_bucket_size" {
+        "accepted but ignored because virtual host lookup does not use nginx hash buckets"
+    } else if name == b"ssl_dhparam" {
+        "accepted but ignored; ECDHE does not use a finite-field DH parameter file"
+    } else {
+        "accepted but ignored; does not configure workers or enforce a connection limit"
+    }
+}
+
 fn validate_ignored_setting(
     node: &Directive,
     parent: Option<&[u8]>,
@@ -283,6 +295,8 @@ fn validate_ignored_setting(
     let is_processes = node.name.value == b"worker_processes";
     let (name, allowed) = if is_processes {
         ("worker_processes", parent.is_none())
+    } else if node.name.value == b"server_names_hash_bucket_size" {
+        ("server_names_hash_bucket_size", parent == Some(b"http"))
     } else if node.name.value == b"ssl_dhparam" {
         ("ssl_dhparam", matches!(parent, Some(b"http" | b"server")))
     } else {
@@ -313,7 +327,9 @@ fn validate_ignored_setting(
         .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
         .and_then(|s| s.parse::<isize>().ok());
     match number {
-        Some(0) if !is_processes => Err(error("worker_connections must be at least 1".to_owned())),
+        Some(0) if name == "worker_connections" => {
+            Err(error("worker_connections must be at least 1".to_owned()))
+        }
         Some(_) => Ok(()),
         None => Err(error(format!("\"{name}\" directive invalid value"))),
     }

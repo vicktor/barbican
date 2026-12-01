@@ -93,6 +93,9 @@ After renewing a certificate, use `-s reload` to publish the new pair. Both serv
 
 Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against local Pebble with Barbican serving the challenges. The same Certbot client revoked the renewed certificate. [ACME integration test](tests/acme/certbot_webroot.py) Certbot also passed issuance, forced renewal and revocation on Let’s Encrypt staging through an existing nginx webroot. [Public staging result](docs/validation.md#public-http-01-staging-reference)
 
+Certbot can also authenticate through `certonly --nginx` against the running daemon. Issuance, forced renewal and revocation passed against local Pebble. [Certbot adapter](docs/administration.md#using-certbots-nginx-authenticator)
+
+
 Use `barbican history --json` to list configuration transaction identifiers and states. A fresh installation returns `[]`. [Administration commands](docs/administration.md)
 
 The native ACME library can restore accounts after restart. Two separate local CAs accepted signed orders with the original keys, including after an interrupted registration. [Account recovery test](tests/acme/native_account.py) Its standalone HTTP-01 responder has issued two-name certificates with ECDSA P-256, RSA-2048 and RSA-3072. Pebble confirmed revocation of all three. [Native lifecycle test](tests/acme/native_lifecycle.py) The library also reads the CA renewal window and links replacement orders to the previous certificate. [Renewal test](tests/acme/native_renewal.py) Standalone TLS-ALPN-01 also passed two-name issuance against Pebble.

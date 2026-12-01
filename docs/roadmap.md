@@ -155,6 +155,8 @@ Automatic renewal now runs when the active generation enables `barbican_acme`. A
 
 The public `rollback ID` command now restores managed deployments. The integration test restored the previous SNI leaf and the original plaintext configuration, then renewed a certificate whose replacement Pebble had already issued. [Rollback acceptance](../tests/acme/managed_certificates.py)
 
+Certbot's nginx authenticator issued and renewed through a running Barbican instance. The two HTTP-01 proofs were served through the plugin's temporary configuration edits and the original file was restored byte for byte. The plugin's capture-only rewrite and exact challenge location also passed the nginx differential test. [Plugin test](../tests/acme/certbot_webroot.py) · [Rewrite comparison](../tests/compat/http_rewrite.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

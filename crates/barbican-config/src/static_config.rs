@@ -362,6 +362,7 @@ pub(crate) fn compile_optional(
             b"ssl_ciphers",
             b"ssl_prefer_server_ciphers",
             b"ssl_dhparam",
+            b"server_names_hash_bucket_size",
         ],
         None,
         &mut state,

@@ -4,6 +4,7 @@ from contextlib import ExitStack, contextmanager
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -87,27 +88,43 @@ def exercise(args):
         root = base / "html"
         root.mkdir()
         (base / "logs").mkdir()
-        (base / "site.conf").write_text(f"events {{}} http {{ server {{ listen 127.0.0.1:{port}; root html; }} }}")
-        stack.enter_context(process([args.barbican, "-p", str(base) + "/", "-c", "site.conf"],
+        domain = "barbican.example.test"
+        config = base / "nginx.conf"
+        config.write_text(f"events {{}} http {{ server {{ listen 127.0.0.1:{port}; server_name {domain}; root html; }} }}")
+        original_config = config.read_bytes()
+        stack.enter_context(process([args.barbican, "-p", str(base) + "/", "-c", config],
                                     port, base / "daemon.log"))
         directory, trust = stack.enter_context(authority(base, args.pebble, args.challtestsrv, port, tls_port))
         env = dict(os.environ, REQUESTS_CA_BUNDLE=str(trust), NO_PROXY="127.0.0.1,localhost",
                    no_proxy="127.0.0.1,localhost")
         common = [args.certbot, "--non-interactive", "--server", directory, "--config-dir", base / "certbot",
                   "--work-dir", base / "work", "--logs-dir", base / "certbot-logs"]
-        domain = "barbican.example.test"
+        plugin = ["--webroot", "-w", root]
+        method = "webroot"
+        if args.nginx_plugin:
+            ctl = base / "barbican-nginx"
+            shutil.copy2(Path(__file__).resolve().parents[2] / "packaging/certbot/barbican-nginx", ctl)
+            (base / "barbican").symlink_to(args.barbican.resolve())
+            plugin = ["--nginx"]
+            method = "nginx"
+            common.extend(["--nginx-ctl", ctl, "--nginx-server-root", base,
+                           "--http-01-port", str(port), "--nginx-sleep-seconds", "1"])
         live = base / "certbot/live" / domain
 
         def certbot(*command):
             result = subprocess.run([*common, *command], capture_output=True, timeout=90, env=env)
             if result.returncode:
+                diagnostic = (base / "certbot-logs/letsencrypt.log").read_text()
+                for line in diagnostic.splitlines():
+                    if "barbican:" in line or "reload failed" in line:
+                        print(line[:512])
                 raise AssertionError((command[0], result.stderr.decode(errors="replace")[-1200:]))
 
-        certbot("certonly", "--webroot", "-w", root, "--agree-tos", "--register-unsafely-without-email", "-d", domain)
+        certbot("certonly", *plugin, "--agree-tos", "--register-unsafely-without-email", "-d", domain)
         original = (live / "cert.pem").read_bytes()
         first = (live / "cert.pem").resolve(strict=True)
         renewal = (base / "certbot/renewal" / (domain + ".conf")).read_text()
-        assert "authenticator = webroot" in renewal and domain in renewal and directory in renewal
+        assert f"authenticator = {method}" in renewal and domain in renewal and directory in renewal
         certbot("renew", "--force-renewal", "--no-random-sleep-on-renew", "--cert-name", domain)
         assert (live / "cert.pem").resolve(strict=True) != first and original == first.read_bytes()
         assert (live / "cert.pem").read_bytes() != original and (live / "privkey.pem").is_symlink()
@@ -116,11 +133,13 @@ def exercise(args):
         paths = {line.split('"')[1].split()[1] for line in log.splitlines()
                  if '"GET /.well-known/acme-challenge/' in line and '" 200 ' in line}
         assert len(paths) >= 2, "expected distinct HTTP-01 tokens for issuance and renewal"
-        print("Certbot issued, renewed and revoked against local Pebble; Barbican served two distinct HTTP-01 tokens.")
+        assert config.read_bytes() == original_config
+        print(f"Certbot {method} issued, renewed and revoked against Pebble, served two distinct challenges and restored the configuration.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for command in ("barbican", "pebble", "challtestsrv", "certbot"):
         parser.add_argument("--" + command, required=True, type=Path)
+    parser.add_argument("--nginx-plugin", action="store_true")
     exercise(parser.parse_args())

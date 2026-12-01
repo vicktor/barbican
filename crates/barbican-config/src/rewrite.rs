@@ -88,10 +88,12 @@ impl RewriteRule {
             if !matches!(flag, RewriteFlag::Redirect(_)) {
                 flag = RewriteFlag::Redirect(StatusCode::FOUND);
             }
-        } else if !target.starts_with(b"/") {
+        } else if !(target.starts_with(b"/")
+            || (matches!(target, [b'$', b'1'..=b'9']) && !matches!(flag, RewriteFlag::Redirect(_))))
+        {
             return Err(error(
                 node,
-                "use a replacement starting with /, http://, https:// or $scheme://",
+                "use an absolute path, an internal path capture, or an HTTP(S) redirect",
             ));
         }
         let pattern = regex(node, &pattern.value, false)?;

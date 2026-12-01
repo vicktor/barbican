@@ -52,12 +52,18 @@ jobs:
         run: |
           GOBIN="$RUNNER_TEMP/acme-bin" go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3 github.com/letsencrypt/pebble/v2/cmd/pebble-challtestsrv@v2.10.3
           python3 -m venv "$RUNNER_TEMP/acme-venv"
-          "$RUNNER_TEMP/acme-venv/bin/pip" install 'certbot==5.10.0'
+          "$RUNNER_TEMP/acme-venv/bin/pip" install 'certbot==5.10.0' 'certbot-nginx==5.1.0'
       - name: Issue, renew and revoke in a loopback-only network namespace
         run: |
           sudo unshare --net -- sh -ec '
             ip link set lo up
             exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/certbot_webroot.py --barbican "$3" --certbot "$4" --pebble "$5/pebble" --challtestsrv "$5/pebble-challtestsrv"
+          ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug/barbican" "$RUNNER_TEMP/acme-venv/bin/certbot" "$RUNNER_TEMP/acme-bin"
+      - name: Issue and renew through the Certbot nginx plugin
+        run: |
+          sudo unshare --net -- sh -ec '
+            ip link set lo up
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/certbot_webroot.py --nginx-plugin --barbican "$3" --certbot "$4" --pebble "$5/pebble" --challtestsrv "$5/pebble-challtestsrv"
           ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug/barbican" "$RUNNER_TEMP/acme-venv/bin/certbot" "$RUNNER_TEMP/acme-bin"
       - name: Import a real Certbot lineage and renew the deployed leaf with Barbican
         run: |
