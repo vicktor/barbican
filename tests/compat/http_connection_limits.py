@@ -76,7 +76,7 @@ def exercise(binary, nginx):
         (base / "logs").mkdir()
         root = base / "html"
         root.mkdir()
-        for filename in ("small", "override"):
+        for filename in ("small", "override", "both", "second-only"):
             (root / filename).write_bytes(b"ok")
         (root / "large").write_bytes(bytes(1024 * 1024))
         cert, key = keypair(base, "localhost")
@@ -89,6 +89,7 @@ def exercise(binary, nginx):
         text = f"""pid logs/server.pid; error_log stderr; events {{}} http {{
             access_log off; root html;
             limit_conn_zone $binary_remote_addr zone=clients:1m;
+            limit_conn_zone $binary_remote_addr zone=second:1m;
             limit_conn clients 1;
             server {{ listen 127.0.0.1:{tls} ssl;
                 http2 on; ssl_certificate "{cert}"; ssl_certificate_key "{key}";
@@ -96,6 +97,8 @@ def exercise(binary, nginx):
             }}
             server {{ listen 127.0.0.1:{http}; server_name localhost; set_real_ip_from 127.0.0.1; real_ip_header X-Real-IP;
                 location /hold {{ proxy_pass http://127.0.0.1:{backend.server_port}; }}
+                location /both {{ limit_conn second 1; limit_conn clients 1; }}
+                location /second-only {{ limit_conn second 1; }}
                 location /override {{ limit_conn clients 2; }}
                 location /generation {{ return 200 initial; }}
             }}
@@ -107,6 +110,7 @@ def exercise(binary, nginx):
                 text.replace("clients 1;", "absent 1;"),
                 text.replace("clients 1;", "clients 65536;"),
                 text.replace("clients 1;", "clients 0;"),
+                text.replace("limit_conn second 1; limit_conn clients 1;", "limit_conn second 1; limit_conn second 2;"),
                 text.replace("$binary_remote_addr", "$host"),
                 text.replace("clients:1m", "clients:512"),
             ):
@@ -132,6 +136,9 @@ def exercise(binary, nginx):
                 assert get("/small")[0] == 503
                 assert get("/small", "192.0.2.2") == (200, b"ok")
                 assert get("/override") == (200, b"ok")
+                assert get("/both")[0] == 503
+                # Rejecting in the second zone must return the slot taken in the first.
+                assert get("/second-only") == (200, b"ok")
                 conf.write_text(text.replace("return 200 initial", "return 200 changed"))
                 os.kill(int((base / "logs/server.pid").read_text()), signal.SIGHUP)
                 deadline = time.monotonic() + 4
@@ -142,6 +149,7 @@ def exercise(binary, nginx):
                 backend.release.set()
                 assert held.getresponse().read() == b"ok"
             assert get("/small") == (200, b"ok")
+            assert get("/both") == (200, b"ok")
         def check_plain():
             assert get("/small", "127.0.0.1")[0] == 503
 

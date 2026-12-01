@@ -604,7 +604,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "limit_conn",
-        "One inherited rule per scope, 1 to 65535 active requests per client, default 503 rejection. Idle keep-alive sockets do not count.",
+        "One or more distinct per-address zones per scope, with 1 to 65535 active requests per client in each. Child rules replace the inherited list. Default rejection is 503.",
     ),
     (
         "limit_req_zone",

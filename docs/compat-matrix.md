@@ -63,7 +63,7 @@ Startup always validates the complete serving configuration.
 | `keepalive_timeout` | Supported within the stated scope | Upstream context: close an idle origin socket after this interval. The frontend directive is unsupported. |
 | `large_client_header_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `least_conn` | Supported within the stated scope | Select an eligible upstream peer by active connections divided by weight. Weighted round robin breaks ties. Per-peer max_conns applies to primary and backup peers. |
-| `limit_conn` | Supported within the stated scope | One inherited rule per scope, 1 to 65535 active requests per client, default 503 rejection. Idle keep-alive sockets do not count. |
+| `limit_conn` | Supported within the stated scope | One or more distinct per-address zones per scope, with 1 to 65535 active requests per client in each. Child rules replace the inherited list. Default rejection is 503. |
 | `limit_conn_zone` | Supported within the stated scope | HTTP-context named zones keyed by the binary remote address. Compatible reloads share active counts across listeners. |
 | `limit_req` | Supported within the stated scope | One inherited per-address limit per scope with default 503 rejection. Optional positive burst with nodelay. |
 | `limit_req_zone` | Supported within the stated scope | HTTP context, binary remote address key, bounded named zones, literal rates in requests per second or minute. |

@@ -346,7 +346,9 @@ owner, group and mode throughout the nginx differential.
 The binary-address connection limit matched nginx 1.28 for an occupied HTTP/1
 request, an idle keep-alive socket, location override, trusted address,
 compatible reload and two simultaneous HTTP/2 streams. A flow-controlled
-stream held its slot across both listeners until cancellation.
+stream held its slot across both listeners until cancellation. Multiple zones
+on one location also matched nginx. A refusal in a later zone released the
+slot acquired in the first, and a location with its own list replaced the parent rules.
 [Connection limits](../tests/compat/http_connection_limits.py)
 
 Phase 6 remains open for authentication, service isolation

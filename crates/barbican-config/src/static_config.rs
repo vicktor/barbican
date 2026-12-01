@@ -222,7 +222,7 @@ pub struct StaticFiles {
     /// Effective immediate rate limit.
     pub limit_req: Option<crate::LimitReq>,
     /// Inherited per-client concurrent request limit.
-    pub limit_conn: Option<crate::LimitConn>,
+    pub limit_conn: Option<Arc<Vec<crate::LimitConn>>>,
     /// Ordered security response headers in this scope.
     pub response_headers: Option<Arc<Vec<crate::ResponseHeader>>>,
     /// Precompressed file selection.
@@ -859,7 +859,7 @@ fn compile_locations(
         response_headers: effective.response_headers.clone(),
         address_access: effective.address_access.clone(),
         limit_req: effective.limit_req,
-        limit_conn: effective.limit_conn,
+        limit_conn: effective.limit_conn.clone(),
         expires: effective.expires.unwrap_or_default(),
         gzip_static: effective.gzip_static.unwrap_or_default(),
         gzip_vary: effective.gzip_vary.unwrap_or(false),
@@ -1084,7 +1084,7 @@ struct FileSettings {
     response_headers: Option<Arc<Vec<crate::ResponseHeader>>>,
     address_access: Option<Arc<crate::AddressAccess>>,
     limit_req: Option<crate::LimitReq>,
-    limit_conn: Option<crate::LimitConn>,
+    limit_conn: Option<Arc<Vec<crate::LimitConn>>>,
     expires: Option<crate::Expires>,
     gzip_static: Option<crate::GzipStatic>,
     gzip_vary: Option<bool>,
@@ -1205,7 +1205,7 @@ impl FileSettings {
                 .address_access
                 .or_else(|| parent.address_access.clone()),
             limit_req: self.limit_req.or(parent.limit_req),
-            limit_conn: self.limit_conn.or(parent.limit_conn),
+            limit_conn: self.limit_conn.or_else(|| parent.limit_conn.clone()),
             expires: self.expires.or(parent.expires),
             gzip_static: self.gzip_static.or(parent.gzip_static),
             gzip_vary: self.gzip_vary.or(parent.gzip_vary),
@@ -1421,11 +1421,13 @@ impl FileSettings {
 
     fn set_limit(&mut self, node: &Directive, state: &CompileState) -> Result<(), ConfigError> {
         if node.name.value == b"limit_conn" {
-            return set_once(
-                &mut self.limit_conn,
-                crate::LimitConn::parse(node, &state.connection_zones)?,
-                node,
-            );
+            let rule = crate::LimitConn::parse(node, &state.connection_zones)?;
+            let limits = Arc::make_mut(self.limit_conn.get_or_insert_with(Arc::default));
+            if limits.iter().any(|other| other.zone == rule.zone) {
+                return Err(error(node, "specify each limit_conn zone once per scope"));
+            }
+            limits.push(rule);
+            return Ok(());
         }
         set_once(
             &mut self.limit_req,

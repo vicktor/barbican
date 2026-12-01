@@ -184,6 +184,31 @@ impl Files {
     }
 }
 
+// A single-zone rule needs no extra heap allocation for its permits.
+pub(super) struct ConnectionPermits {
+    _first: barbican_limits::ConnectionPermit,
+    _others: Vec<barbican_limits::ConnectionPermit>,
+}
+
+impl ConnectionPermits {
+    fn acquire(
+        rules: &[barbican_config::LimitConn],
+        zones: &[Arc<barbican_limits::ConnectionZone>],
+        ip: std::net::IpAddr,
+    ) -> Option<Self> {
+        let (first, rest) = rules.split_first()?;
+        let first = zones[first.zone].acquire(ip, first.maximum)?;
+        let mut others = Vec::with_capacity(rest.len());
+        for rule in rest {
+            others.push(zones[rule.zone].acquire(ip, rule.maximum)?);
+        }
+        Some(Self {
+            _first: first,
+            _others: others,
+        })
+    }
+}
+
 fn open_zones<'a, 'b, T: 'a>(
     previous: impl Iterator<Item = ((&'a str, usize), &'a Arc<T>)>,
     configured: impl Iterator<Item = (&'b str, usize)>,
@@ -453,7 +478,7 @@ impl Routes {
         if let Some(rule) = config.limit_req {
             self.limit(rule, parts)?;
         }
-        if let Some(rule) = config.limit_conn {
+        if let Some(rules) = &config.limit_conn {
             let slot = parts
                 .extensions
                 .get::<super::ConnectionSlot>()
@@ -463,7 +488,7 @@ impl Routes {
                     .extensions
                     .get::<std::net::IpAddr>()
                     .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-                let permit = self.connection_zones[rule.zone].acquire(*ip, rule.maximum);
+                let permit = ConnectionPermits::acquire(rules, &self.connection_zones, *ip);
                 let admitted = permit.is_some();
                 slot.set(permit)
                     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;

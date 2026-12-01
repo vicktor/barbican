@@ -1048,8 +1048,10 @@ of these lists. [nginx comparison](../tests/compat/php_fpm.py)
 
 ## Concurrent requests per client
 
-Declare a named connection zone in `http`. Set one limit at the HTTP, server
-or location level. A child scope can replace the inherited rule. For example:
+Declare a named connection zone in `http`. Set limits at the HTTP, server
+or location level. A child scope inherits the entire list unless it declares
+its own. Each zone can appear once per list. Admission requires a free slot
+in every listed zone. A refusal releases any slots taken for that attempt.
 
 ```nginx
 http {

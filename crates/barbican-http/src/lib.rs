@@ -417,7 +417,7 @@ async fn serve_requests(
 }
 
 // Shared between route selection and the transport, which outlives header generation.
-type ConnectionSlot = Arc<std::sync::OnceLock<Option<barbican_limits::ConnectionPermit>>>;
+type ConnectionSlot = Arc<std::sync::OnceLock<Option<routing::ConnectionPermits>>>;
 
 #[derive(Default)]
 struct Reply {
