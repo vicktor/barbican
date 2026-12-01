@@ -13,10 +13,11 @@ use tokio::runtime::Runtime;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(super) struct New {
-    app: sites::PhpApp,
+    app: sites::Kind,
     names: Vec<String>,
     root: PathBuf,
-    pool: String,
+    pool: Option<String>,
+    upstream: Option<String>,
     listen: SocketAddr,
     socket: PathBuf,
     state: PathBuf,
@@ -67,9 +68,10 @@ impl New {
         let (state, socket) = crate::managed::administration_paths();
         let mut current = Self {
             names: Vec::new(),
-            app: sites::PhpApp::Php,
+            app: sites::Kind::Php,
             root: Path::new("/var/www").join(&names[0]),
-            pool: "/run/php/php8.4-fpm.sock".into(),
+            pool: None,
+            upstream: None,
             listen: SocketAddr::from(([127, 0, 0, 1], 80)),
             socket,
             state,
@@ -87,9 +89,15 @@ impl New {
             match flag.to_str() {
                 Some("--type") => {
                     current.app = match value()?.to_str() {
-                        Some("php") => sites::PhpApp::Php,
-                        Some("laravel") => sites::PhpApp::Laravel,
-                        _ => return Err("supported site types: php, laravel".into()),
+                        Some("php") => sites::Kind::Php,
+                        Some("laravel") => sites::Kind::Laravel,
+                        Some("proxy") => sites::Kind::Proxy,
+                        Some("redirect") => sites::Kind::Redirect,
+                        _ => {
+                            return Err(
+                                "supported site types: php, laravel, proxy, redirect".into()
+                            );
+                        }
                     };
                     typed = true;
                 }
@@ -107,9 +115,15 @@ impl New {
                 }
                 Some("--root") => current.root = value()?.into(),
                 Some("--php-fpm") => {
-                    current.pool = value()?
-                        .into_string()
-                        .map_err(|_| "invalid pool endpoint")?;
+                    current.pool = Some(
+                        value()?
+                            .into_string()
+                            .map_err(|_| "invalid pool endpoint")?,
+                    );
+                }
+                Some("--upstream") => {
+                    current.upstream =
+                        Some(value()?.into_string().map_err(|_| "invalid upstream")?);
                 }
                 Some("--listen") => {
                     current.listen = value()?
@@ -128,10 +142,18 @@ impl New {
         }
         if !typed || !plaintext {
             return Err(
-                "use site new DOMAIN --type php|laravel --https off [--root PATH] [--php-fpm ENDPOINT]".into(),
+                "use site new DOMAIN --type php|laravel|proxy|redirect --https off [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
             );
         }
-        if matches!(current.app, sites::PhpApp::Laravel) {
+        let php = matches!(current.app, sites::Kind::Php | sites::Kind::Laravel);
+        if php && current.upstream.is_some()
+            || !php && (current.pool.is_some() || current.upstream.is_none())
+        {
+            return Err(
+                "use --php-fpm with PHP applications and --upstream with proxy or redirect".into(),
+            );
+        }
+        if matches!(current.app, sites::Kind::Laravel) {
             current.root.push("public");
         }
         current.names = names;
@@ -237,16 +259,23 @@ fn preflight(opts: &Options, req: &New) -> Result<barbican_config::StaticConfig>
             .iter()
             .flat_map(|l| l.tls.iter().map(|id| id.key.as_path())),
     );
-    crate::managed::protect_root(&req.root, &paths)?;
     crate::managed::outside_content(&config, &paths)?;
-    if !req.root.is_dir() {
+    if req.app != sites::Kind::Redirect {
+        crate::managed::protect_root(&req.root, &paths)?;
+    }
+    if req.app != sites::Kind::Redirect && !req.root.is_dir() {
         return Err("document root is not an accessible directory".into());
     }
     Ok(config)
 }
 
 pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
-    let text = sites::php(req.app, &req.names, &req.root, req.listen, &req.pool)?;
+    let destination = req
+        .upstream
+        .as_deref()
+        .or(req.pool.as_deref())
+        .unwrap_or("/run/php/php8.4-fpm.sock");
+    let text = sites::render(req.app, &req.names, &req.root, req.listen, destination)?;
     let name = &req.names[0];
     let filename = format!("{name}.conf");
     let available = Path::new("sites-available").join(&filename);

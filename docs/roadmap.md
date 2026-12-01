@@ -212,6 +212,8 @@ Laravel 13.44.1 and PHP-FPM 8.6.0. A real route received its path parameter
 and query string, the static asset matched, and other PHP entry points and
 dotfiles returned 404. CI uses the dependency-free front-controller fixture.
 
+Generated HTTP proxy and redirect sites passed both configuration checks. The differential checked POST bytes, the original target and forwarded headers at the origin, and the 308 Location including the encoded query. [Comparison](../tests/admin/http_sites.py)
+
 The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
 site templates with automatic HTTPS and nginx configuration validation.
 

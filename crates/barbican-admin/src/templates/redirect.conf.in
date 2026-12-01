@@ -1,0 +1,7 @@
+# barbican:begin site v1
+server {{
+    listen {listen};
+    server_name {names};
+    return 308 {origin}$request_uri;
+}}
+# barbican:end site

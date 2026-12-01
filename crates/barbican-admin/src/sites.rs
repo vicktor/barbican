@@ -35,25 +35,55 @@ fn literal_path(path: &Path) -> Result<&str, Error> {
         .ok_or(Error::Invalid("expected a literal absolute UTF-8 path"))
 }
 
-/// PHP entry points supported by the generated site.
-#[derive(Clone, Copy)]
-pub enum PhpApp {
-    /// Serve verified PHP scripts and split `PATH_INFO`.
+/// Application type selected by site creation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Serve verified PHP scripts and split path info.
     Php,
-    /// Route application requests through Laravel's public/index.php.
+    /// Route Laravel through its public index.
     Laravel,
+    /// Forward HTTP requests to a fixed TCP endpoint.
+    Proxy,
+    /// Redirect to a fixed HTTP or HTTPS origin.
+    Redirect,
 }
 
-/// Generate a self-contained PHP-FPM virtual host.
+fn redirect_origin(value: &str) -> Result<String, Error> {
+    let bad =
+        Error::Invalid("specify an HTTP or HTTPS origin with a DNS name and optional numeric port");
+    let (scheme, authority) = value.trim_end_matches('/').split_once("://").ok_or(bad)?;
+    if !matches!(scheme, "http" | "https") {
+        return Err(Error::Invalid("expected http or https redirect scheme"));
+    }
+    let (host, port) = match authority.split_once(':') {
+        Some((host, port)) => (
+            host,
+            Some(
+                port.parse::<u16>()
+                    .ok()
+                    .filter(|n| *n != 0)
+                    .ok_or(Error::Invalid("invalid redirect port"))?,
+            ),
+        ),
+        None => (authority, None),
+    };
+    let host = name(host)?;
+    Ok(match port {
+        Some(port) => format!("{scheme}://{host}:{port}"),
+        None => format!("{scheme}://{host}"),
+    })
+}
+
+/// Generate a self-contained virtual host.
 ///
 /// # Errors
-/// Rejects invalid names, paths, listeners and non-local pool addresses.
-pub fn php(
-    app: PhpApp,
+/// Returns an error for invalid names, paths, listeners or application destinations.
+pub fn render(
+    app: Kind,
     names: &[String],
     root: &Path,
     listen: SocketAddr,
-    pool: &str,
+    destination: &str,
 ) -> Result<String, Error> {
     if names.is_empty() || names.len() > 100 || !listen.ip().is_loopback() || listen.port() == 0 {
         return Err(Error::Invalid(
@@ -72,7 +102,43 @@ pub fn php(
     {
         return Err(Error::Invalid("duplicate site name"));
     }
+    let names = names.join(" ");
+    if app == Kind::Redirect {
+        let origin = redirect_origin(destination)?;
+        return Ok(format!(
+            include_str!("templates/redirect.conf.in"),
+            listen = listen,
+            names = names,
+            origin = origin
+        ));
+    }
     let root = literal_path(root)?;
+    if app == Kind::Proxy {
+        let addr = destination
+            .parse::<SocketAddr>()
+            .ok()
+            .filter(|a| a.port() != 0)
+            .ok_or(Error::Invalid(
+                "specify a fixed numeric HTTP origin address and port",
+            ))?;
+        return Ok(format!(
+            include_str!("templates/proxy.conf.in"),
+            listen = listen,
+            names = names,
+            root = root,
+            addr = addr
+        ));
+    }
+    php(app, &names, root, listen, destination)
+}
+
+fn php(
+    app: Kind,
+    names: &str,
+    root: &str,
+    listen: SocketAddr,
+    pool: &str,
+) -> Result<String, Error> {
     let endpoint = if let Some(path) = pool
         .strip_prefix("unix:")
         .or_else(|| pool.starts_with('/').then_some(pool))
@@ -87,16 +153,16 @@ pub fn php(
             ))?
             .to_string()
     };
-    let names = names.join(" ");
     let (handler, guard) = match app {
-        PhpApp::Php => (
+        Kind::Php => (
             r"~ (?-i:\.php)(/|$)",
             r"        fastcgi_split_path_info ^(.+?\.php)(/.*)$;
         set $path_info $fastcgi_path_info;
         try_files $fastcgi_script_name =404;
         fastcgi_param PATH_INFO $path_info;",
         ),
-        PhpApp::Laravel => (r"~ ^(?-i:/index\.php)$", "        try_files $uri =404;"),
+        Kind::Laravel => (r"~ ^(?-i:/index\.php)$", "        try_files $uri =404;"),
+        _ => return Err(Error::Invalid("expected a PHP application")),
     };
     Ok(format!(
         include_str!("templates/php.conf.in"),

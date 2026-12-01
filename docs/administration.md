@@ -120,6 +120,19 @@ A later `cert issue` on this layout journals the configuration in
 `sites-available/` and preserves the same-name relative link in
 `sites-enabled/`. Nonstandard link targets fail before requesting issuance.
 
+### Create a proxy or redirect site
+
+Use `site new api.example.test --type proxy --upstream 127.0.0.1:8000
+--root /srv/api/public --https off` for a fixed numeric HTTP origin. Supply
+an existing root for the server configuration. The proxy preserves the request
+target and body and sets Host, X-Forwarded-For and X-Forwarded-Proto.
+
+Use `site new old.example.test --type redirect --upstream https://new.example.test
+--https off` for a permanent 308 redirect that retains the original path and
+query. A literal DNS origin may include a nonzero port. Both site types accept
+the same listener, preview, history and JSON options as the PHP template.
+[nginx differential](../tests/admin/http_sites.py)
+
 ## Certificates and ACME (phase 4)
 
 The shared ACME v2 client implements RFC 8555, HTTP-01, TLS-ALPN-01 and Cloudflare
