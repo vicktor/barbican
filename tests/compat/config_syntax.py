@@ -179,13 +179,9 @@ def main():
             strict = run(barbican, path, prefix)
             assert (strict.returncode, strict.stdout) == (1, b''), (case, strict.stderr)
             message, filename, line = diagnostic(strict.stderr)
-            if case == 'fastapi/nginx.conf':
-                # The upstream directive is implemented for TCP peers. This fixture uses Unix sockets.
-                assert message.startswith(b'"server": use server with a numeric IP and port'), message
-                assert b'retain nginx for other configurations' in message, message
-            elif case == 'certbot/nginx.conf':
+            if case == 'certbot/nginx.conf':
                 assert message.startswith(b'"ssl_ciphers": use an explicit colon-separated list of supported ECDHE'), message
-            elif case == 'websocket/nginx.conf':
+            elif case in ('fastapi/nginx.conf', 'websocket/nginx.conf'):
                 assert message.startswith(b'"listen": use a numeric loopback IP and an explicit port'), message
                 assert b'retain nginx for other configurations' in message, message
             else:
@@ -194,12 +190,21 @@ def main():
             reported_path = Path(os.fsdecode(filename)).resolve()
             assert reported_path.is_relative_to(corpus.resolve()) and reported_path.is_file(), (case, filename)
             assert 1 <= line <= len(reported_path.read_bytes().splitlines()), (case, filename, line)
-            if case == 'fastapi/nginx.conf':
-                assert b'server unix:' in reported_path.read_bytes().splitlines()[line - 1]
             if case == 'certbot/nginx.conf':
                 assert b'DHE-RSA-AES128-GCM-SHA256' in reported_path.read_bytes().splitlines()[line - 1]
-            if case == 'websocket/nginx.conf':
+            if case in ('fastapi/nginx.conf', 'websocket/nginx.conf'):
                 assert b'listen 8080;' in reported_path.read_bytes().splitlines()[line - 1]
+            if case == 'fastapi/nginx.conf':
+                # Unix groups can serve FastCGI. HTTP proxy groups still require TCP peers.
+                local = path.with_name('loopback.conf')
+                local.write_bytes(path.read_bytes().replace(b'listen 8080;', b'listen 127.0.0.1:8080; root .;'))
+                assert run(nginx, local, prefix).returncode == 0
+                rejected = run(barbican, local, prefix)
+                assert rejected.returncode == 1
+                reason, source, number = diagnostic(rejected.stderr)
+                assert Path(os.fsdecode(source)).resolve() == local.resolve()
+                assert reason.startswith(b'"proxy_pass":') and b'numeric IP' in reason, reason
+                assert b'proxy_pass http://app;' in local.read_bytes().splitlines()[number - 1]
             results.append({'case': f'{case} (strict)', 'outcome': 'unsupported semantics rejected with location and alternative'})
     print(json.dumps({'reference': subprocess.run([nginx, '-v'], capture_output=True, check=True).stderr.decode().strip(),
                       'passed': len(results), 'results': results}, indent=2))

@@ -1151,3 +1151,9 @@ sharing across two locations, isolation across named groups at the same endpoint
 rotation after two requests, timed idle release, inherited settings, an explicit
 `off` location and a literal pass. PHP echoes a distinct query and POST body for
 every exchange.
+
+A separate local reload check changed the Unix socket behind a named group
+and observed both frontends close the old idle socket and send new requests
+to the replacement. With a 100 ms `keepalive_time`, each retired an aged
+socket after its next exchange. The configuration corpus also checks that
+an HTTP `proxy_pass` targeting a Unix group receives a located diagnostic.
