@@ -69,10 +69,10 @@ curl -s -o /dev/null 'http://127.0.0.1:18081/?view=gallery'
 tail -n 1 examples/static/logs/access.log
 ```
 
-With identical requests and configuration, 14 combined records matched nginx
-1.28.0 byte for byte, including local timestamps. A separate missing-file GET
-logged 0 body bytes for Barbican and 153 for nginx, matching the bodies each
-server sent. See the [access log configuration](docs/configuration.md#combined-access-logging)
+With identical requests and configuration, 16 combined records matched nginx
+1.28.0 byte for byte, including local timestamps and GET/HEAD for a custom
+404 document. The built-in 404 page was 149 bytes in Barbican and 153 in
+nginx because their HTML footers identify the server. Each logged its wire length. See the [access log configuration](docs/configuration.md#combined-access-logging)
 and [verification results](docs/validation.md#combined-access-logs).
 After renaming the log, run the following command from the repository root
 while the server is running. Subsequent requests go to the reopened path.
@@ -92,7 +92,9 @@ downloads. Both servers recovered their original PID after failed exec, invalid
 configuration and early successor exit in the [nginx comparison](docs/validation.md#binary-upgrade-reference-behavior).
 Linux service supervision uses systemd readiness and reload notifications.
 The hardened unit runs as an unprivileged dynamic user and supports optional
-socket activation. Linux root startup also supports `user www-data;`: it binds
+socket activation. On binary replacement, systemd keeps the original MainPID
+through rollback and adopts the ready successor when the original retires.
+Linux root startup also supports `user www-data;`: it binds
 the sockets and permanently drops credentials before opening content or logs.
 After SIGUSR2, the successor retains the service identity and can accept on the
 original low ports.

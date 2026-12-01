@@ -66,6 +66,7 @@ http {{
             ("/assets/absent", 200, "alias/backup", "text/plain"),
             ("/literal", 200, "html/style.css", "text/x-index"),
         ]
+        errors = {}
         for binary, name in [(nginx, "nginx"), (barbican, "barbican")]:
             args = [binary, "-p", str(base) + "/", "-c", "site.conf"]
             subprocess.run([*args, "-t"], check=True, capture_output=True)
@@ -78,6 +79,20 @@ http {{
                             res = client.getresponse()
                             content = res.read()
                             assert res.status == status, (name, url, res.status, content)
+                            if status >= 400:
+                                assert res.getheader("Content-Type") == "text/html"
+                                length = int(res.getheader("Content-Length"))
+                                brand = res.getheader("Server").encode()
+                                footer = b"<hr><center>" + brand + b"</center>"
+                                if method == "GET":
+                                    assert footer in content and len(content) == length
+                                else:
+                                    assert not content
+                                normalized = (content.replace(footer, b"<hr><center></center>"), length - len(brand))
+                                if name == "nginx":
+                                    errors[url, method] = normalized
+                                else:
+                                    assert normalized == errors[url, method], (method, url, normalized)
                             if status == 301:
                                 assert res.getheader("Location") == header, (name, url, res.headers)
                             if expected is not None:

@@ -40,7 +40,7 @@ phase 2. The cross-architecture target remains a release requirement.
 Explicit TCP backlogs have startup and live-reload differential coverage.
 Ordered literal index lists, inheritance and index redirects have nginx
 comparisons. Per-socket Host selection, listener-set reload and bind-failure
-rollback passed the macOS and Debian comparisons. Unprivileged standalone SIGUSR2 replacement passed the nginx comparison on two ports, including PID recovery and draining the original process. The Debian root-start comparison also passed with two privileged ports and permanent credential reduction across exec. Systemd-supervised replacement is pending.
+rollback passed the macOS and Debian comparisons. Unprivileged standalone SIGUSR2 replacement passed the nginx comparison on two ports, including PID recovery and draining the original process. The Debian root-start comparison also passed with two privileged ports and permanent credential reduction across exec. The packaged systemd unit passed takeover, rollback and successor reload with both direct and activated listeners.
 
 ## Release requirements
 

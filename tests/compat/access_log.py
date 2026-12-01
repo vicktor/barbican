@@ -66,6 +66,9 @@ def exercise(prefix, port, binary, name, extra, running):
                                ("/folder/", 200), ("/missing", 404)]:
                 status, _, _ = send(conn, "HEAD", path, "named.test")
                 assert status == code
+            for method in ("GET", "HEAD"):
+                status, body, _ = send(conn, method, "/custom-error")
+                assert status == 404 and body == (bytes(range(96)) if method == "GET" else b"")
             status, error_body, _ = send(conn, "GET", "/different-error")
             assert status == 404 and conn.sock is original
             assert send(conn, "POST", "/quiet/data.bin", host="named.test")[0] == 405
@@ -80,7 +83,9 @@ def exercise(prefix, port, binary, name, extra, running):
     data = {n: (logs / n).read_bytes() for n in FILES}
     assert all(v.startswith(SEED) and b"private-token" not in v for v in data.values())
     assert data["site.log"] == data["copy.log"]
-    assert [len(data[n].splitlines()) - 1 for n in FILES] == [9, 2, 2, 1, 1], data
+    assert [len(data[n].splitlines()) - 1 for n in FILES] == [11, 2, 2, 1, 1], data
+    assert b'"GET /custom-error HTTP/1.1" 404 96 ' in data["access.log"]
+    assert b'"HEAD /custom-error HTTP/1.1" 404 0 ' in data["access.log"]
     assert b'/quiet/' not in b"".join(data.values())
     assert b'"HEAD /folder/ HTTP/1.1" 200 0' in data["index.log"]
     assert b' - guest [' in data["access.log"] and b'Browser/\\x22a\\x22\\x5C\\xFF\\x09X' in data["access.log"]
@@ -106,6 +111,7 @@ http {{
     server {{
         listen 127.0.0.1:{port};
         server_name default.test;
+        location = /custom-error {{ error_page 404 /data.bin; }}
         location = /different-error {{ access_log logs/errors.log; }}
     }}
     server {{

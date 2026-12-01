@@ -161,19 +161,16 @@ fn render(
             representation::respond(&parts.headers, &parts.method, file, mime, forced)
                 .unwrap_or_else(|_| special(StatusCode::INTERNAL_SERVER_ERROR, &parts.method))
         }
-        Err(status) if handling_error => special(status, &parts.method),
-        Err(status) => {
-            let mut response = empty(status);
-            if status == StatusCode::METHOD_NOT_ALLOWED {
+        Err(status) if status.as_u16() >= 300 => {
+            let mut response = special(status, &parts.method);
+            if status == StatusCode::METHOD_NOT_ALLOWED && !handling_error {
                 response
                     .headers_mut()
                     .insert(ALLOW, HeaderValue::from_static("GET, HEAD"));
             }
-            if status.as_u16() >= 300 {
-                response.extensions_mut().insert(Special);
-            }
             response
         }
+        Err(status) => empty(status),
     }
 }
 

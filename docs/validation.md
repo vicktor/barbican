@@ -240,9 +240,12 @@ multiple logs, host and location inheritance, suppression, index redirects,
 query bytes, Basic usernames, absent/empty/repeated headers and hexadecimal
 escaping. The same keep-alive socket carried 200, 206, 304 and HEAD 404 responses.
 
-The separate GET 404 produced 0 body bytes in Barbican and 153 in nginx.
-Each count agreed with the HTTP payload received. Representation differences
-can therefore produce different combined records. An interrupted-write unit
+Initially the default GET 404 had an empty body in Barbican. The current
+static handler returns the generated HTML error page. The macOS comparison
+now matches 16 records, including GET and HEAD for a configured 96-byte
+error document. The built-in 404 responses measured 149 bytes for Barbican and
+153 for nginx 1.28.0, with only the server signature differing. Each log counts
+the bytes actually sent. An interrupted-write unit
 case checks the byte counter across header fragments and partial body data.
 The harness also checks both strict config checkers against unavailable log
 paths. [Executable comparison](../tests/compat/access_log.py)
@@ -619,3 +622,14 @@ on the same port. Three Host values on each persistent connection selected the
 address-specific default or shared root. Each server used the accepting port
 and a bracketed IPv6 address in its absolute directory redirect and preserved
 the query string. The static HTTP differential runs these cases.
+
+### Binary upgrade under systemd
+
+The packaged unit passed direct and socket-activated binary replacement with
+a real system manager on Ubuntu 24.04. Each mode kept the original MainPID
+after a ready successor was killed, then adopted the next successor at graceful
+takeover. While MainPID changed, the original process completed a 1 MiB
+download. The successor served both ports, reloaded via systemctl and retained
+an active unit with zero restarts. Removing the activated socket from the
+replacement configuration exercised rollback.
+[Hosted systemd test](https://github.com/vicktor/barbican/actions/runs/46542818264/job/142285662437)
