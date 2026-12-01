@@ -25,7 +25,7 @@ with `proxy_next_upstream_tries`, including attempts to reach a backup.
 `proxy_next_upstream` selects which failures and HTTP statuses trigger another
 attempt. A POST, PATCH or LOCK already sent requires explicit `non_idempotent`
 before Barbican can replay it. `proxy_next_upstream_timeout` bounds the
-window for starting another attempt.
+window for starting another attempt. The [upstream keep-alive reference](docs/validation.md#upstream-persistent-connection-reference) measures socket reuse and retirement in nginx.
 [Upstream verification](docs/validation.md#named-upstream-reference)
 
 ## Try it locally
