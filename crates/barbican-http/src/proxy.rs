@@ -88,17 +88,25 @@ impl Upstream {
         method: &Method,
         body: Bytes,
     ) -> Result<StaticResponse, ProxyError> {
+        let clock = self
+            .parts
+            .extensions
+            .get::<tokio::sync::watch::Sender<bool>>()
+            .cloned();
         if let barbican_config::Endpoint::Socket(address) = self.pass.endpoint {
             let mut origin = self.origin(address);
             origin.set_headers(std::mem::take(&mut self.overrides));
-            return origin
-                .exchange(
+            let response = origin
+                .open(
                     method.clone(),
                     self.path.clone(),
                     std::mem::take(&mut self.parts.headers),
                     body,
+                    |_| false,
+                    None,
                 )
-                .await;
+                .await?;
+            return crate::proxy_body::prepare(response, None, self.pass.buffering, clock).await;
         }
         let unavailable =
             || ProxyError::Socket(std::io::Error::other("no available upstream peer"));
@@ -122,7 +130,7 @@ impl Upstream {
             let mut origin = self.origin(peer.address());
             origin.set_headers(self.overrides.clone());
             let response = origin
-                .exchange_using(
+                .open(
                     method.clone(),
                     self.path.clone(),
                     self.parts.headers.clone(),
@@ -135,31 +143,38 @@ impl Upstream {
                     pool.cache.as_ref(),
                 )
                 .await;
-            let (condition, sent) = match &response {
-                Err(ProxyError::Socket(_)) => (RetryCondition::Error, false),
-                Err(ProxyError::ConnectTimeout) => (RetryCondition::Timeout, false),
-                Err(ProxyError::Timeout) => (RetryCondition::Timeout, true),
-                Err(ProxyError::Http(error)) if error.is_parse() => {
+            let error = match response {
+                Ok(response) => {
+                    return crate::proxy_body::prepare(
+                        response,
+                        Some(peer),
+                        self.pass.buffering,
+                        clock,
+                    )
+                    .await;
+                }
+                Err(error) => error,
+            };
+            let (condition, sent) = match &error {
+                ProxyError::Socket(_) => (RetryCondition::Error, false),
+                ProxyError::ConnectTimeout => (RetryCondition::Timeout, false),
+                ProxyError::Timeout => (RetryCondition::Timeout, true),
+                ProxyError::Http(error) if error.is_parse() => {
                     (RetryCondition::InvalidHeader, true)
                 }
-                Err(ProxyError::Http(_)) => (RetryCondition::Error, true),
-                Err(ProxyError::RetryStatus(status)) => {
+                ProxyError::Http(_) => (RetryCondition::Error, true),
+                ProxyError::RetryStatus(status) => {
                     peer.completed(matches!(
                         *status,
                         StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
                     ));
                     continue;
                 }
-                _ => {
-                    if response.is_ok() {
-                        peer.completed(true);
-                    }
-                    return response;
-                }
+                _ => return Err(error),
             };
             peer.completed(false);
             if !attempts.can_retry() || (sent && !may_replay) || !policy.allows(condition) {
-                return response;
+                return Err(error);
             }
         }
         Err(unavailable())

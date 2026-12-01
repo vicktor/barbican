@@ -74,8 +74,7 @@ active exchange alongside a full cache. [Connection comparison](validation.md#up
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 Origin read timeouts cover header completion, body progress, failover,
-incomplete transfers and response waits beyond 15 seconds. The current proxy
-buffers responses up to 1 MiB. [Timeout comparison](validation.md#upstream-read-timeout-reference)
+incomplete transfers and response waits beyond 15 seconds. [Timeout comparison](validation.md#upstream-read-timeout-reference)
 
 The TCP connect deadline and failover policy matched nginx in a Debian
 network with an unassigned test address and a live backup. [Connect timeout comparison](validation.md#upstream-connect-timeouts)
@@ -83,7 +82,7 @@ network with an unassigned test address and a live backup. [Connect timeout comp
 Origin write deadlines have a Debian comparison for stalled and progressing
 uploads, inheritance, and complete request bodies on retry. [Send timeout comparison](validation.md#upstream-send-timeouts)
 
-The [nginx buffering fixture](validation.md#origin-response-buffering-reference) records client-visible prefix delivery before the origin finishes, including `X-Accel-Buffering` overrides. Barbican streaming remains in progress.
+Both daemons passed the [response buffering comparison](validation.md#origin-response-buffering-reference) for inherited settings, origin overrides, early delivery and complete multi-megabyte responses. Configurable buffer sizes and temporary-file handling remain open.
 
 ## Release requirements
 

@@ -16,6 +16,8 @@ pub struct ProxyRedirect {
 /// Destination and optional prefix replacement for one proxy location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyPass {
+    /// Collect origin bytes in batches before delivery.
+    pub buffering: bool,
     /// Interval between writes while sending the origin request.
     pub send_timeout: std::time::Duration,
     /// Maximum time to establish a new origin TCP connection.
@@ -132,6 +134,7 @@ impl ProxyPass {
                 replacement: public,
             }]),
             intercept_errors: false,
+            buffering: true,
             next_upstream_tries: 0,
             read_timeout: std::time::Duration::from_secs(60),
             connect_timeout: std::time::Duration::from_secs(60),

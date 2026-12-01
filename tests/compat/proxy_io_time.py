@@ -39,6 +39,8 @@ class Paced(BaseHTTPRequestHandler):
             else:
                 self.wfile.write(head)
             for i, byte in enumerate(b"test"):
+                if mode == "long-body" and i == 2:
+                    time.sleep(16)
                 if mode == "body" and i:
                     time.sleep(0.36)
                 if mode == "trickle" and i:
@@ -81,6 +83,7 @@ http {{
         location /pool {{ proxy_pass http://pool; proxy_next_upstream timeout; }}
         location /short {{ proxy_pass http://pool; proxy_read_timeout 180ms; }}
         location /noretry {{ proxy_pass http://pool; proxy_next_upstream error; }}
+        location /stream {{ proxy_buffering off; proxy_read_timeout 25s; proxy_pass http://pool; }}
         location /wide {{ proxy_pass http://pool; proxy_read_timeout 25s; }}
     }}
     server {{
@@ -110,7 +113,8 @@ http {{
             ("default.test", "/short", "trickle", "A", 200),
         ]
         if slow:
-            cases.append(("default.test", "/wide", "long", "A", 200))
+            cases.extend([("default.test", "/wide", "long", "A", 200),
+                          ("default.test", "/stream", "long-body", "A", 200)])
         for host, path, mode, trace, expected in cases:
             seen.clear()
             with closing(HTTPConnection("127.0.0.1", port, timeout=22)) as conn:

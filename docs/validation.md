@@ -899,11 +899,18 @@ write. [Executable comparison](../tests/compat/proxy_send_time.py)
 
 ### Origin response buffering reference
 
-Run `python3 tests/compat/proxy_buffering.py --nginx /path/to/nginx`.
+Run `python3 tests/compat/proxy_buffering.py --nginx /path/to/nginx --barbican "$PWD/target/debug/barbican"`.
 The origin writes its headers and a prefix, then waits for the test to
-release the final three bytes. On macOS and Debian arm64, nginx 1.28.0
+release the suffix. On macOS and Debian arm64, nginx 1.28.0
 held an eight-byte prefix with buffering enabled. With buffering disabled,
 the client received the prefix while the origin was still waiting.
 A 64 KiB prefix produced early data even with default buffering enabled.
 The seven cases also check inheritance, location overrides, origin
 `X-Accel-Buffering` overrides in both directions, and the complete final body.
+
+On macOS and Debian arm64, both servers passed eleven combinations on the serving path,
+including a 2 MiB binary suffix, fixed-length responses, HTTP/1.1 chunked
+responses and bodies delimited by origin close. It reads one decoded byte
+before releasing the suffix and verifies the entire decoded response.
+The long timeout fixture also holds back the last two body bytes for
+16 seconds with buffering disabled and a 25-second origin read timeout.

@@ -1,36 +1,55 @@
 """Hold back an origin suffix and observe when the client receives its prefix."""
 import argparse
-from contextlib import ExitStack
+from concurrent.futures import ThreadPoolExecutor, wait
+from contextlib import ExitStack, closing
+from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 import queue
-import select
 import socket
 import tempfile
 import threading
-import time
 
 from proxy_retries import origins
 from static_http import running
 
 SUFFIX = b"end"
+LARGE_SUFFIX = bytes(range(256)) * 8192
 
 
 class Gated(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def do_GET(self):
         prefix = b"x" * int(self.headers["X-Test-Size"])
         self.send_response(200)
-        self.send_header("Content-Length", str(len(prefix) + len(SUFFIX)))
+        suffix = LARGE_SUFFIX if self.headers.get("X-Test-Large") else SUFFIX
+        framing = self.headers.get("X-Test-Framing", "fixed")
+        if framing == "fixed":
+            self.send_header("Content-Length", str(len(prefix) + len(suffix)))
+        elif framing == "chunked":
+            self.send_header("Transfer-Encoding", "chunked")
+        else:
+            self.send_header("Connection", "close")
+            self.close_connection = True
         accel = self.headers.get("X-Test-Accel")
         if accel:
             self.send_header("X-Accel-Buffering", accel)
         self.end_headers()
-        self.wfile.write(prefix)
+        def write(data):
+            if framing == "chunked":
+                self.wfile.write(f"{len(data):x}\r\n".encode() + data + b"\r\n")
+            else:
+                self.wfile.write(data)
+
+        write(prefix)
         self.wfile.flush()
         release = threading.Event()
         self.gates.put(release)
         if release.wait(5):
-            self.wfile.write(SUFFIX)
+            write(suffix)
+            if framing == "chunked":
+                self.wfile.write(b"0\r\n\r\n")
 
     def log_message(self, *_):
         pass
@@ -56,6 +75,7 @@ def exercise(binary, name):
         (base / "site.conf").write_text(f"""
 events {{}}
 http {{
+    proxy_http_version 1.1;
     proxy_buffering on;
     server {{
         listen 127.0.0.1:{port}; root html;
@@ -74,43 +94,44 @@ http {{
         if name == "nginx":
             args += ["-g", "daemon off;"]
         stack.enter_context(running(args, port, name))
-        for host, url, size, accel, early in [
-            ("default.test", "/inherited", 8, "", False),
-            ("default.test", "/off", 8, "", True),
-            ("stream.test", "/inherited", 8, "", True),
-            ("stream.test", "/on", 8, "", False),
-            ("default.test", "/inherited", 8, "no", True),
-            ("stream.test", "/inherited", 8, "yes", False),
-            ("default.test", "/inherited", 65536, "", True),
-        ]:
-            with socket.create_connection(("127.0.0.1", port), timeout=3) as client:
-                header = f"X-Test-Accel: {accel}\r\n" if accel else ""
-                client.sendall((f"GET {url} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n"
-                                f"X-Test-Size: {size}\r\n{header}\r\n").encode())
+        pool = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+        cases = [
+            ("default.test", "/inherited", 8, "", False, "fixed"),
+            ("default.test", "/off", 8, "", True, "fixed"),
+            ("stream.test", "/inherited", 8, "", True, "fixed"),
+            ("stream.test", "/on", 8, "", False, "fixed"),
+            ("default.test", "/inherited", 8, "no", True, "fixed"),
+            ("stream.test", "/inherited", 8, "yes", False, "fixed"),
+            ("default.test", "/inherited", 65536, "", True, "fixed"),
+        ]
+        for framing in ("chunked", "close"):
+            cases.extend([("default.test", "/off", 8, "", True, framing),
+                          ("default.test", "/inherited", 65536, "", True, framing)])
+        for host, url, size, accel, early, framing in cases:
+            headers = {"Host": host, "X-Test-Size": str(size), "X-Test-Framing": framing}
+            if accel:
+                headers["X-Test-Accel"] = accel
+            large = size == 65536 or url == "/off"
+            if large:
+                headers["X-Test-Large"] = "1"
+            with closing(HTTPConnection("127.0.0.1", port, timeout=4)) as client:
+                client.request("GET", url, headers=headers)
                 release = gates.get(timeout=3)
-                wire = bytearray()
-                deadline = time.monotonic() + (2 if early else 0.25)
+
+                def first_byte():
+                    response = client.getresponse()
+                    return response, response.read(1)
+
+                first = pool.submit(first_byte)
                 try:
-                    while (remaining := deadline - time.monotonic()) > 0:
-                        if not select.select([client], [], [], remaining)[0]:
-                            break
-                        data = client.recv(65536)
-                        if not data:
-                            break
-                        wire.extend(data)
-                        if wire.partition(b"\r\n\r\n")[2]:
-                            break
-                    prefix = wire.partition(b"\r\n\r\n")[2]
-                    assert bool(prefix) == early and prefix == b"x" * len(prefix), (
-                        name, host, url, size, accel, len(prefix))
+                    done, _ = wait([first], timeout=2 if early else 0.25)
+                    assert bool(done) == early, (name, host, url, size, accel, framing)
                 finally:
                     release.set()
-                while data := client.recv(65536):
-                    wire.extend(data)
-                head, delim, body = wire.partition(b"\r\n\r\n")
-                assert head.startswith(b"HTTP/1.1 200 ") and delim and b"x-accel-buffering:" not in head.lower()
-                assert body == b"x" * size + SUFFIX
-        print(f"{name}: verified prefix delivery and complete bodies across seven buffering policies and sizes.")
+                response, byte = first.result(timeout=3)
+                assert response.status == 200 and response.getheader("X-Accel-Buffering") is None, (name, url, framing, response.status)
+                assert byte + response.read() == b"x" * size + (LARGE_SUFFIX if large else SUFFIX)
+        print(f"{name}: verified prefix timing and complete bodies in {len(cases)} cases, including 2 MiB suffixes.")
 
 
 if __name__ == "__main__":

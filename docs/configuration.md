@@ -417,14 +417,14 @@ a direct request. A literal replacement path is supported in prefix and
 exact locations. Upstream requests default to HTTP/1.0. Set `proxy_http_version 1.1;` in
 http, server or location to change the request line. A nearer declaration
 overrides the inherited version. Both versions use Connection: close by default.
-Client keep-alive is independent. The transport buffers up to 1 MiB per body. Larger requests
-receive 413. A failed connection, incomplete response or oversized response
-produces 502. A timeout before complete response headers produces 504 when
+Client keep-alive is independent. The transport accepts fixed-length request bodies up to 1 MiB. Larger requests
+receive 413. Origin responses can stream across multiple buffers. A refused
+connection without a successful retry produces 502. A timeout before complete response headers produces 504 when
 the retry policy permits no further attempt. Proxy exchanges
 always contact the origin separately for each client request.
 
 The first implementation accepts fixed-length request bodies. DNS names,
-TLS origins, WebSockets and streaming bodies are pending.
+TLS origins, WebSockets and streaming request bodies are pending.
 Put `try_files` in a separate location that falls back to the proxy.
 Origin Location and Refresh fields use nginx's default prefix rewrite. A local
 replacement in Location uses the public host and listening port. Refresh
@@ -594,3 +594,17 @@ settings inherit. Once the request has flushed, the read timeout controls
 the wait for response headers. A write timeout marks the attempt as sent.
 Replaying a partially sent POST, LOCK or PATCH therefore requires the
 `non_idempotent` condition as well as `timeout`.
+
+
+### Proxy response buffering
+
+Set `proxy_buffering on;` (the default) or `proxy_buffering off;` in an
+http, server or location block. The closest setting applies. The origin may
+override it for the current response with `X-Accel-Buffering: yes` or `no`.
+The proxy hides that field from clients by default.
+
+Buffered delivery collects a page of origin data or the end of the body.
+Unbuffered delivery forwards available frames. Both modes support responses
+larger than the request-body limit and apply backpressure when the client
+stops reading. This implementation uses memory only. Configurable buffer
+sizes, read-ahead capacity and spill to temporary files remain open.

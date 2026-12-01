@@ -29,7 +29,7 @@ window for starting another attempt. A named upstream can reuse HTTP/1.1 connect
 across locations. The [nginx comparison](docs/validation.md#upstream-persistent-connection-reference) covers idle eviction and connection retirement.
 Locations can set separate connect, send and read timeouts for origin traffic.
 The blocked-write comparison checks which origin receives a complete upload after a retry.
-The [buffering reference](docs/validation.md#origin-response-buffering-reference) records when nginx exposes the first bytes of a response. [Upstream verification](docs/validation.md#named-upstream-reference) · [Timeout comparison](docs/validation.md#upstream-read-timeout-reference)
+The proxy now delivers large origin responses progressively. With `proxy_buffering off;`, a client can read an eight-byte prefix while the origin is still preparing the rest. With buffering enabled, both daemons held that prefix and delivered a 64 KiB prefix early. [Buffering comparison](docs/validation.md#origin-response-buffering-reference) [Upstream verification](docs/validation.md#named-upstream-reference) · [Timeout comparison](docs/validation.md#upstream-read-timeout-reference)
 
 ## Try it locally
 

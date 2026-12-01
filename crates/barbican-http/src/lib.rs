@@ -11,6 +11,7 @@ mod listeners;
 mod pending;
 mod pool;
 mod proxy;
+mod proxy_body;
 mod ranges;
 mod redirect;
 mod representation;
@@ -307,7 +308,11 @@ impl Reply {
         if let Some(prefix) = incomplete {
             let _ = self.incomplete.set(prefix.0);
         }
-        Ok(response.map(|body| exchange::WireBody {
+        if let Some(pending) = response.extensions_mut().remove::<proxy_body::Pending>() {
+            let stream = pending.take()?;
+            return Ok(response.map(|_| exchange::WireBody::Proxy(stream)));
+        }
+        Ok(response.map(|body| exchange::WireBody::Fixed {
             body,
             incomplete: incomplete.is_some(),
         }))

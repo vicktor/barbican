@@ -3,9 +3,11 @@
 
 mod cache;
 mod io_time;
+mod transfer;
 pub use cache::ConnectionCache;
+pub use transfer::Transfer;
 
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::Full;
 use hyper::{
     HeaderMap, Method, Request, Response, StatusCode, Version,
     body::Bytes,
@@ -133,11 +135,48 @@ impl Origin {
         &self,
         method: Method,
         path: PathAndQuery,
-        mut headers: HeaderMap,
+        headers: HeaderMap,
         body: Bytes,
         retry: impl Fn(StatusCode) -> bool,
         cache: Option<&ConnectionCache>,
     ) -> Result<Response<Full<Bytes>>, ProxyError> {
+        let response = self.open(method, path, headers, body, retry, cache).await?;
+        let (parts, mut transfer) = response.into_parts();
+        let mut bytes = Vec::new();
+        loop {
+            let frame = match transfer.read(1).await {
+                Err(ProxyError::Timeout) => {
+                    if !transfer.chunked {
+                        bytes.clear();
+                    }
+                    return Err(ProxyError::BodyTimeout(Box::new(parts), Bytes::from(bytes)));
+                }
+                frame => frame?,
+            };
+            if bytes.len() + frame.len() > MAX_BODY {
+                return Err(ProxyError::Body("upstream body exceeds buffer".into()));
+            }
+            bytes.extend_from_slice(&frame);
+            if transfer.finished() {
+                transfer.recycle(cache);
+                return Ok(Response::from_parts(parts, Full::new(Bytes::from(bytes))));
+            }
+        }
+    }
+
+    /// Issue a request and return the validated origin headers and a pull-driven body.
+    ///
+    /// # Errors
+    /// Returns request, connection, header or retry errors before exposing the body.
+    pub async fn open(
+        &self,
+        method: Method,
+        path: PathAndQuery,
+        mut headers: HeaderMap,
+        body: Bytes,
+        retry: impl Fn(StatusCode) -> bool,
+        cache: Option<&ConnectionCache>,
+    ) -> Result<Response<Transfer>, ProxyError> {
         if body.len() > MAX_BODY {
             return Err(ProxyError::RequestSize);
         }
@@ -187,7 +226,7 @@ impl Origin {
         mut req: Request<Full<Bytes>>,
         retry: impl Fn(StatusCode) -> bool,
         cache: Option<&ConnectionCache>,
-    ) -> Result<Response<Full<Bytes>>, ProxyError> {
+    ) -> Result<Response<Transfer>, ProxyError> {
         let cached = match cache {
             Some(cache) => timeout(DEFAULT_TIMEOUT, cache.take(self.address))
                 .await
@@ -233,6 +272,15 @@ impl Origin {
         }
         let chunked = parts.headers.contains_key(hyper::header::TRANSFER_ENCODING);
         strip_connection_headers(&mut parts.headers)?;
+        let buffering = parts.headers.get("x-accel-buffering").and_then(|v| {
+            if v.as_bytes().eq_ignore_ascii_case(b"yes") {
+                Some(true)
+            } else if v.as_bytes().eq_ignore_ascii_case(b"no") {
+                Some(false)
+            } else {
+                None
+            }
+        });
         for header in DEFAULT_HIDDEN
             .iter()
             .copied()
@@ -242,36 +290,19 @@ impl Origin {
                 parts.headers.remove(header);
             }
         }
-        let mut incoming = Limited::new(incoming, MAX_BODY);
-        let mut prefix = Vec::new();
-        let collect = async {
-            if !chunked {
-                return incoming
-                    .collect()
-                    .await
-                    .map(http_body_util::Collected::to_bytes);
-            }
-            while let Some(frame) = incoming.frame().await {
-                if let Ok(bytes) = frame?.into_data() {
-                    prefix.extend_from_slice(&bytes);
-                }
-            }
-            Ok(Bytes::from(std::mem::take(&mut prefix)))
-        };
-        let body = timers
-            .body(&live.progress, live.driver.drive(collect))
-            .await;
-        let Some(body) = body else {
-            return Err(ProxyError::BodyTimeout(
-                Box::new(parts),
-                Bytes::from(prefix),
-            ));
-        };
-        let bytes = body.map_err(ProxyError::Body)?;
-        if let Some(cache) = cache {
-            cache.put(self.address, live);
-        }
-        Ok(Response::from_parts(parts, Full::new(bytes)))
+        Ok(Response::from_parts(
+            parts,
+            Transfer {
+                address: self.address,
+                live,
+                timers,
+                incoming,
+                chunked,
+                buffering,
+                ended: false,
+                pending: Vec::new(),
+            },
+        ))
     }
 }
 
@@ -360,6 +391,7 @@ pub enum ProxyError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use http_body_util::BodyExt;
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,

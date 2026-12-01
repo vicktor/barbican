@@ -16,35 +16,43 @@ use tokio::{
 #[derive(Clone, Copy)]
 pub(super) struct Incomplete(pub(super) usize);
 
-pub(super) struct WireBody {
-    pub(super) body: Full<Bytes>,
-    pub(super) incomplete: bool,
+pub(super) enum WireBody {
+    Fixed { body: Full<Bytes>, incomplete: bool },
+    Proxy(crate::proxy_body::Stream),
 }
 
 impl Body for WireBody {
     type Data = Bytes;
-    type Error = std::convert::Infallible;
+    type Error = std::io::Error;
 
     fn poll_frame(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
-        if self.incomplete && self.body.is_end_stream() {
-            // The socket writer closes after flushing the accepted prefix.
-            Poll::Pending
-        } else {
-            Pin::new(&mut self.body).poll_frame(cx)
+        match &mut *self {
+            Self::Fixed {
+                body,
+                incomplete: true,
+            } if body.is_end_stream() => Poll::Pending,
+            Self::Fixed { body, .. } => Pin::new(body)
+                .poll_frame(cx)
+                .map(|frame| frame.map(|r| r.map_err(|never| match never {}))),
+            Self::Proxy(stream) => stream
+                .poll(cx)
+                .map(|frame| frame.map(|r| r.map(Frame::data))),
         }
     }
 
     fn is_end_stream(&self) -> bool {
-        !self.incomplete && self.body.is_end_stream()
+        matches!(self, Self::Fixed { body, incomplete: false } if body.is_end_stream())
     }
     fn size_hint(&self) -> SizeHint {
-        if self.incomplete {
-            SizeHint::default()
-        } else {
-            self.body.size_hint()
+        match self {
+            Self::Fixed {
+                body,
+                incomplete: false,
+            } => body.size_hint(),
+            _ => SizeHint::default(),
         }
     }
 }

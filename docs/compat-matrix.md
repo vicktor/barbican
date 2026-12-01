@@ -74,7 +74,7 @@ Startup always validates the complete serving configuration.
 | `open_file_cache` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `perl_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `pid` | Supported within the stated scope | One main-context literal path. Relative paths resolve under -p. Defaults to logs/nginx.pid. |
-| `proxy_buffering` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `proxy_buffering` | Supported within the stated scope | Batch origin data or forward available frames immediately. Inherited across http, server and location. Supports X-Accel-Buffering yes/no. In-memory delivery only. |
 | `proxy_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_cache*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_connect_timeout` | Supported within the stated scope | Deadline for opening a TCP connection to a selected origin. Defaults to 60 seconds. Inherited across http, server and location. |
@@ -87,7 +87,7 @@ Startup always validates the complete serving configuration.
 | `proxy_pass` | Supported within the stated scope | Literal HTTP origins with numeric IP addresses or named upstream groups in locations. Optional literal replacement paths in prefix and exact locations. Bounded buffered exchanges, fixed-length request bodies. |
 | `proxy_pass_header` | Supported within the stated scope | Pass literal end-to-end origin fields, including Server and Date. Local pass lists replace inherited pass lists and take priority over hiding. |
 | `proxy_protocol` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `proxy_read_timeout` | Supported within the stated scope | Timeout for complete upstream headers, then between body reads. Inherited across http, server and location. The current proxy buffers bounded response bodies. |
+| `proxy_read_timeout` | Supported within the stated scope | Timeout for complete upstream headers, then between body reads. Inherited across http, server and location. |
 | `proxy_redirect` | Supported within the stated scope | Rewrite origin Location and Refresh with default mapping, off, or ordered literal prefix/replacement pairs in http, server and location. |
 | `proxy_send_timeout` | Supported within the stated scope | Interval between writes while sending an origin request. Defaults to 60 seconds. Inherited across http, server and location. |
 | `proxy_set_header` | Supported within the stated scope | Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Framing and upgrades are reserved. |

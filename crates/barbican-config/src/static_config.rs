@@ -768,6 +768,7 @@ struct FileSettings {
     proxy_pass: Option<crate::ProxyPass>,
     proxy_set: Option<Arc<Vec<crate::ProxyHeader>>>,
     proxy_redirects: Option<Arc<Vec<crate::ProxyRedirect>>>,
+    proxy_buffering: Option<bool>,
     proxy_intercept: Option<bool>,
     proxy_tries: Option<u64>,
     proxy_send_timeout: Option<std::time::Duration>,
@@ -795,6 +796,7 @@ impl FileSettings {
         if let Some(rules) = &self.proxy_redirects {
             pass.redirects = Arc::clone(rules);
         }
+        pass.buffering = self.proxy_buffering.unwrap_or(true);
         pass.intercept_errors = self.proxy_intercept.unwrap_or(false);
         if let Some(interval) = self.proxy_send_timeout {
             pass.send_timeout = interval;
@@ -830,6 +832,7 @@ impl FileSettings {
                 .or_else(|| self.proxy_pass.as_ref().map(|p| Arc::clone(&p.redirects))),
             proxy_pass: self.proxy_pass,
             proxy_set: self.proxy_set.or_else(|| parent.proxy_set.clone()),
+            proxy_buffering: self.proxy_buffering.or(parent.proxy_buffering),
             proxy_intercept: self.proxy_intercept.or(parent.proxy_intercept),
             proxy_retry: self.proxy_retry.or_else(|| parent.proxy_retry.clone()),
             proxy_send_timeout: self.proxy_send_timeout.or(parent.proxy_send_timeout),
@@ -905,6 +908,14 @@ impl FileSettings {
                 self.proxy_pass.as_ref(),
                 node,
             ),
+            b"proxy_buffering" => {
+                let enabled = match argument(node)? {
+                    value if value.eq_ignore_ascii_case(b"on") => true,
+                    value if value.eq_ignore_ascii_case(b"off") => false,
+                    _ => return Err(error(node, "specify proxy_buffering on or off")),
+                };
+                set_once(&mut self.proxy_buffering, enabled, node)
+            }
             b"proxy_intercept_errors" => {
                 let enabled = match argument(node)? {
                     b"on" => true,

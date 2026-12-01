@@ -98,7 +98,7 @@ impl Pool {
         }
     }
 
-    pub(super) fn select(&self, attempts: &mut Attempts<'_>) -> Option<Lease<'_>> {
+    pub(super) fn select(self: &Arc<Self>, attempts: &mut Attempts<'_>) -> Option<Lease> {
         let mut state = self.state.lock().ok()?;
         let now = self.started.elapsed().as_secs();
         for backup in [false, true] {
@@ -133,7 +133,7 @@ impl Pool {
                     state.checked = Some(now);
                 }
                 return Some(Lease {
-                    pool: self,
+                    pool: Arc::clone(self),
                     index,
                     result: None,
                 });
@@ -275,13 +275,18 @@ fn address_hash(seed: u32, bytes: &[u8]) -> u32 {
 }
 
 /// Reserve a connection slot from selection until the exchange finishes or is cancelled.
-pub(super) struct Lease<'a> {
-    pool: &'a Pool,
+pub(super) struct Lease {
+    pool: Arc<Pool>,
     index: usize,
     result: Option<bool>,
 }
 
-impl Lease<'_> {
+impl Lease {
+    pub(super) fn finish(mut self, transfer: barbican_proxy::Transfer) {
+        transfer.recycle(self.pool.cache.as_ref());
+        self.completed(true);
+    }
+
     pub(super) fn completed(&mut self, success: bool) {
         self.result = Some(success);
     }
@@ -291,7 +296,7 @@ impl Lease<'_> {
     }
 }
 
-impl Drop for Lease<'_> {
+impl Drop for Lease {
     fn drop(&mut self) {
         if let Ok(mut states) = self.pool.state.lock() {
             let state = &mut states[self.index];
