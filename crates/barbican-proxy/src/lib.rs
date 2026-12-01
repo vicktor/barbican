@@ -29,6 +29,7 @@ pub struct Origin {
     version: Version,
     read_timeout: Duration,
     connect_timeout: Duration,
+    websocket: bool,
     send_timeout: Duration,
     overrides: HeaderMap,
     hide: Arc<[HeaderName]>,
@@ -45,6 +46,7 @@ impl Origin {
             version: Version::HTTP_10,
             read_timeout: DEFAULT_TIMEOUT,
             connect_timeout: DEFAULT_TIMEOUT,
+            websocket: false,
             send_timeout: DEFAULT_TIMEOUT,
             overrides: HeaderMap::new(),
             hide: Arc::default(),
@@ -70,6 +72,13 @@ impl Origin {
     #[must_use]
     pub fn send_timeout(mut self, interval: Duration) -> Self {
         self.send_timeout = interval;
+        self
+    }
+
+    /// Permit a WebSocket switch when both the client and configured origin request it.
+    #[must_use]
+    pub fn allow_websocket(mut self, enabled: bool) -> Self {
+        self.websocket = enabled;
         self
     }
 
@@ -141,6 +150,9 @@ impl Origin {
         cache: Option<&ConnectionCache>,
     ) -> Result<Response<Full<Bytes>>, ProxyError> {
         let response = self.open(method, path, headers, body, retry, cache).await?;
+        if response.status() == StatusCode::SWITCHING_PROTOCOLS {
+            return Err(ProxyError::UnsupportedResponse);
+        }
         let (parts, mut transfer) = response.into_parts();
         let mut bytes = Vec::new();
         loop {
@@ -183,6 +195,10 @@ impl Origin {
         if method == Method::CONNECT || !path.as_str().starts_with('/') {
             return Err(ProxyError::RequestTarget);
         }
+        let upgrade = self.websocket
+            && method == Method::GET
+            && self.version == Version::HTTP_11
+            && websocket_headers(&headers);
         let explicit_length = headers.contains_key(CONTENT_LENGTH);
         strip_connection_headers(&mut headers)?;
         headers.remove(EXPECT);
@@ -198,7 +214,6 @@ impl Origin {
                 "transfer-encoding"
                     | "content-length"
                     | "expect"
-                    | "upgrade"
                     | "te"
                     | "trailer"
                     | "keep-alive"
@@ -207,6 +222,9 @@ impl Origin {
                 return Err(ProxyError::ConnectionHeader);
             }
             headers.remove(key);
+            if key == hyper::header::UPGRADE && !upgrade {
+                continue;
+            }
             for value in self.overrides.get_all(key) {
                 if !value.is_empty() {
                     headers.append(key, value.clone());
@@ -218,7 +236,8 @@ impl Origin {
         *req.uri_mut() = path.into();
         *req.headers_mut() = headers;
         *req.version_mut() = self.version;
-        self.send(req, retry, cache).await
+        let upgrade = upgrade && websocket_headers(req.headers());
+        self.send(req, retry, cache, upgrade).await
     }
 
     async fn send(
@@ -226,6 +245,7 @@ impl Origin {
         mut req: Request<Full<Bytes>>,
         retry: impl Fn(StatusCode) -> bool,
         cache: Option<&ConnectionCache>,
+        upgrade: bool,
     ) -> Result<Response<Transfer>, ProxyError> {
         let cached = match cache {
             Some(cache) => timeout(DEFAULT_TIMEOUT, cache.take(self.address))
@@ -265,13 +285,24 @@ impl Origin {
         if retry(parts.status) {
             return Err(ProxyError::RetryStatus(parts.status));
         }
-        if parts.status == StatusCode::SWITCHING_PROTOCOLS
+        let switching = parts.status == StatusCode::SWITCHING_PROTOCOLS;
+        if (switching && !(upgrade && websocket_headers(&parts.headers)))
             || parts.headers.contains_key("x-accel-redirect")
         {
             return Err(ProxyError::UnsupportedResponse);
         }
         let chunked = parts.headers.contains_key(hyper::header::TRANSFER_ENCODING);
         strip_connection_headers(&mut parts.headers)?;
+        if switching {
+            parts.headers.remove(CONTENT_LENGTH);
+            parts
+                .headers
+                .insert(CONNECTION, HeaderValue::from_static("upgrade"));
+            parts.headers.insert(
+                hyper::header::UPGRADE,
+                HeaderValue::from_static("websocket"),
+            );
+        }
         let buffering = parts.headers.get("x-accel-buffering").and_then(|v| {
             if v.as_bytes().eq_ignore_ascii_case(b"yes") {
                 Some(true)
@@ -298,6 +329,7 @@ impl Origin {
                 timers,
                 incoming,
                 chunked,
+                switching,
                 buffering,
                 ended: false,
                 tail: Bytes::new(),
@@ -305,6 +337,17 @@ impl Origin {
             },
         ))
     }
+}
+
+fn websocket_headers(headers: &HeaderMap) -> bool {
+    headers
+        .get(hyper::header::UPGRADE)
+        .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"websocket"))
+        && headers.get_all(CONNECTION).iter().any(|v| {
+            v.as_bytes()
+                .split(|b| *b == b',')
+                .any(|token| token.trim_ascii().eq_ignore_ascii_case(b"upgrade"))
+        })
 }
 
 const DEFAULT_HIDDEN: &[&str] = &[

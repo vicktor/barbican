@@ -27,6 +27,11 @@ pub(super) struct Driver {
 }
 
 impl Driver {
+    pub(super) fn into_socket(self) -> (TcpStream, Bytes) {
+        let parts = self.connection.into_parts();
+        (parts.io.into_inner().stream, parts.read_buf)
+    }
+
     pub(super) async fn drive<F: Future>(&mut self, operation: F) -> F::Output {
         if self.finished {
             return operation.await;

@@ -49,17 +49,22 @@ pub(crate) fn add(
         "content-length"
             | "transfer-encoding"
             | "expect"
-            | "upgrade"
             | "trailer"
             | "te"
             | "keep-alive"
             | "proxy-connection"
     ) || (name.as_str() == "connection"
-        && !(bytes.is_empty() || bytes.eq_ignore_ascii_case(b"close")))
+        && !(bytes.is_empty()
+            || bytes.eq_ignore_ascii_case(b"close")
+            || bytes.eq_ignore_ascii_case(b"upgrade")))
+        || (name.as_str() == "upgrade"
+            && !(bytes.is_empty()
+                || bytes.eq_ignore_ascii_case(b"websocket")
+                || matches!(bytes, b"$http_upgrade" | b"${http_upgrade}")))
     {
         return Err(error(
             node,
-            "leave framing to the transport and use close or an empty value for Connection",
+            "leave framing to the transport; use close, upgrade or an empty Connection and websocket or $http_upgrade for Upgrade",
         ));
     }
     HeaderValue::from_bytes(bytes)

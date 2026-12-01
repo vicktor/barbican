@@ -73,6 +73,7 @@ impl Upstream {
     }
     fn origin(&self, addr: std::net::SocketAddr) -> Origin {
         let origin = Origin::new(addr, self.pass.host.clone())
+            .allow_websocket(self.parts.version == Version::HTTP_11)
             .connect_timeout(self.pass.connect_timeout)
             .send_timeout(self.pass.send_timeout)
             .read_timeout(self.pass.read_timeout)

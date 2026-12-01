@@ -399,7 +399,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "proxy_set_header",
-        "Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Framing and upgrades are reserved.",
+        "Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Explicit Upgrade websocket or $http_upgrade and Connection upgrade enable negotiated WebSocket tunnels over HTTP/1.1. Framing remains reserved.",
     ),
     (
         "proxy_hide_header",

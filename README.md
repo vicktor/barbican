@@ -39,7 +39,10 @@ origin with just four memory buffers. Each client received every byte, including
 when the operator sent `-s quit` while the download was paused.
 [Read-ahead comparison](docs/validation.md#origin-read-ahead-capacity) · [Temporary-file comparison](docs/validation.md#origin-temporary-file-reference)
 
-The [WebSocket reference test](docs/validation.md#websocket-upgrade-reference) exercises a real handshake and a live tunnel through nginx.
+Barbican can proxy WebSockets to a configured HTTP/1.1 origin. The [nginx
+comparison](docs/validation.md#websocket-upgrade-reference) exchanged
+fragmented text, binary frames and ping/pong, then completed the WebSocket
+close handshake during `-s quit`. Both servers logged 76,842 tunneled bytes.
 
 ## Try it locally
 

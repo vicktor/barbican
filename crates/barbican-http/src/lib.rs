@@ -20,6 +20,7 @@ mod routing;
 mod systemd;
 mod try_files;
 mod upgrade;
+mod websocket;
 
 use std::{
     io,
@@ -233,7 +234,7 @@ async fn serve_connection(
             reply.serve(request, &site, peer, head, &scope, number < MAX_REQUESTS)
         });
         let send_response = async {
-            let _response = site.responses.acquire().await.map_err(io::Error::other)?;
+            let admission = site.responses.acquire().await.map_err(io::Error::other)?;
             let (read, mut write) = stream.split();
             let meter = access::Meter {
                 inner: &mut write,
@@ -250,9 +251,16 @@ async fn serve_connection(
                 .without_shutdown()
                 .await
                 .map_err(io::Error::other)?;
-            Ok::<_, io::Error>(())
+            Ok::<_, io::Error>(admission)
         };
         let result = exchange::frontend(send_response, timing.as_ref(), RESPONSE_TIMEOUT).await;
+        if matches!(&result, Ok(Ok(_)))
+            && let Some(tunnel) = reply.tunnel.into_inner()
+        {
+            let _ = tunnel
+                .relay(&mut stream, &pending[buffered..], &mut sent.body)
+                .await;
+        }
         let status = if reply.silent_close.load(Ordering::Relaxed) {
             444
         } else if sent.status != 0 {
@@ -265,7 +273,7 @@ async fn serve_connection(
         site.logs
             .record(scope.load(Ordering::Relaxed), peer, head, status, sent.body)
             .await;
-        if !matches!(result, Ok(Ok(()))) || !reply.reuse.load(Ordering::Relaxed) {
+        if !matches!(result, Ok(Ok(_))) || !reply.reuse.load(Ordering::Relaxed) {
             return;
         }
         pending.drain(..buffered);
@@ -276,6 +284,7 @@ async fn serve_connection(
 struct Reply {
     reuse: AtomicBool,
     silent_close: AtomicBool,
+    tunnel: std::sync::OnceLock<websocket::Tunnel>,
     incomplete: std::sync::OnceLock<usize>,
 }
 
@@ -299,6 +308,16 @@ impl Reply {
         if response.status().as_u16() == 444 {
             self.silent_close.store(true, Ordering::Relaxed);
             return Err(io::Error::other("connection closed by return 444"));
+        }
+        if let Some(tunnel) = response.extensions_mut().remove::<Arc<websocket::Tunnel>>()
+            && response.status() == StatusCode::SWITCHING_PROTOCOLS
+        {
+            let tunnel = Arc::try_unwrap(tunnel)
+                .map_err(|_| io::Error::other("shared websocket handshake"))?;
+            self.tunnel
+                .set(tunnel)
+                .map_err(|_| io::Error::other("duplicate websocket switch"))?;
+            self.reuse.store(false, Ordering::Relaxed);
         }
         let incomplete = response.extensions_mut().remove::<exchange::Incomplete>();
         if let Some(prefix) = incomplete {
@@ -565,7 +584,7 @@ async fn handle(
             response
         }
     };
-    if !reuse.load(Ordering::Relaxed) {
+    if !reuse.load(Ordering::Relaxed) && response.status() != StatusCode::SWITCHING_PROTOCOLS {
         response
             .headers_mut()
             .insert(CONNECTION, HeaderValue::from_static("close"));

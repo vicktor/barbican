@@ -121,6 +121,13 @@ pub(super) async fn prepare(
     clock: Option<watch::Sender<bool>>,
 ) -> Result<StaticResponse, ProxyError> {
     let (parts, transfer) = response.into_parts();
+    if parts.status == hyper::StatusCode::SWITCHING_PROTOCOLS {
+        let (origin, prefix) = transfer.into_websocket()?;
+        let mut response = Response::from_parts(parts, Full::default());
+        let tunnel = crate::websocket::Tunnel::new(origin, prefix, peer, pass);
+        response.extensions_mut().insert(Arc::new(tunnel));
+        return Ok(response);
+    }
     let buffered = transfer.buffered(pass.buffering);
     let mut reader = Reader { transfer, peer };
     let first = if buffered && !reader.transfer.finished() {

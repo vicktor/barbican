@@ -424,7 +424,7 @@ the retry policy permits no further attempt. Proxy exchanges
 always contact the origin separately for each client request.
 
 The first implementation accepts fixed-length request bodies. DNS names,
-TLS origins, WebSockets and streaming request bodies are pending.
+TLS origins and streaming request bodies are pending.
 Put `try_files` in a separate location that falls back to the proxy.
 Origin Location and Refresh fields use nginx's default prefix rewrite. A local
 replacement in Location uses the public host and listening port. Refresh
@@ -632,3 +632,27 @@ whose owner controls write access. Files are created with mode 0600 and
 unlinked while open. The first spill produces a warning in the location's
 error log if its threshold includes warnings. Explicit
 `proxy_temp_file_write_size` is outside the current supported scope.
+
+### WebSocket reverse proxy
+
+A location can switch an HTTP/1.1 GET to WebSocket on its selected origin.
+
+```nginx
+location /chat/ {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection upgrade;
+}
+```
+
+The client must request the upgrade and the origin must accept it with a
+matching 101. The endpoints negotiate the WebSocket key, extensions and
+subprotocol. Origin HTTP error responses follow the ordinary proxy path.
+A switched socket occupies its selected peer's connection slot until the
+tunnel closes. An origin read uses `proxy_read_timeout`, a blocked write
+to the origin uses `proxy_send_timeout`, and the ordinary frontend write
+deadline applies to a blocked client. A graceful quit drains active tunnels.
+The combined log records 101 and the bytes relayed to the client after the
+upgrade. The fixed Connection override above works with current releases;
+map-derived Connection values remain pending.

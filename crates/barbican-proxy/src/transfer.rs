@@ -11,6 +11,7 @@ pub struct Transfer {
     pub(super) incoming: Incoming,
     pub(super) timers: Timeouts,
     pub(super) chunked: bool,
+    pub(super) switching: bool,
     pub(super) buffering: Option<bool>,
     pub(super) ended: bool,
     pub(super) tail: Bytes,
@@ -18,6 +19,18 @@ pub struct Transfer {
 }
 
 impl Transfer {
+    /// Reclaim the switched origin socket and any already-read protocol data.
+    ///
+    /// # Errors
+    /// The origin did not negotiate a WebSocket switch.
+    pub fn into_websocket(self) -> Result<(tokio::net::TcpStream, Bytes), ProxyError> {
+        if self.switching {
+            Ok(self.live.driver.into_socket())
+        } else {
+            Err(ProxyError::UnsupportedResponse)
+        }
+    }
+
     /// Apply the origin's X-Accel-Buffering override to the location setting.
     #[must_use]
     pub fn buffered(&self, configured: bool) -> bool {
@@ -105,7 +118,8 @@ impl Transfer {
 
     /// Return a complete connection to its group's idle cache.
     pub fn recycle(self, cache: Option<&ConnectionCache>) {
-        if self.finished()
+        if !self.switching
+            && self.finished()
             && let Some(cache) = cache
         {
             cache.put(self.address, self.live);
