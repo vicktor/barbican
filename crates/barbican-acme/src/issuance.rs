@@ -1,0 +1,194 @@
+//! Native HTTP-01 ordering and account-signed revocation.
+use crate::{Error, http01::Challenges};
+use instant_acme::{
+    Account, AuthorizationStatus, ChallengeType, Identifier, NewOrder, OrderStatus, RetryPolicy,
+    RevocationReason, RevocationRequest,
+};
+use rcgen::{CertificateParams, DistinguishedName, KeyPair, PublicKeyData, RsaKeySize};
+use rustls::{
+    pki_types::{CertificateDer, DnsName, ServerName, pem::PemObject},
+    server::ParsedCertificate,
+};
+use std::{collections::BTreeSet, time::Duration};
+use tokio::net::TcpListener;
+use zeroize::Zeroizing;
+
+/// Private key algorithm for a new leaf certificate.
+#[derive(Clone, Copy, Default)]
+pub enum KeyType {
+    /// ECDSA with the P-256 curve.
+    #[default]
+    P256,
+    /// 2048-bit RSA.
+    Rsa2048,
+    /// 3072-bit RSA.
+    Rsa3072,
+}
+
+/// A PEM certificate chain and its matching private PKCS#8 key.
+pub struct Certificate {
+    /// PEM leaf and CA-provided intermediate certificates.
+    pub chain: String,
+    /// Secret PEM key. Wiped when dropped.
+    pub key: Zeroizing<String>,
+}
+
+/// Issue a certificate for a set of DNS names on a bound standalone listener.
+/// The listener and its active connections are released when the order finishes.
+///
+/// # Errors
+/// Returns an error on an invalid name, failed validation, key mismatch or timeout.
+pub async fn issue_http(
+    account: &Account,
+    domains: &[String],
+    key_type: KeyType,
+    listener: TcpListener,
+) -> Result<Certificate, Error> {
+    let names = names(domains)?;
+    let table = Challenges::default();
+    tokio::select! {
+        result = tokio::time::timeout(Duration::from_secs(300), issue(account, &names, key_type, &table)) =>
+            result.map_err(|_| Error::Remote("order deadline"))?,
+        result = table.serve(listener) => Err(result.err().unwrap_or(Error::Invalid("HTTP-01 listener stopped"))),
+    }
+}
+
+fn names(domains: &[String]) -> Result<BTreeSet<String>, Error> {
+    if domains.is_empty() || domains.len() > 100 {
+        return Err(Error::Invalid("expected 1 to 100 DNS names"));
+    }
+    domains
+        .iter()
+        .map(|name| {
+            if name.ends_with('.')
+                || !name.contains('.')
+                || name.contains('_')
+                || DnsName::try_from(name.as_str()).is_err()
+            {
+                return Err(Error::Invalid(
+                    "expected a DNS name for HTTP-01; wildcards require DNS-01",
+                ));
+            }
+            Ok(name.to_ascii_lowercase())
+        })
+        .collect()
+}
+
+async fn issue(
+    account: &Account,
+    names: &BTreeSet<String>,
+    key_type: KeyType,
+    table: &Challenges,
+) -> Result<Certificate, Error> {
+    let ids: Vec<_> = names.iter().cloned().map(Identifier::Dns).collect();
+    let mut order = account
+        .new_order(&NewOrder::new(&ids))
+        .await
+        .map_err(|_| Error::Remote("new order"))?;
+    let mut authorizations = order.authorizations();
+    let mut seen = BTreeSet::new();
+    while let Some(auth) = authorizations.next().await {
+        let mut auth = auth.map_err(|_| Error::Remote("order authorization"))?;
+        let name = auth.identifier().to_string().to_ascii_lowercase();
+        if !names.contains(&name) || !seen.insert(name.clone()) {
+            return Err(Error::Invalid("unexpected order identifier"));
+        }
+        match auth.status {
+            AuthorizationStatus::Valid => continue,
+            AuthorizationStatus::Pending => {}
+            _ => return Err(Error::Remote("authorization status")),
+        }
+        let mut challenge = auth
+            .challenge(ChallengeType::Http01)
+            .ok_or(Error::Remote("HTTP-01 challenge selection"))?;
+        table.insert(
+            name,
+            &challenge.token,
+            challenge.key_authorization().as_str(),
+        )?;
+        challenge
+            .set_ready()
+            .await
+            .map_err(|_| Error::Remote("HTTP-01 challenge submission"))?;
+    }
+    if &seen != names {
+        return Err(Error::Invalid("incomplete order identifiers"));
+    }
+    let retry = RetryPolicy::default().timeout(Duration::from_secs(120));
+    if order
+        .poll_ready(&retry)
+        .await
+        .map_err(|_| Error::Remote("HTTP-01 validation"))?
+        != OrderStatus::Ready
+    {
+        return Err(Error::Remote("HTTP-01 validation"));
+    }
+    let key = tokio::task::spawn_blocking(move || {
+        match key_type {
+            KeyType::P256 => KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256),
+            KeyType::Rsa2048 => {
+                KeyPair::generate_rsa_for(&rcgen::PKCS_RSA_SHA256, RsaKeySize::_2048)
+            }
+            KeyType::Rsa3072 => {
+                KeyPair::generate_rsa_for(&rcgen::PKCS_RSA_SHA256, RsaKeySize::_3072)
+            }
+        }
+        .map(Zeroizing::new)
+    })
+    .await
+    .map_err(|_| Error::Invalid("certificate key generation interrupted"))?
+    .map_err(|_| Error::Invalid("certificate key generation failed"))?;
+    let mut params = CertificateParams::new(names.iter().cloned().collect::<Vec<_>>())
+        .map_err(|_| Error::Invalid("invalid CSR names"))?;
+    params.distinguished_name = DistinguishedName::new();
+    let csr = params
+        .serialize_request(&*key)
+        .map_err(|_| Error::Invalid("CSR signing failed"))?;
+    order
+        .finalize_csr(csr.der())
+        .await
+        .map_err(|_| Error::Remote("order finalization"))?;
+    let chain = order
+        .poll_certificate(&retry)
+        .await
+        .map_err(|_| Error::Remote("certificate retrieval"))?;
+    let leaf = leaf(&chain)?;
+    let parsed =
+        ParsedCertificate::try_from(&leaf).map_err(|_| Error::Invalid("invalid issued leaf"))?;
+    if parsed.subject_public_key_info().as_ref() != key.subject_public_key_info() {
+        return Err(Error::Invalid("issued certificate key mismatch"));
+    }
+    for name in names {
+        let dns = ServerName::try_from(name.as_str())
+            .map_err(|_| Error::Invalid("invalid order name"))?;
+        rustls::client::verify_server_name(&parsed, &dns)
+            .map_err(|_| Error::Invalid("issued certificate name mismatch"))?;
+    }
+    Ok(Certificate {
+        key: Zeroizing::new(key.serialize_pem()),
+        chain,
+    })
+}
+
+fn leaf(pem: &str) -> Result<CertificateDer<'static>, Error> {
+    CertificateDer::from_pem_slice(pem.as_bytes())
+        .map_err(|_| Error::Invalid("invalid PEM certificate"))
+}
+
+/// Revoke the first (leaf) PEM certificate using its issuing account.
+///
+/// # Errors
+/// Returns an error for an invalid PEM certificate or if the CA refuses revocation.
+pub async fn revoke(
+    account: &Account,
+    chain: &str,
+    reason: Option<RevocationReason>,
+) -> Result<(), Error> {
+    account
+        .revoke(&RevocationRequest {
+            certificate: &leaf(chain)?,
+            reason,
+        })
+        .await
+        .map_err(|_| Error::Remote("certificate revocation"))
+}

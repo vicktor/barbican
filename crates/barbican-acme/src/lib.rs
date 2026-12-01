@@ -1,10 +1,14 @@
 //! ACME v2 accounts shared by administrative commands and daemon renewals.
 #![forbid(unsafe_code)]
 
+mod http01;
+mod issuance;
 mod store;
 mod transport;
 
+pub use instant_acme::RevocationReason;
 use instant_acme::{Account, Key};
+pub use issuance::{Certificate, KeyType, issue_http, revoke};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde::{Deserialize, Serialize};
 use std::{io, path::Path};

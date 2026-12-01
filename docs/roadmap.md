@@ -123,6 +123,8 @@ The cipher comparison passed 18 TLS handshakes across ECDSA and RSA keys with pe
 
 The native ACME library registers and restores P-256 accounts from private v1 metadata and separate PKCS#8 keys. Two local Pebble authorities accepted signed orders after fresh registration, restart and recovery from missing registration metadata.
 
+The native library now completes standalone HTTP-01 issuance for multiple names and account-signed revocation. Pebble confirmed three distinct key sizes/algorithms, a valid certificate for each name, and revocation reason 4. Managed installation and renewal scheduling remain open.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

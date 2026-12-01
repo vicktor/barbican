@@ -145,3 +145,5 @@ also pulls in rcgen 0.14.10. The upstream version constraints currently require
 two base64 and untrusted versions; deny.toml exempts just the pinned redundant
 versions from its duplicate check. Advisory checking covers both versions.
 [ACME client](https://github.com/djc/instant-acme) · [HTTPS connector](https://github.com/rustls/hyper-rustls) · [Trust data](https://github.com/rustls/webpki-roots)
+
+Standalone ACME issuance uses the existing rcgen 0.14 dependency directly for PKCS#10 signing with AWS-LC, including explicit RSA sizes. Its zeroize feature clears the serialized leaf key held by the signing object. No new package is needed.
