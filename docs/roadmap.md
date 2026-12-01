@@ -47,6 +47,8 @@ rollback passed the macOS and Debian comparisons. Unprivileged standalone SIGUSR
 
 The HTTP/1 reverse proxy passed the [phase 3 compatibility gate](validation.md#phase-3-acceptance) for the documented forms.
 
+A macOS integration check served two loopback ports in one Barbican process and forwarded GET and POST to a PHP-FPM application through a local nginx HTTP origin. Direct FastCGI remains in phase 5. [Two-port configuration](configuration.md#proxy-a-php-site-on-two-ports)
+
 Literal numeric HTTP `proxy_pass` works from the CLI through the compiled
 location table. The differential observes the origin and the client for URI
 mapping, binary uploads, duplicate cookies, origin 404 and unavailable origin

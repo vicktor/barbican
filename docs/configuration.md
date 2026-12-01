@@ -425,6 +425,35 @@ always contact the origin separately for each client request.
 
 The first implementation accepts fixed-length request bodies. DNS names,
 TLS origins and streaming request bodies are pending.
+
+### Proxy a PHP site on two ports
+
+This example assumes an HTTP server is already serving the PHP application at
+`127.0.0.1:19000`. Create `empty/` and `logs/` under the Barbican prefix.
+Keep PHP source in the application's directory, outside the static root.
+
+```nginx
+events {}
+http {
+    server {
+        listen 127.0.0.1:18080;
+        listen 127.0.0.1:18081;
+        root empty;
+        location / {
+            proxy_pass http://127.0.0.1:19000;
+        }
+    }
+}
+```
+
+In the macOS check, nginx at the HTTP origin forwarded requests to PHP-FPM
+over a private Unix socket. A script returned its PHP SAPI, request method,
+query parameter and request body. GET and POST returned the expected values
+and HTTP 200 on both frontend ports. The check used temporary, available ports.
+
+Point `proxy_pass` at the HTTP origin. PHP-FPM itself speaks FastCGI on its
+socket or TCP port. Barbican currently rejects a direct `fastcgi_pass` in
+strict configuration tests.
 Put `try_files` in a separate location that falls back to the proxy.
 Origin Location and Refresh fields use nginx's default prefix rewrite. A local
 replacement in Location uses the public host and listening port. Refresh
