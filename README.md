@@ -12,7 +12,8 @@ listeners. The minimum static HTTP phase has passed its compatibility checks. Th
 
 Phase 3 has started with a real HTTP origin behind nginx. The reference
 covers URI mapping, request bodies, response headers, keep-alive and upstream
-failure. Barbican still rejects `proxy_pass` in strict configurations.
+failure. The proxy library now performs bounded HTTP/1.0 exchanges over TCP.
+The CLI still rejects `proxy_pass` in strict configurations.
 [Proxy verification](docs/validation.md#http-reverse-proxy-reference)
 
 ## Try it locally

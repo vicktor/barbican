@@ -1,4 +1,260 @@
-//! HTTP reverse proxy, upstream pools, balancing and `WebSockets`.
-//!
-//! Reserved boundary; implementation is scheduled in the product roadmap.
+//! Bounded HTTP/1 exchanges with a configured reverse-proxy origin.
 #![forbid(unsafe_code)]
+
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::{
+    HeaderMap, Method, Request, Response, StatusCode, Version,
+    body::Bytes,
+    client::conn::http1,
+    header::{CONNECTION, CONTENT_LENGTH, DATE, EXPECT, HOST, HeaderName, HeaderValue, SERVER},
+    http::uri::PathAndQuery,
+};
+use hyper_util::rt::TokioIo;
+use std::{io, net::SocketAddr, time::Duration};
+use tokio::{net::TcpStream, time::timeout};
+
+/// Maximum buffered request or response body in the initial HTTP transport.
+pub const MAX_BODY: usize = 1024 * 1024;
+const DEADLINE: Duration = Duration::from_secs(10);
+
+/// One numeric endpoint supplied by the configuration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Origin {
+    address: SocketAddr,
+    host: HeaderValue,
+}
+
+impl Origin {
+    /// Set the destination socket and the default nginx upstream Host value.
+    #[must_use]
+    pub fn new(address: SocketAddr, host: HeaderValue) -> Self {
+        Self { address, host }
+    }
+
+    /// Issue one HTTP/1.0 request and collect its bounded response. Dropping
+    /// the future closes the upstream connection, including during body I/O.
+    ///
+    /// # Errors
+    /// Returns a typed error for a deadline, transport failure, unsupported
+    /// protocol switch, invalid headers or a body exceeding the memory bound.
+    pub async fn exchange(
+        &self,
+        method: Method,
+        path: PathAndQuery,
+        mut headers: HeaderMap,
+        body: Bytes,
+    ) -> Result<Response<Full<Bytes>>, ProxyError> {
+        if body.len() > MAX_BODY {
+            return Err(ProxyError::RequestSize);
+        }
+        if method == Method::CONNECT || !path.as_str().starts_with('/') {
+            return Err(ProxyError::RequestTarget);
+        }
+        let explicit_length = headers.contains_key(CONTENT_LENGTH);
+        strip_connection_headers(&mut headers)?;
+        headers.remove(EXPECT);
+        headers.remove(CONTENT_LENGTH);
+        if explicit_length || !body.is_empty() {
+            headers.insert(CONTENT_LENGTH, body.len().into());
+        }
+        headers.insert(HOST, self.host.clone());
+        headers.insert(CONNECTION, HeaderValue::from_static("close"));
+        let mut req = Request::new(Full::new(body));
+        *req.method_mut() = method;
+        *req.uri_mut() = path.into();
+        *req.headers_mut() = headers;
+        *req.version_mut() = Version::HTTP_10;
+        timeout(DEADLINE, self.send(req))
+            .await
+            .map_err(|_| ProxyError::Timeout)?
+    }
+
+    async fn send(&self, req: Request<Full<Bytes>>) -> Result<Response<Full<Bytes>>, ProxyError> {
+        let stream = TcpStream::connect(self.address).await?;
+        let (mut client, connection) = http1::Builder::new()
+            .max_buf_size(8192)
+            .max_headers(64)
+            .handshake(TokioIo::new(stream))
+            .await?;
+        let recv = async move {
+            let (mut parts, incoming) = client.send_request(req).await?.into_parts();
+            drop(client);
+            if parts.status == StatusCode::SWITCHING_PROTOCOLS
+                || parts.headers.contains_key("x-accel-redirect")
+            {
+                return Err(ProxyError::UnsupportedResponse);
+            }
+            strip_connection_headers(&mut parts.headers)?;
+            parts.headers.remove(SERVER);
+            parts.headers.remove(DATE);
+            let controls = parts
+                .headers
+                .keys()
+                .filter(|h| h.as_str().starts_with("x-accel-"))
+                .cloned()
+                .collect::<Vec<_>>();
+            for header in controls {
+                parts.headers.remove(header);
+            }
+            let bytes = Limited::new(incoming, MAX_BODY)
+                .collect()
+                .await
+                .map_err(ProxyError::Body)?
+                .to_bytes();
+            Ok(Response::from_parts(parts, Full::new(bytes)))
+        };
+        tokio::pin!(recv);
+        tokio::select! {
+            result = &mut recv => result,
+            result = connection => { result?; recv.await }
+        }
+    }
+}
+
+fn strip_connection_headers(headers: &mut HeaderMap) -> Result<(), ProxyError> {
+    let names = headers
+        .get_all(CONNECTION)
+        .iter()
+        .flat_map(|value| {
+            value
+                .as_bytes()
+                .split(|b| *b == b',')
+                .map(<[u8]>::trim_ascii)
+        })
+        .filter(|value| !value.is_empty())
+        .map(HeaderName::from_bytes)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| ProxyError::ConnectionHeader)?;
+    for name in names {
+        headers.remove(name);
+    }
+    for field in [
+        "connection",
+        "keep-alive",
+        "proxy-connection",
+        "proxy-authorization",
+        "proxy-authenticate",
+        "te",
+        "trailer",
+        "transfer-encoding",
+        "upgrade",
+    ] {
+        headers.remove(field);
+    }
+    Ok(())
+}
+
+/// Failures before a complete response is available for the downstream client.
+#[derive(Debug, thiserror::Error)]
+pub enum ProxyError {
+    /// The caller supplied an oversized request body.
+    #[error("request body exceeds upstream buffer")]
+    RequestSize,
+    /// Only origin-form HTTP exchanges are supported.
+    #[error("invalid reverse proxy request target")]
+    RequestTarget,
+    /// A Connection field contains an invalid header name.
+    #[error("invalid connection option")]
+    ConnectionHeader,
+    /// The origin returned an unsupported protocol switch or internal redirect.
+    #[error("unsupported upstream response")]
+    UnsupportedResponse,
+    /// The total upstream exchange deadline elapsed.
+    #[error("upstream timed out")]
+    Timeout,
+    /// Connecting to the configured endpoint failed.
+    #[error("upstream socket: {0}")]
+    Socket(#[from] io::Error),
+    /// The HTTP exchange failed before the body completed.
+    #[error("upstream HTTP: {0}")]
+    Http(#[from] hyper::Error),
+    /// The origin exceeded the size limit or returned an incomplete body.
+    #[error("upstream body: {0}")]
+    Body(Box<dyn std::error::Error + Send + Sync>),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    #[tokio::test]
+    async fn post_through_one_origin_socket() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let origin = Origin::new(address, HeaderValue::from_static("backend.test"));
+        let backend = async {
+            let (mut io, _) = listener.accept().await.unwrap();
+            let mut input = Vec::new();
+            while !input.ends_with(b"\r\n\r\n") {
+                input.push(io.read_u8().await.unwrap());
+                assert!(input.len() < 8192);
+            }
+            let head = std::str::from_utf8(&input).unwrap();
+            assert!(head.starts_with("POST /item?q=%2f HTTP/1.0\r\n"));
+            for field in [
+                "host: backend.test",
+                "content-length: 4",
+                "connection: close",
+                "x-example: keep",
+            ] {
+                assert!(head.lines().any(|line| line == field), "{head}");
+            }
+            assert!(!head.contains("x-local"));
+            let mut body = [0; 4];
+            io.read_exact(&mut body).await.unwrap();
+            assert_eq!(body, *b"A\0\xffB");
+            io.write_all(b"HTTP/1.1 201 Created\r\nConnection: close, x-hidden\r\nX-Hidden: example\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n").await.unwrap();
+        };
+        let mut headers = HeaderMap::new();
+        headers.insert(CONNECTION, HeaderValue::from_static("x-local"));
+        headers.insert("x-local", HeaderValue::from_static("remove"));
+        headers.insert("x-example", HeaderValue::from_static("keep"));
+        let ((), resp) = tokio::join!(
+            backend,
+            origin.exchange(
+                Method::POST,
+                PathAndQuery::from_static("/item?q=%2f"),
+                headers,
+                Bytes::from_static(b"A\0\xffB")
+            )
+        );
+        let resp = resp.unwrap();
+        assert_eq!(resp.status(), StatusCode::CREATED);
+        assert_eq!(resp.headers().get_all("set-cookie").iter().count(), 2);
+        for field in ["x-hidden", "connection", "transfer-encoding"] {
+            assert!(!resp.headers().contains_key(field));
+        }
+        assert_eq!(resp.collect().await.unwrap().to_bytes(), "abc");
+    }
+
+    #[tokio::test]
+    async fn incomplete_body_does_not_become_a_successful_response() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = Origin::new(
+            listener.local_addr().unwrap(),
+            HeaderValue::from_static("localhost"),
+        );
+        let backend = async {
+            let (mut io, _) = listener.accept().await.unwrap();
+            let mut input = [0; 256];
+            assert!(io.read(&mut input).await.unwrap() > 0);
+            io.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 100\r\n\r\nabc")
+                .await
+                .unwrap();
+        };
+        let ((), resp) = tokio::join!(
+            backend,
+            origin.exchange(
+                Method::GET,
+                PathAndQuery::from_static("/"),
+                HeaderMap::new(),
+                Bytes::new()
+            )
+        );
+        assert!(resp.is_err());
+    }
+}

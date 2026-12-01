@@ -98,3 +98,12 @@ advisory checks cover both. [Upstream](https://github.com/nix-rust/nix)
 The HTTP runtime also uses the existing MIT-licensed nix 0.32.0 `process`
 feature on Linux and macOS for `posix_spawn` with file actions. This avoids
 running application code between fork and exec in a multithreaded daemon.
+
+## HTTP origin transport
+
+The proxy uses the HTTP/1 client feature of the existing Hyper 1.13.0 release
+and the existing Tokio adapter. This adds want 0.3.2 (published October 2026)
+and try-lock 0.2.5 (published December 2023) to the workspace lockfile. Both
+are MIT-licensed. try-lock has no runtime dependencies. The resolved graph
+passed cargo-deny and cargo-audit. [want upstream](https://github.com/seanmonstar/want) ·
+[try-lock upstream](https://github.com/seanmonstar/try-lock)

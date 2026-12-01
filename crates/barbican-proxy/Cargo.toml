@@ -10,3 +10,13 @@ description = "Barbican: HTTP reverse proxy, upstream pools, balancing and WebSo
 
 [lints]
 workspace = true
+
+[dependencies]
+http-body-util = "0.1.5"
+hyper = { version = "1.13.0", features = ["http1", "client"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "net", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["io-util", "rt"] }

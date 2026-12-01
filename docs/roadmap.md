@@ -45,8 +45,10 @@ rollback passed the macOS and Debian comparisons. Unprivileged standalone SIGUSR
 ### Phase 3 implementation status
 
 The nginx reference for literal HTTP `proxy_pass` now runs in CI. It checks
-what the origin receives and what the client receives from nginx. Compiling
-and serving these locations in Barbican is the next milestone.
+what the origin receives and what the client receives from nginx. The Rust
+origin transport passes local TCP tests for binary POST, chunked decoding,
+duplicate cookies and incomplete responses. Connecting the transport to the
+configuration compiler and request routing is the next milestone.
 
 ## Release requirements
 
