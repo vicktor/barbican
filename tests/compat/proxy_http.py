@@ -20,6 +20,12 @@ COOKIES = ["a=1; Path=/", "b=2; Path=/"]
 class Origin(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
+    def version_string(self):
+        return "fixture-origin/1"
+
+    def date_time_string(self, timestamp=None):
+        return "Wed, 01 Jan 2020 00:00:00 GMT"
+
     def respond(self):
         length = int(self.headers.get("Content-Length", 0))
         data = self.rfile.read(length)
@@ -30,6 +36,8 @@ class Origin(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(BODY)))
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("X-Origin", "backend")
+        self.send_header("X-Pad", "origin-pad")
+        self.send_header("X-Public", "ok")
         self.send_header("X-Example", self.headers.get("X-Example", ""))
         for value in COOKIES:
             self.send_header("Set-Cookie", value)
@@ -57,6 +65,24 @@ def concurrent_requests(port, backend):
     observed = [backend.requests.get(timeout=3) for _ in range(16)]
     assert all(r[:2] == ("GET", "/plain/private") for r in observed)
     assert {r[5] for r in observed} == {str(n) for n in range(16)}
+
+
+def response_headers(client, backend):
+    # Local hide and pass arrays replace their respective ancestors independently.
+    for path, origin, public, pad, server, origin_date, cookies in [
+            ("default", True, True, False, False, False, True),
+            ("parent", False, True, True, True, True, True),
+            ("hide", True, False, True, True, True, False),
+            ("pass", True, True, False, False, False, True)]:
+        client.request("GET", f"/headers/{path}")
+        response = client.getresponse()
+        assert response.status == 201 and response.read() == BODY
+        actual = (response.getheader("X-Origin") == "backend", response.getheader("X-Public") == "ok",
+                  response.getheader("X-Pad") == "origin-pad", response.getheader("Server") == "fixture-origin/1",
+                  response.getheader("Date") == "Wed, 01 Jan 2020 00:00:00 GMT",
+                  response.headers.get_all("Set-Cookie") == COOKIES)
+        assert actual == (origin, public, pad, server, origin_date, cookies), (path, actual)
+        assert backend.requests.get(timeout=3)[1] == f"/headers/{path}"
 
 
 def version_scopes(binary, name, base, port, authority, backend):
@@ -114,6 +140,20 @@ http {{
     server {{
         listen 127.0.0.1:{port};
         root html;
+        location = /headers/default {{ proxy_pass http://{authority}; }}
+        location /headers/ {{
+            proxy_hide_header X-Origin;
+            proxy_pass_header X-Pad;
+            proxy_pass_header Server;
+            proxy_pass_header Date;
+            location = /headers/parent {{ proxy_pass http://{authority}; }}
+            location = /headers/hide {{
+                proxy_hide_header X-Public;
+                proxy_hide_header Set-Cookie;
+                proxy_pass http://{authority};
+            }}
+            location = /headers/pass {{ proxy_pass_header X-Origin; proxy_pass http://{authority}; }}
+        }}
         location /modern/ {{
             proxy_http_version 1.1;
             location /modern/inherited/ {{ proxy_pass http://{authority}; }}
@@ -157,6 +197,7 @@ http {{
                     assert reply.status == 201 and reply.read() == BODY
                     actual = backend.requests.get(timeout=3)
                     assert actual[:5] == ("GET", path, version, authority, "close"), actual
+                response_headers(client, backend)
                 concurrent_requests(port, backend)
                 backend.shutdown()
                 backend.server_close()
@@ -167,7 +208,7 @@ http {{
         finally:
             backend.shutdown()
             server.join(timeout=3)
-    print(f"{name}: verified eleven serial and 16 concurrent origin requests, frontend connection reuse and refused upstream -> 502.")
+    print(f"{name}: verified fifteen serial and 16 concurrent origin requests, frontend connection reuse and refused upstream -> 502.")
 
 
 if __name__ == "__main__":

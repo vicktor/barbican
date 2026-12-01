@@ -28,7 +28,10 @@ impl Upstream {
             .remove::<Payload>()
             .map_or_else(Bytes::new, |p| p.0);
         let method = self.parts.method;
-        let origin = Origin::new(self.pass.endpoint, self.pass.host.clone());
+        let origin = Origin::new(self.pass.endpoint, self.pass.host.clone()).response_headers(
+            Arc::clone(&self.pass.hide_headers),
+            Arc::clone(&self.pass.pass_headers),
+        );
         let origin = if self.pass.http11 {
             origin.http11()
         } else {
@@ -55,7 +58,8 @@ impl Upstream {
         }
         response
             .headers_mut()
-            .insert(SERVER, HeaderValue::from_static("Barbican"));
+            .entry(SERVER)
+            .or_insert(HeaderValue::from_static("Barbican"));
         response
     }
 }

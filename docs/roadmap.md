@@ -49,7 +49,9 @@ location table. The differential observes the origin and the client for URI
 mapping, binary uploads, duplicate cookies, origin 404 and unavailable origin
 502. Simultaneous GETs to the same URI retain their own forwarded headers. The
 origin also sees the configured HTTP/1.0 or HTTP/1.1 version across inherited
-and overridden http, server and location settings.
+and overridden http, server and location settings. Response field filtering
+has differential coverage for independent hide/pass lists, precedence,
+duplicate cookies and forwarding the origin Server and Date.
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements

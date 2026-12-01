@@ -1,11 +1,16 @@
 //! Literal HTTP origin and optional replacement URI compiled at configuration time.
 use crate::{ConfigError, Directive, routing::Matcher, static_config::error};
-use http::{HeaderValue, uri::Authority};
+use http::{HeaderName, HeaderValue, uri::Authority};
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 
 /// Destination and optional prefix replacement for one proxy location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyPass {
+    /// Additional origin fields hidden from the client.
+    pub hide_headers: Arc<[HeaderName]>,
+    /// Origin fields to expose, overriding hidden fields.
+    pub pass_headers: Arc<[HeaderName]>,
     /// Use HTTP/1.1 on the origin socket (the nginx 1.28 default is HTTP/1.0).
     pub http11: bool,
     /// Upstream TCP socket selected by the configuration.
@@ -74,9 +79,48 @@ impl ProxyPass {
         };
         Ok(Self {
             http11: false,
+            hide_headers: Arc::default(),
+            pass_headers: Arc::default(),
             endpoint: SocketAddr::new(ip, port),
             host,
             replacement,
         })
     }
+}
+
+pub(crate) fn add_response_header(
+    list: &mut Option<Arc<Vec<HeaderName>>>,
+    node: &Directive,
+    bytes: &[u8],
+) -> Result<(), ConfigError> {
+    let name = HeaderName::from_bytes(bytes)
+        .map_err(|_| error(node, "specify a literal HTTP response field name"))?;
+    if matches!(
+        name.as_str(),
+        "connection"
+            | "proxy-connection"
+            | "upgrade"
+            | "keep-alive"
+            | "transfer-encoding"
+            | "content-length"
+            | "trailer"
+            | "te"
+            | "x-accel-redirect"
+    ) {
+        return Err(error(
+            node,
+            "choose an end-to-end response field other than framing or X-Accel-Redirect",
+        ));
+    }
+    let names = Arc::make_mut(list.get_or_insert_with(Arc::default));
+    if !names.contains(&name) {
+        if names.len() >= 128 {
+            return Err(error(
+                node,
+                "use at most 128 distinct response field names per list",
+            ));
+        }
+        names.push(name);
+    }
+    Ok(())
 }

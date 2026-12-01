@@ -611,6 +611,14 @@ fn compile_locations(
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
         proxy_pass: effective.proxy_pass.clone().map(|mut pass| {
             pass.http11 = effective.proxy_http11.unwrap_or(false);
+            pass.hide_headers = effective
+                .proxy_hide
+                .as_deref()
+                .map_or_else(Arc::default, |v| Arc::from(v.as_slice()));
+            pass.pass_headers = effective
+                .proxy_allow
+                .as_deref()
+                .map_or_else(Arc::default, |v| Arc::from(v.as_slice()));
             Arc::new(pass)
         }),
         return_rule: effective.return_rule.clone(),
@@ -756,6 +764,8 @@ struct FileSettings {
     recursive_error_pages: Option<bool>,
     proxy_pass: Option<crate::ProxyPass>,
     proxy_http11: Option<bool>,
+    proxy_hide: Option<Arc<Vec<http::HeaderName>>>,
+    proxy_allow: Option<Arc<Vec<http::HeaderName>>>,
     return_rule: Option<crate::ReturnRule>,
     try_files: Option<crate::TryFiles>,
     alias: Option<StaticAlias>,
@@ -773,6 +783,8 @@ impl FileSettings {
             try_files: self.try_files,
             proxy_pass: self.proxy_pass,
             proxy_http11: self.proxy_http11.or(parent.proxy_http11),
+            proxy_hide: self.proxy_hide.or_else(|| parent.proxy_hide.clone()),
+            proxy_allow: self.proxy_allow.or_else(|| parent.proxy_allow.clone()),
             return_rule: self.return_rule,
             error_logs: self.error_logs.or_else(|| parent.error_logs.clone()),
             error_pages: self.error_pages.or_else(|| parent.error_pages.clone()),
@@ -825,6 +837,12 @@ impl FileSettings {
         location: Option<&Matcher>,
     ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
+            b"proxy_hide_header" => {
+                crate::proxy_pass::add_response_header(&mut self.proxy_hide, node, argument(node)?)
+            }
+            b"proxy_pass_header" => {
+                crate::proxy_pass::add_response_header(&mut self.proxy_allow, node, argument(node)?)
+            }
             b"proxy_http_version" => {
                 let http11 = match argument(node)? {
                     b"1.0" => false,

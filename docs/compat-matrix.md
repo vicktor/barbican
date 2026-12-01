@@ -77,11 +77,11 @@ Startup always validates the complete serving configuration.
 | `proxy_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_cache*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_connect_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `proxy_hide_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `proxy_hide_header` | Supported within the stated scope | Hide literal end-to-end origin response fields in http, server or location. Local hide lists replace inherited hide lists. |
 | `proxy_http_version` | Supported within the stated scope | Upstream HTTP/1.0 (default) or HTTP/1.1, inherited from http, server and location. The default upstream Connection header remains close. |
 | `proxy_next_upstream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_pass` | Supported within the stated scope | Literal HTTP origins with numeric IP addresses in locations. Optional literal replacement paths in prefix and exact locations. Bounded buffered exchanges, fixed-length request bodies. |
-| `proxy_pass_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `proxy_pass_header` | Supported within the stated scope | Pass literal end-to-end origin fields, including Server and Date. Local pass lists replace inherited pass lists and take priority over hiding. |
 | `proxy_protocol` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_read_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_redirect` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

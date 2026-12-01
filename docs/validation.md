@@ -710,3 +710,10 @@ overriding the setting forwarded HTTP/1.0. A location inherited HTTP/1.1
 from its parent and a sibling explicitly selected HTTP/1.0. In all four
 requests the origin saw Connection: close. Both CLIs rejected an unsupported
 version and a duplicate declaration with `-t`.
+
+Four response-header locations shared the same origin. Both servers hid X-Pad,
+replaced the upstream Server and Date by default, and exposed those three
+fields when configured. A child hide list replaced the parent hide list and
+removed both Set-Cookie fields. A separate child pass list re-enabled a field
+hidden by its parent while restoring default filtering for Server, Date and
+X-Pad. Case-insensitive names and the two cookies were checked on the wire.

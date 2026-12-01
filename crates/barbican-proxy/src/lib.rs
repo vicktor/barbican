@@ -6,11 +6,11 @@ use hyper::{
     HeaderMap, Method, Request, Response, StatusCode, Version,
     body::Bytes,
     client::conn::http1,
-    header::{CONNECTION, CONTENT_LENGTH, DATE, EXPECT, HOST, HeaderName, HeaderValue, SERVER},
+    header::{CONNECTION, CONTENT_LENGTH, EXPECT, HOST, HeaderName, HeaderValue},
     http::uri::PathAndQuery,
 };
 use hyper_util::rt::TokioIo;
-use std::{io, net::SocketAddr, time::Duration};
+use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{net::TcpStream, time::timeout};
 
 /// Maximum buffered request or response body in the initial HTTP transport.
@@ -23,6 +23,8 @@ pub struct Origin {
     address: SocketAddr,
     host: HeaderValue,
     version: Version,
+    hide: Arc<[HeaderName]>,
+    pass: Arc<[HeaderName]>,
 }
 
 impl Origin {
@@ -33,6 +35,8 @@ impl Origin {
             address,
             host,
             version: Version::HTTP_10,
+            hide: Arc::default(),
+            pass: Arc::default(),
         }
     }
 
@@ -40,6 +44,14 @@ impl Origin {
     #[must_use]
     pub fn http11(mut self) -> Self {
         self.version = Version::HTTP_11;
+        self
+    }
+
+    /// Apply the effective response header lists from the current location.
+    #[must_use]
+    pub fn response_headers(mut self, hide: Arc<[HeaderName]>, pass: Arc<[HeaderName]>) -> Self {
+        self.hide = hide;
+        self.pass = pass;
         self
     }
 
@@ -97,16 +109,14 @@ impl Origin {
                 return Err(ProxyError::UnsupportedResponse);
             }
             strip_connection_headers(&mut parts.headers)?;
-            parts.headers.remove(SERVER);
-            parts.headers.remove(DATE);
-            let controls = parts
-                .headers
-                .keys()
-                .filter(|h| h.as_str().starts_with("x-accel-"))
-                .cloned()
-                .collect::<Vec<_>>();
-            for header in controls {
-                parts.headers.remove(header);
+            for header in DEFAULT_HIDDEN
+                .iter()
+                .copied()
+                .chain(self.hide.iter().map(HeaderName::as_str))
+            {
+                if !self.pass.iter().any(|name| name.as_str() == header) {
+                    parts.headers.remove(header);
+                }
             }
             let bytes = Limited::new(incoming, MAX_BODY)
                 .collect()
@@ -122,6 +132,17 @@ impl Origin {
         }
     }
 }
+
+const DEFAULT_HIDDEN: &[&str] = &[
+    "date",
+    "server",
+    "x-pad",
+    "x-accel-expires",
+    "x-accel-redirect",
+    "x-accel-limit-rate",
+    "x-accel-buffering",
+    "x-accel-charset",
+];
 
 fn strip_connection_headers(headers: &mut HeaderMap) -> Result<(), ProxyError> {
     let names = headers

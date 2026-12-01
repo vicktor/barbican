@@ -427,3 +427,10 @@ The first implementation accepts fixed-length request bodies. DNS names,
 TLS origins, WebSockets, upstream pools and streaming bodies are pending.
 Put `try_files` in a separate location that falls back to the proxy.
 Automatic proxy redirects and upstream-specific error handling are pending.
+
+Use `proxy_hide_header` to remove an end-to-end response field, and
+`proxy_pass_header` to expose one, including an upstream Server or Date.
+Declarations can repeat at http, server and location scope. Hide and pass
+lists inherit independently. A local list replaces its parent and a pass
+entry wins if both effective lists contain a name. Hiding Set-Cookie removes
+every occurrence. Transport framing and X-Accel-Redirect are reserved.
