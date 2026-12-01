@@ -230,3 +230,56 @@ fn quiet_mode_keeps_security_warnings() {
     assert!(stderr.contains("[warn]"));
     assert!(!stderr.contains("test is successful"));
 }
+
+#[test]
+fn history_lists_only_public_fields_and_never_initializes_the_store() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+
+    let tmp = TempDir::new();
+    let state = tmp.path().join("state");
+    let list = || {
+        Command::new(env!("CARGO_BIN_EXE_barbican"))
+            .args(["history", "--json", "--state-dir"])
+            .arg(&state)
+            .output()
+            .unwrap()
+    };
+    let empty = list();
+    assert!(empty.status.success());
+    assert_eq!(empty.stdout, b"[]\n");
+    assert!(!state.exists());
+    let history = state.join("history");
+    let entry = history.join("tx-1");
+    fs::create_dir_all(&entry).unwrap();
+    for dir in [&state, &history, &entry] {
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let file = entry.join("manifest.json");
+    fs::write(
+        &file,
+        br#"{"version":1,"id":"tx-1","status":"prepared","snapshots":["private-bytes"]}"#,
+    )
+    .unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    let result = list();
+    assert!(result.status.success());
+    assert_eq!(
+        result.stdout,
+        b"[{\"version\":1,\"id\":\"tx-1\",\"status\":\"prepared\"}]\n"
+    );
+
+    for invalid in [
+        br#"{"version":2,"id":"tx-1","status":"prepared"}"#.as_slice(),
+        br#"{"version":1,"id":"other","status":"prepared"}"#,
+        b"private-bytes",
+    ] {
+        fs::write(&file, invalid).unwrap();
+        let failure = list();
+        assert!(!failure.status.success());
+        assert_eq!(failure.stdout, b"");
+        assert!(!String::from_utf8_lossy(&failure.stderr).contains("private-bytes"));
+    }
+    fs::rename(&file, entry.join("original")).unwrap();
+    std::os::unix::fs::symlink("original", &file).unwrap();
+    assert!(!list().status.success());
+}

@@ -1,7 +1,10 @@
 # Administration contract (v1.0 target)
 
-This records the revised product requirements. The commands below are not yet
-implemented. Their libraries are reserved boundaries, not working services.
+The read-only `barbican history [--json] [--state-dir DIRECTORY]` command lists
+the public identifier, version and durable status of each transaction in identifier
+order. It defaults to `/var/lib/barbican` and leaves an absent store untouched.
+Invalid entries, unknown manifest versions and unsafe file modes fail the whole
+listing. The modifying commands below describe the v1.0 target.
 
 ## Shared mutation guarantees
 

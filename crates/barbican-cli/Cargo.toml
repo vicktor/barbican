@@ -23,3 +23,7 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 
 [target.'cfg(target_os = "linux")'.dependencies]
 nix = { version = "0.32.0", default-features = false, features = ["user", "process"] }
+
+[dependencies.barbican-admin]
+path = "../barbican-admin"
+version = "0.1.0-dev"

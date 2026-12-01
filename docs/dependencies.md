@@ -128,3 +128,9 @@ exceptions in deny.toml apply to these crates and the ISC/BSD validation
 dependencies. Cargo's release graph keeps the OpenSSL bans and uses the
 standard provider build. The reference test uses the openssl executable to
 create short-lived local certificates.
+
+
+The history reader uses serde 1.0.229 and serde_json 1.0.154 (MIT or
+Apache-2.0) from the Serde project to read and emit the approved JSON v1
+metadata. It decodes only public fields and caps manifest input at 1 MiB.
+[Serde](https://github.com/serde-rs/serde) · [serde_json](https://github.com/serde-rs/json)

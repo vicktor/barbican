@@ -1,4 +1,166 @@
-//! Site management, certificates, security profiles, audits and reversible transactions.
-//!
-//! Reserved boundary; implementation is scheduled in the product roadmap.
+//! Versioned configuration transaction history.
 #![forbid(unsafe_code)]
+
+use rustix::fs::{Dir, Mode, OFlags, open, openat};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::File,
+    io::{self, Read},
+    os::unix::fs::MetadataExt,
+    path::Path,
+};
+
+const MAX_MANIFEST: u64 = 1024 * 1024;
+const MAX_RECORDS: usize = 16_384;
+const DIRECTORY: OFlags = OFlags::RDONLY
+    .union(OFlags::DIRECTORY)
+    .union(OFlags::NOFOLLOW)
+    .union(OFlags::CLOEXEC);
+
+/// Administrative state could not be inspected safely.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Operating system error without file contents.
+    #[error("reading transaction history: {0}")]
+    Io(#[from] io::Error),
+    /// Malformed or unknown state; contents are deliberately excluded from diagnostics.
+    #[error("{0}")]
+    Invalid(&'static str),
+}
+
+impl From<rustix::io::Errno> for Error {
+    fn from(error: rustix::io::Errno) -> Self {
+        Self::Io(error.into())
+    }
+}
+
+/// Public fields from a v1 transaction manifest. Snapshots can contain secrets.
+#[derive(Serialize, Deserialize)]
+pub struct Record {
+    /// On-disk format version.
+    pub version: u32,
+    /// Unique directory name of the transaction.
+    pub id: String,
+    /// Last durable step.
+    pub status: Status,
+}
+
+/// Durable state of a configuration transaction.
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// Original files and intent are durable; changes may be in progress.
+    Prepared,
+    /// The new configuration passed validation, reload and a health check.
+    Committed,
+    /// The previous configuration was restored and checked.
+    RolledBack,
+}
+
+impl Status {
+    /// Stable human-readable status label.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Prepared => "prepared",
+            Self::Committed => "committed",
+            Self::RolledBack => "rolled_back",
+        }
+    }
+}
+
+fn private(file: &File, directory: bool) -> Result<(), Error> {
+    let meta = file.metadata()?;
+    if meta.uid() != rustix::process::geteuid().as_raw()
+        || meta.mode() & 0o077 != 0
+        || if directory {
+            !meta.is_dir()
+        } else {
+            !meta.is_file() || meta.nlink() != 1
+        }
+    {
+        return Err(Error::Invalid("expected private, owned history entries"));
+    }
+    Ok(())
+}
+
+fn read_record(history: &File, name: &std::ffi::CStr) -> Result<Record, Error> {
+    let id = name.to_bytes();
+    if id.is_empty()
+        || id.len() > 128
+        || !id
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return Err(Error::Invalid("invalid transaction directory name"));
+    }
+    let entry = File::from(openat(history, name, DIRECTORY, Mode::empty())?);
+    private(&entry, true)?;
+    let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let manifest = File::from(openat(&entry, "manifest.json", flags, Mode::empty())?);
+    private(&manifest, false)?;
+    let mut bytes = Vec::new();
+    manifest.take(MAX_MANIFEST + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_MANIFEST {
+        return Err(Error::Invalid("transaction manifest exceeded 1 MiB"));
+    }
+    let record: Record = serde_json::from_slice(&bytes)
+        .map_err(|_| Error::Invalid("invalid transaction manifest"))?;
+    if record.version != 1 {
+        return Err(Error::Invalid("unsupported transaction manifest version"));
+    }
+    if record.id.as_bytes() != id {
+        return Err(Error::Invalid(
+            "transaction identifier differs from its directory",
+        ));
+    }
+    Ok(record)
+}
+
+/// List public transaction metadata in identifier order. A fresh installation has an empty history.
+///
+/// # Errors
+/// Returns an error on unreadable, unsafe, oversized or incompatible state.
+pub fn history(state: &Path) -> Result<Vec<Record>, Error> {
+    let state = match open(state, DIRECTORY, Mode::empty()) {
+        Err(rustix::io::Errno::NOENT) => return Ok(Vec::new()),
+        other => File::from(other?),
+    };
+    let history = match openat(&state, "history", DIRECTORY, Mode::empty()) {
+        Err(rustix::io::Errno::NOENT) => return Ok(Vec::new()),
+        other => File::from(other?),
+    };
+    private(&history, true)?;
+    let mut records = Vec::new();
+    for entry in Dir::read_from(&history)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if matches!(name.to_bytes(), b"." | b"..") {
+            continue;
+        }
+        if records.len() >= MAX_RECORDS {
+            return Err(Error::Invalid("history exceeds 16384 records"));
+        }
+        records.push(read_record(&history, name)?);
+    }
+    records.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    Ok(records)
+}
+
+/// Write only public manifest fields.
+///
+/// # Errors
+/// Returns an I/O error when the destination cannot be written.
+pub fn write_history(records: &[Record], out: &mut impl io::Write, json: bool) -> io::Result<()> {
+    if json {
+        serde_json::to_writer(&mut *out, records).map_err(io::Error::other)?;
+        writeln!(out)
+    } else if records.is_empty() {
+        writeln!(out, "No configuration transactions.")
+    } else {
+        for record in records {
+            writeln!(out, "{} {}", record.id, record.status.label())?;
+        }
+        Ok(())
+    }
+}

@@ -117,6 +117,8 @@ The `ssl_protocols` comparison passed 18 handshakes across HTTP-level inheritanc
 
 Certbot 5.10.0 completed issuance, forced renewal and revocation against Pebble 2.10.3, with two distinct HTTP-01 challenges served by Barbican and a real symlinked Certbot lineage. The native ACME CLI and live staging gate remain open.
 
+The first implemented administration command, `history`, reads approved v1 manifests without opening snapshot contents. Its CLI tests cover JSON output, missing stores, incompatible records and symlinks.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

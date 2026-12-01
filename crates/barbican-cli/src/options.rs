@@ -9,6 +9,7 @@ pub enum Action {
     Version { verbose: bool },
     Help,
     Signal(String),
+    History { state: PathBuf, json: bool },
     Admin(String),
 }
 
@@ -31,9 +32,27 @@ impl Options {
         };
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
+            if arg == "history" {
+                let mut state = PathBuf::from("/var/lib/barbican");
+                let mut json = false;
+                while let Some(flag) = args.next() {
+                    if flag == "--json" {
+                        json = true;
+                    } else if flag == "--state-dir" {
+                        state = args
+                            .next()
+                            .ok_or("--state-dir requires a directory")?
+                            .into();
+                    } else {
+                        return Err("use history [--json] [--state-dir DIRECTORY]".into());
+                    }
+                }
+                options.action = Action::History { state, json };
+                return Ok(options);
+            }
             if let Some(
-                flag @ ("site" | "cert" | "secure" | "audit" | "doctor" | "history" | "rollback"
-                | "wizard" | "migrate" | "tunnel"),
+                flag @ ("site" | "cert" | "secure" | "audit" | "doctor" | "rollback" | "wizard"
+                | "migrate" | "tunnel"),
             ) = arg.to_str()
             {
                 options.action = Action::Admin(flag.into());
