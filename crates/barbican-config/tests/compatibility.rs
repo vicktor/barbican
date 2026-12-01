@@ -115,6 +115,19 @@ fn arbitrary_data_rows_are_not_reported_as_directives_or_secrets() {
 }
 
 #[test]
+fn table_errors_locate_rows_without_displaying_their_data() {
+    for declaration in ["map $host $label", "geo $label"] {
+        let config =
+            format!("events {{}} http {{ {declaration} {{\nprivate_key private_value extra; }} }}");
+        let doc = parse(Path::new("table.conf"), config.as_bytes()).unwrap();
+        let err = barbican_config::compile_static(&doc.directives, Path::new(".")).unwrap_err();
+        assert_eq!(err.span.start.line, 2);
+        assert!(err.message.contains("retain nginx"));
+        assert!(!err.message.contains("private_"));
+    }
+}
+
+#[test]
 fn matrix_matches_the_implemented_include_policy_and_static_scope() {
     let registry = compatibility::registry();
     assert_eq!(

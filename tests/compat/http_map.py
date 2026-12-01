@@ -42,6 +42,7 @@ http {{
     map $http_upgrade $connection_upgrade {{ default upgrade; '' close; }}
     map $arg_route $class {{
         include classification.map;
+        try_files $request_method;
         ~^item-(?<number>[0-9]+)$ item-$number;
         ~*^item- insensitive;
         ~^item fallback-regex;
@@ -83,6 +84,7 @@ http {{
             ("ITEM-007", "server.deep.other", "insensitive", "group:insensitive", "deep-prefix", "miss", None),
             ("item-other", "server.zz", "insensitive", "group:insensitive", "prefix", "miss", None),
             ("item", "regex-box", "fallback-regex", "group:fallback-regex", "regex", "miss", None),
+            ("try_files", "api.example.test", "GET", "group:GET", "exact-host", "miss", None),
             ("other", "none", "GET", "group:GET", "unknown", "miss", None),
         ]
         for upgrade in ("", "websocket"):
@@ -97,7 +99,7 @@ http {{
                     result = json.loads(response.read())
                     assert response.status == 200 and result == ["upgrade" if upgrade else "close", *expected], (
                         name, path, domain, result, expected)
-        print(f"{name}: verified 14 requests through six maps, including captures, wildcard precedence, chaining and empty fields.")
+        print(f"{name}: verified 16 requests through six maps, including captures, wildcard precedence, chaining and empty fields.")
 
 
 if __name__ == "__main__":

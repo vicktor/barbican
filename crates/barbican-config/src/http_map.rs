@@ -121,7 +121,7 @@ impl HttpMaps {
                 .as_ref()
                 .ok_or_else(|| error(node, "provide a map block"))?
             {
-                table.add(&maps, row)?;
+                table.add(&maps, node, row).map_err(|e| e.at_row(row))?;
             }
             maps.tables.push(Lookup::Map(Box::new(table)));
         }
@@ -193,16 +193,21 @@ impl HttpMaps {
 }
 
 impl Table {
-    fn add(&mut self, maps: &HttpMaps, node: &Directive) -> Result<(), ConfigError> {
-        let key = node.name.value.as_slice();
-        if node.children.is_some() {
+    fn add(
+        &mut self,
+        maps: &HttpMaps,
+        node: &Directive,
+        row: &Directive,
+    ) -> Result<(), ConfigError> {
+        let key = row.name.value.as_slice();
+        if row.children.is_some() {
             return Err(error(node, "use key/value rows terminated with semicolons"));
         }
-        if key == b"hostnames" && node.arguments.is_empty() && self.values.is_empty() {
+        if key == b"hostnames" && row.arguments.is_empty() && self.values.is_empty() {
             self.hosts = Some(routing::Names::default());
             return Ok(());
         }
-        let [value] = node.arguments.as_slice() else {
+        let [value] = row.arguments.as_slice() else {
             return Err(error(
                 node,
                 "use a map key and value, or place hostnames before the rows",

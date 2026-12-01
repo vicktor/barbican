@@ -45,6 +45,13 @@ pub struct ConfigError {
 }
 
 impl ConfigError {
+    pub(crate) fn at_row(self, row: &Directive) -> Self {
+        Self {
+            span: row.name.span.clone(),
+            ..self
+        }
+    }
+
     pub(crate) fn new(message: impl Into<String>, span: Span) -> Self {
         Self {
             message: message.into(),

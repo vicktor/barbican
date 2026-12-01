@@ -21,40 +21,7 @@ impl Geo {
             .as_ref()
             .ok_or_else(|| error(node, "provide a geo block with CIDR rows"))?;
         for row in children {
-            let [value] = row.arguments.as_slice() else {
-                return Err(error(
-                    row,
-                    "use a numeric network and value, default VALUE or delete NETWORK",
-                ));
-            };
-            if row.children.is_some() {
-                return Err(error(row, "terminate each geo row with a semicolon"));
-            }
-            if row.name.value == b"default" {
-                for ip in [
-                    IpAddr::V4(Ipv4Addr::UNSPECIFIED),
-                    IpAddr::V6(Ipv6Addr::UNSPECIFIED),
-                ] {
-                    rows.insert(Network::at(ip, 0), value.value.clone());
-                }
-            } else if row.name.value == b"delete" {
-                let key = Network::parse(&value.value)
-                    .ok_or_else(|| error(row, "delete a numeric network from the geo table"))?;
-                if rows.remove(&key).is_none() {
-                    return Err(error(
-                        row,
-                        "delete a network already defined in this geo table",
-                    ));
-                }
-            } else {
-                let key = Network::parse(&row.name.value).ok_or_else(|| {
-                    error(
-                        row,
-                        "use numeric IPv4 or IPv6 addresses and CIDRs as geo keys",
-                    )
-                })?;
-                rows.insert(key, value.value.clone());
-            }
+            Self::add_row(&mut rows, node, row).map_err(|e| e.at_row(row))?;
         }
         let mut v4_prefixes = Vec::new();
         let mut v6_prefixes = Vec::new();
@@ -76,6 +43,48 @@ impl Geo {
             v4_prefixes,
             v6_prefixes,
         })
+    }
+
+    fn add_row(
+        rows: &mut HashMap<Network, Vec<u8>>,
+        node: &Directive,
+        row: &Directive,
+    ) -> Result<(), ConfigError> {
+        let [value] = row.arguments.as_slice() else {
+            return Err(error(
+                node,
+                "use a numeric network and value, default VALUE or delete NETWORK",
+            ));
+        };
+        if row.children.is_some() {
+            return Err(error(node, "terminate each geo row with a semicolon"));
+        }
+        if row.name.value == b"default" {
+            for ip in [
+                IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+                IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+            ] {
+                rows.insert(Network::at(ip, 0), value.value.clone());
+            }
+        } else if row.name.value == b"delete" {
+            let key = Network::parse(&value.value)
+                .ok_or_else(|| error(node, "delete a numeric network from the geo table"))?;
+            if rows.remove(&key).is_none() {
+                return Err(error(
+                    node,
+                    "delete a network already defined in this geo table",
+                ));
+            }
+        } else {
+            let key = Network::parse(&row.name.value).ok_or_else(|| {
+                error(
+                    node,
+                    "use numeric IPv4 or IPv6 addresses and CIDRs as geo keys",
+                )
+            })?;
+            rows.insert(key, value.value.clone());
+        }
+        Ok(())
     }
 
     pub(crate) fn select(&self, source: &[u8]) -> &[u8] {

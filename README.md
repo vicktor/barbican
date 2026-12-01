@@ -45,7 +45,7 @@ fragmented text, binary frames and ping/pong, then completed the WebSocket
 close handshake during `-s quit`. Both servers logged 76,842 tunneled bytes.
 
 Use `map` in the HTTP block to derive upstream headers, including the WebSocket
-`Connection` field. Fourteen requests through six maps produced the same
+`Connection` field. Sixteen requests through six maps produced the same
 origin headers on both servers. Upstream `hash` can also read a map result
 to choose a backend. [Map comparison](docs/validation.md#http-map-reference)
 

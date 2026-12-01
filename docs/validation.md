@@ -969,13 +969,13 @@ downstream after the 101 response head.
 
 ### HTTP map reference
 
-On macOS and Debian arm64, fourteen requests exercised the same six maps on nginx 1.28.0
+On macOS and Debian arm64, sixteen requests exercised the same six maps on nginx 1.28.0
 and Barbican. The origin observed the value of Connection with and without a client
 upgrade, an exact case-insensitive match from an included file, an empty
 key, an absent default, a named regex capture, ordered regexes, a composite
 source, and the result of a second map keyed by the first. Hostname cases
 distinguish an exact name, the longest leading or trailing wildcard, and
-regex fallback. Both origins received the same selected field values.
+regex fallback. A data key spelled `try_files` also expanded the request method. Both origins received the same selected field values.
 [Executable comparison](../tests/compat/http_map.py)
 
 ### Trusted client address reference

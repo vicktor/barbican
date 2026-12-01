@@ -86,7 +86,7 @@ Both daemons passed the [response buffering comparison](validation.md#origin-res
 
 HTTP/1.1 WebSocket tunnels passed the [paired comparison](validation.md#websocket-upgrade-reference) for handshake and rejection, cached-origin upgrade, bidirectional frames, upstream occupancy, idle timeout, byte accounting and graceful shutdown.
 
-HTTP maps now supply upstream request headers. The [paired map comparison](validation.md#http-map-reference) covers exact, wildcard and regex selection, includes, captures, chaining and empty fields. The WebSocket comparison also uses a mapped Connection header. Both upstream hash algorithms accept map-derived key fragments and match the reference peer for each tested request.
+HTTP maps now supply upstream request headers. The [paired map comparison](validation.md#http-map-reference) covers exact, wildcard and regex selection, includes, captures, chaining and empty fields. Invalid map and geo rows retain their source location and omit row keys and values from diagnostics. The WebSocket comparison also uses a mapped Connection header. Both upstream hash algorithms accept map-derived key fragments and match the reference peer for each tested request.
 
 Numeric trust lists, header selection and recursive real IP lookup passed the [paired comparison](validation.md#trusted-client-address-reference) for effective client identity, original peer and combined logs. HTTP listeners support PROXY protocol v1/v2 metadata and per-virtual-server trust on persistent connections. Both daemons passed the [load balancer comparison](validation.md#http-listener-proxy-protocol).
 
