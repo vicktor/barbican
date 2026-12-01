@@ -92,3 +92,28 @@ excluded from CGI header variables. Configure PHP settings in the pool.
 Barbican rejects `PHP_VALUE`, `PHP_ADMIN_VALUE` and `HTTP_PROXY` parameters.
 Named FastCGI caches isolate groups and configuration generations. A failed or cancelled exchange closes the socket, including after a partially written POST. Only a validated reply permits reuse. Each request still verifies its script. Malformed or oversized replies fail the exchange. FastCGI stderr stays out of
 the HTTP response. [Exchange limits](configuration.md#serve-php-directly-with-php-fpm)
+
+## Linux static sandbox
+
+Place `barbican_sandbox on;` in the main configuration or supply
+`-g 'barbican_sandbox on;'` when sharing site configuration with nginx. Run
+`barbican -t` with the same options and service identity as the daemon. Both
+the checker and the server require kernel enforcement of Landlock ABI 3 and
+seccomp filters. The default is off, including on macOS.
+
+Keep the main configuration and all includes together, for example in
+`/etc/barbican`. Put site content under a dedicated root, logs under a private
+log directory and the PID under a private runtime directory. The daemon needs
+ordinary Unix permissions on each resource. Every file in a granted directory
+inherits that directory's sandbox access. Keep unrelated data outside it.
+
+Signal-based reload can replace an include within the existing configuration
+tree. Reopen can create a fresh log after rotation. Restart when changing a
+granted directory or atomically replacing a credential granted as an individual
+file outside a read tree. A rejected reload preserves the active generation.
+
+This profile serves static HTTP and TLS with signal control. Use an external
+renewal process and a foreground supervisor. The packaged notification and
+control-socket setup, proxying, PHP-FPM, online OCSP, in-process ACME and
+offline deployment probes require further sandbox profiles. Use a supervised
+restart for binary upgrades. [Permission model](adr/039-linux-static-sandbox.md)

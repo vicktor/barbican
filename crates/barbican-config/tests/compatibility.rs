@@ -137,6 +137,7 @@ const SUPPORTED_DIRECTIVES: &[&str] = &[
     "barbican_acme",
     "barbican_acme_email",
     "barbican_compat",
+    "barbican_sandbox",
     "default_type",
     "deny",
     "error_log",

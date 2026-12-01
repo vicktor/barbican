@@ -30,7 +30,13 @@ impl LoadedConfig {
     /// # Errors
     /// Returns a located error for an invalid serving configuration.
     pub fn compile(&self, prefix: &Path) -> Result<crate::StaticConfig, ConfigError> {
-        crate::static_config::compile_with_directory(&self.directives, prefix, &self.config_dir)
+        let config = crate::static_config::compile_with_directory(
+            &self.directives,
+            prefix,
+            &self.config_dir,
+        )?;
+        self.check_sandbox_sources(&config)?;
+        Ok(config)
     }
 
     /// Check the expanded tree using the same path resolution as serving.
@@ -41,7 +47,36 @@ impl LoadedConfig {
         &self,
         prefix: &Path,
     ) -> Result<crate::compatibility::Validation, ConfigError> {
-        crate::compatibility::validate_with_directory(&self.directives, prefix, &self.config_dir)
+        let result = crate::compatibility::validate_with_directory(
+            &self.directives,
+            prefix,
+            &self.config_dir,
+        )?;
+        if let Some(config) = &result.static_config {
+            self.check_sandbox_sources(config)?;
+        }
+        Ok(result)
+    }
+
+    fn check_sandbox_sources(&self, config: &crate::StaticConfig) -> Result<(), ConfigError> {
+        let Some(dir) = &config.sandbox_dir else {
+            return Ok(());
+        };
+        let dir = dir.canonicalize();
+        for source in &self.sources {
+            if !dir.as_ref().is_ok_and(|base| {
+                source
+                    .path
+                    .canonicalize()
+                    .is_ok_and(|p| p.starts_with(base))
+            }) {
+                return Err(ConfigError::new(
+                    "place sandboxed includes under the main configuration directory",
+                    initial_span(source.path.clone()),
+                ));
+            }
+        }
+        Ok(())
     }
 }
 

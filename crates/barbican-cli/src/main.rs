@@ -50,35 +50,7 @@ fn run() -> Result<(), String> {
         Action::OfflineProbe(ref name, ref path) => {
             managed::verify::offline_child(&options, name, path).map_err(|e| e.to_string())
         }
-        Action::Run => {
-            #[cfg(target_os = "linux")]
-            credentials::protect_daemon().map_err(|e| e.to_string())?;
-            let config = load_static(&options)?;
-            let startup = credentials::prepare(&config, true).map_err(|e| e.to_string())?;
-            let initial_user = config.user.clone();
-            tracing_subscriber::fmt()
-                .with_writer(io::stderr)
-                .with_target(false)
-                .try_init()
-                .map_err(|e| e.to_string())?;
-            let policy = managed::schedule::start(&options).map_err(|e| e.to_string())?;
-            barbican_http::serve_cli_with_policy(
-                config,
-                startup.listeners,
-                startup.dropped,
-                policy,
-                move || {
-                    let next = load_static(&options).map_err(io::Error::other)?;
-                    if startup.dropped && next.user != initial_user {
-                        return Err(io::Error::other(
-                            "changing the service account requires a restart",
-                        ));
-                    }
-                    Ok(next)
-                },
-            )
-            .map_err(|e| e.to_string())
-        }
+        Action::Run => run_daemon(options),
         Action::Signal(ref signal) => {
             use barbican_control::Command;
             let command = match signal.as_str() {
@@ -133,6 +105,46 @@ fn run() -> Result<(), String> {
             "administration command {command} is not implemented (see the roadmap); no changes were made"
         )),
     }
+}
+
+fn run_daemon(options: Options) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    credentials::protect_daemon().map_err(|e| e.to_string())?;
+    let config = load_static(&options)?;
+    let startup = credentials::prepare(&config, true).map_err(|e| e.to_string())?;
+    let initial_user = config.user.clone();
+    tracing_subscriber::fmt()
+        .with_writer(io::stderr)
+        .with_target(false)
+        .try_init()
+        .map_err(|e| e.to_string())?;
+    let policy = config
+        .sandbox_dir
+        .is_none()
+        .then(|| managed::schedule::start(&options))
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let load = move || {
+        let next = load_static(&options).map_err(io::Error::other)?;
+        if startup.dropped && next.user != initial_user {
+            return Err(io::Error::other(
+                "changing the service account requires a restart",
+            ));
+        }
+        Ok(next)
+    };
+    if let Some(policy) = policy {
+        barbican_http::serve_cli_with_policy(
+            config,
+            startup.listeners,
+            startup.dropped,
+            policy,
+            load,
+        )
+    } else {
+        barbican_http::serve_cli(config, startup.listeners, startup.dropped, load)
+    }
+    .map_err(|e| e.to_string())
 }
 
 fn load_static(options: &Options) -> Result<barbican_config::StaticConfig, String> {
@@ -199,6 +211,7 @@ fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
     }
     if let Some(compiled) = &validation.static_config {
         credentials::prepare(compiled, false).map_err(|e| e.to_string())?;
+        barbican_http::check_sandbox(compiled).map_err(|e| e.to_string())?;
         barbican_control::check_pid(&compiled.pid_path)
             .map_err(|e| format!("PID file {}: {e}", compiled.pid_path.display()))?;
         barbican_http::check_tls(compiled).map_err(|e| e.to_string())?;

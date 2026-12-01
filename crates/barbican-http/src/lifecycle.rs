@@ -119,6 +119,12 @@ pub async fn verify_offline(
     listeners: Vec<std::net::TcpListener>,
     check: impl Future<Output = io::Result<()>>,
 ) -> Result<(), ServeError> {
+    if config.sandbox_dir.is_some() {
+        return Err(io::Error::other(
+            "sandboxed sites require a running daemon for deployment health checks",
+        )
+        .into());
+    }
     config.acme.enabled = false;
     let generation = Generation::prepare(
         config,
@@ -226,6 +232,17 @@ fn serve_process(
     binary: Option<super::upgrade::Binary>,
     policy: Option<PolicySender>,
 ) -> Result<(), ServeError> {
+    let sandbox = super::sandbox::Policy::install(&config)?;
+    let binary = binary.filter(|_| sandbox.is_none());
+    let load = move || {
+        let next = load()?;
+        if super::sandbox::Policy::derive(&next)? != sandbox {
+            return Err(io::Error::other(
+                "changing sandbox permissions requires a restart",
+            ));
+        }
+        Ok(next)
+    };
     let mut prebound = super::listeners::Prebound::new();
     for socket in listeners {
         if prebound.insert(socket.local_addr()?, socket).is_some() {

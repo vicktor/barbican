@@ -67,6 +67,8 @@ fn acme_policy(nodes: &[Directive]) -> Result<AcmePolicy, ConfigError> {
 /// Compiled HTTP listeners, virtual servers and their shared file policies.
 #[derive(Debug, Clone)]
 pub struct StaticConfig {
+    /// Main configuration directory to confine for an explicitly sandboxed daemon.
+    pub sandbox_dir: Option<PathBuf>,
     /// Per-address rate zones in declaration order.
     pub rate_zones: Vec<crate::RateZone>,
     /// Per-client concurrent request zones.
@@ -427,13 +429,36 @@ const TLS_POLICY_DIRECTIVES: &[&[u8]] = &[
     b"ssl_dhparam",
 ];
 
+fn sandbox_directory(
+    nodes: &[Directive],
+    config_dir: &Path,
+) -> Result<Option<PathBuf>, ConfigError> {
+    let mut sandbox = None;
+    for node in nodes.iter().filter(|n| n.name.value == b"barbican_sandbox") {
+        set_flag(&mut sandbox, node)?;
+        if sandbox == Some(true) && !nodes.iter().any(|n| n.name.value == b"http") {
+            return Err(error(
+                node,
+                "add an http server to derive sandbox permissions",
+            ));
+        }
+        if sandbox == Some(true) && !cfg!(target_os = "linux") {
+            return Err(error(
+                node,
+                "barbican_sandbox on requires Linux; use off on this host",
+            ));
+        }
+    }
+    Ok(sandbox.unwrap_or(false).then(|| config_dir.to_owned()))
+}
+
 pub(crate) fn compile_optional(
     nodes: &[Directive],
     prefix: &Path,
     config_dir: &Path,
 ) -> Result<Option<StaticConfig>, ConfigError> {
+    let sandbox_dir = sandbox_directory(nodes, config_dir)?;
     let pid_path = pid_path(nodes, prefix)?;
-    let user = daemon_user(nodes)?;
     let mut state = CompileState {
         config_dir: config_dir.to_owned(),
         ..CompileState::default()
@@ -516,12 +541,13 @@ pub(crate) fn compile_optional(
         return Err(error(http, "add a server block inside http"));
     }
     Ok(Some(StaticConfig {
+        sandbox_dir,
         rate_zones: state.rate_zones,
         connection_zones: state.connection_zones,
         acme: acme_policy(nodes)?,
         maps: state.maps,
         daemon_logs,
-        user,
+        user: daemon_user(nodes)?,
         pid_path,
         listeners,
         files,
@@ -761,6 +787,7 @@ fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
             b"barbican_compat"
             | b"barbican_acme"
             | b"barbican_acme_email"
+            | b"barbican_sandbox"
             | b"worker_processes"
             | b"pid"
             | b"user"

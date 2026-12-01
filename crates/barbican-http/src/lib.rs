@@ -27,6 +27,8 @@ mod redirect;
 mod representation;
 mod returned;
 mod routing;
+mod sandbox;
+pub use sandbox::check_sandbox;
 mod static_policy;
 mod systemd;
 mod transport;

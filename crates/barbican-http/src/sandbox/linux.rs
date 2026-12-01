@@ -1,0 +1,210 @@
+use super::{Access, Policy, fs, io};
+use landlock::{
+    ABI, Access as _, AccessFs, CompatLevel, Compatible, PathBeneath, PathFd, Ruleset, RulesetAttr,
+    RulesetCreatedAttr, RulesetStatus,
+};
+use nix::libc;
+use seccompiler::{BpfProgram, SeccompAction, SeccompFilter};
+use std::collections::BTreeMap;
+
+impl Policy {
+    pub(super) fn enforce(&self) -> io::Result<()> {
+        if fs::read_dir("/proc/self/task")?
+            .collect::<io::Result<Vec<_>>>()?
+            .len()
+            != 1
+        {
+            return Err(io::Error::other(
+                "install barbican_sandbox before creating threads",
+            ));
+        }
+        let filter = syscalls()?;
+        let required =
+            |e| io::Error::other(format!("barbican_sandbox requires Landlock ABI 3: {e}"));
+        let mut rules = Ruleset::default()
+            .set_compatibility(CompatLevel::HardRequirement)
+            .handle_access(AccessFs::from_all(ABI::V3))
+            .map_err(required)?
+            .create()
+            .map_err(required)?;
+        for (path, (access, dev, ino)) in &self.paths {
+            let rights = match access {
+                Access::ReadFile => AccessFs::ReadFile.into(),
+                Access::ReadTree => AccessFs::ReadFile | AccessFs::ReadDir,
+                Access::Log => AccessFs::WriteFile | AccessFs::MakeReg,
+                Access::Pid => {
+                    AccessFs::WriteFile
+                        | AccessFs::ReadFile
+                        | AccessFs::MakeReg
+                        | AccessFs::RemoveFile
+                        | AccessFs::Truncate
+                }
+            };
+            let fd = PathFd::new(path).map_err(io::Error::other)?;
+            let stat = rustix::fs::fstat(&fd)?;
+            if (stat.st_dev, stat.st_ino) != (*dev, *ino) {
+                return Err(io::Error::other("sandbox path changed before installation"));
+            }
+            rules = rules
+                .add_rule(PathBeneath::new(fd, rights))
+                .map_err(required)?;
+        }
+        let status = rules.restrict_self().map_err(required)?;
+        if status.ruleset != RulesetStatus::FullyEnforced || !status.no_new_privs {
+            return Err(io::Error::other("Landlock policy was not fully enforced"));
+        }
+        seccompiler::apply_filter(&filter)
+            .map_err(|e| io::Error::other(format!("installing seccomp: {e}")))
+    }
+}
+
+// Default-deny on the native ABI. Tokio needs threads, epoll, signals and TCP listeners.
+// Filesystem access through openat is further constrained by the Landlock domain.
+const BASE_CALLS: &[i64] = &[
+    libc::SYS_read,
+    libc::SYS_write,
+    libc::SYS_readv,
+    libc::SYS_writev,
+    libc::SYS_close,
+    libc::SYS_openat,
+    libc::SYS_fstat,
+    libc::SYS_newfstatat,
+    libc::SYS_statx,
+    libc::SYS_lseek,
+    libc::SYS_pread64,
+    libc::SYS_ftruncate,
+    libc::SYS_flock,
+    libc::SYS_fcntl,
+    libc::SYS_unlinkat,
+    libc::SYS_readlinkat,
+    libc::SYS_getdents64,
+    libc::SYS_getcwd,
+    libc::SYS_dup,
+    libc::SYS_socketpair,
+    libc::SYS_bind,
+    libc::SYS_listen,
+    libc::SYS_accept4,
+    libc::SYS_getsockname,
+    libc::SYS_getpeername,
+    libc::SYS_getsockopt,
+    libc::SYS_setsockopt,
+    libc::SYS_shutdown,
+    libc::SYS_recvfrom,
+    libc::SYS_recvmsg,
+    libc::SYS_sendto,
+    libc::SYS_sendmsg,
+    libc::SYS_epoll_create1,
+    libc::SYS_epoll_ctl,
+    libc::SYS_epoll_pwait,
+    libc::SYS_eventfd2,
+    libc::SYS_pipe2,
+    libc::SYS_ppoll,
+    libc::SYS_mmap,
+    libc::SYS_mprotect,
+    libc::SYS_munmap,
+    libc::SYS_mremap,
+    libc::SYS_madvise,
+    libc::SYS_brk,
+    libc::SYS_set_tid_address,
+    libc::SYS_set_robust_list,
+    libc::SYS_rseq,
+    libc::SYS_futex,
+    libc::SYS_sched_yield,
+    libc::SYS_sched_getaffinity,
+    libc::SYS_getcpu,
+    libc::SYS_restart_syscall,
+    libc::SYS_rt_sigaction,
+    libc::SYS_rt_sigprocmask,
+    libc::SYS_rt_sigreturn,
+    libc::SYS_sigaltstack,
+    libc::SYS_clock_gettime,
+    libc::SYS_clock_nanosleep,
+    libc::SYS_nanosleep,
+    libc::SYS_gettimeofday,
+    libc::SYS_getrandom,
+    libc::SYS_getpid,
+    libc::SYS_gettid,
+    libc::SYS_getuid,
+    libc::SYS_geteuid,
+    libc::SYS_getgid,
+    libc::SYS_getegid,
+    libc::SYS_prlimit64,
+    libc::SYS_exit,
+    libc::SYS_exit_group,
+];
+
+fn syscalls() -> io::Result<BpfProgram> {
+    let mut rules: BTreeMap<_, _> = BASE_CALLS
+        .iter()
+        .copied()
+        .map(|n| (n, Vec::new()))
+        .collect();
+    #[cfg(target_arch = "x86_64")]
+    rules.extend(
+        [
+            libc::SYS_open,
+            libc::SYS_stat,
+            libc::SYS_lstat,
+            libc::SYS_readlink,
+            libc::SYS_unlink,
+            libc::SYS_poll,
+            libc::SYS_epoll_wait,
+            libc::SYS_arch_prctl,
+            libc::SYS_getrlimit,
+        ]
+        .into_iter()
+        .map(|n| (n, Vec::new())),
+    );
+    restrict_arguments(&mut rules)?;
+    // ENOSYS also lets libc fall back from clone3 to clone for pthread_create.
+    let arch = std::env::consts::ARCH
+        .try_into()
+        .map_err(io::Error::other)?;
+    SeccompFilter::new(
+        rules,
+        SeccompAction::Errno(libc::ENOSYS.cast_unsigned()),
+        SeccompAction::Allow,
+        arch,
+    )
+    .map_err(io::Error::other)?
+    .try_into()
+    .map_err(io::Error::other)
+}
+
+fn restrict_arguments(rules: &mut BTreeMap<i64, Vec<seccompiler::SeccompRule>>) -> io::Result<()> {
+    use seccompiler::{
+        SeccompCmpArgLen::Dword,
+        SeccompCmpOp::{Eq, MaskedEq},
+        SeccompCondition, SeccompRule,
+    };
+    let condition =
+        |index, op, value| SeccompCondition::new(index, Dword, op, value).map_err(io::Error::other);
+    let rule = |conds| SeccompRule::new(conds).map_err(io::Error::other);
+    let thread = u64::from(libc::CLONE_THREAD.cast_unsigned());
+    rules.insert(
+        libc::SYS_clone,
+        vec![rule(vec![condition(0, MaskedEq(thread), thread)?])?],
+    );
+    // The PID lifecycle checks whether a stale PID still exists with signal zero.
+    rules.insert(libc::SYS_kill, vec![rule(vec![condition(1, Eq, 0)?])?]);
+    let mut sockets = Vec::new();
+    for family in [libc::AF_INET, libc::AF_INET6] {
+        sockets.push(rule(vec![
+            condition(0, Eq, u64::from(family.cast_unsigned()))?,
+            condition(
+                1,
+                MaskedEq(0xf),
+                u64::from(libc::SOCK_STREAM.cast_unsigned()),
+            )?,
+        ])?);
+    }
+    rules.insert(libc::SYS_socket, sockets);
+    rules.insert(
+        libc::SYS_ioctl,
+        vec![
+            rule(vec![condition(1, Eq, libc::FIONBIO)?])?,
+            rule(vec![condition(1, Eq, libc::FIONREAD)?])?,
+        ],
+    );
+    Ok(())
+}
