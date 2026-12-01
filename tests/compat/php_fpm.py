@@ -71,6 +71,37 @@ php_admin_flag[expose_php] = off
             proc.wait(timeout=5)
 
 
+def verify_socket_replacement(php_fpm, base, active, sandboxed, get_status, cmd):
+    other = base / "other.sock"
+    saved = base / "original.sock"
+    pool_dir = base / "second-pool"
+    pool_dir.mkdir(exist_ok=True)
+    with pool(php_fpm, pool_dir, str(other), True):
+        # Both sockets accept connections from the frontend UID.
+        with socket.socket(socket.AF_UNIX) as probe:
+            probe.connect(str(other))
+        active.rename(saved)
+        try:
+            other.rename(active)
+            try:
+                assert get_status() == (502 if sandboxed else 201)
+                if sandboxed:
+                    log = base / "logs/error.log"
+                    offset = log.stat().st_size
+                    subprocess.run([*cmd, "-s", "reload"], check=True, capture_output=True, timeout=5)
+                    for _ in range(150):
+                        if b"changing sandbox permissions requires a restart" in log.read_bytes()[offset:]:
+                            break
+                        time.sleep(.025)
+                    else:
+                        raise AssertionError("reload accepted a replacement PHP pool inode")
+            finally:
+                active.rename(other)
+        finally:
+            saved.rename(active)
+        assert get_status() == 201
+
+
 def exercise(args):
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="bc-php-") as tmp:
         base = Path(tmp).resolve()
@@ -95,14 +126,19 @@ def exercise(args):
             conn.request(method, path, body, headers={"Host": "app.test", **(headers or {})})
             resp = conn.getresponse()
             return resp.status, resp.headers, resp.read()
+        # A bound socket with no listener yields 502 while still naming a real inode.
+        stale = base / "inactive.sock"
+        with socket.socket(socket.AF_UNIX) as inactive:
+            inactive.bind(str(stale))
         for unix in (True, False):
             addr = str(base / "fpm.sock") if unix else f"127.0.0.1:{tcp}"
             upstream = "unix:" + addr if unix else addr
+            inactive_endpoint = f"unix:{stale}" if unix else f"127.0.0.1:{unavailable}"
             shared = base / "site-locations.conf"
             shared.write_text(rf"""
                 location / {{ try_files $uri $uri/ /index.php?$query_string; }}
                 location /indexed/ {{ fastcgi_hide_header Set-Cookie; include fastcgi_params; fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name; fastcgi_index index.php; fastcgi_pass {upstream}; }}
-                location = /unavailable.php {{ include fastcgi.conf; fastcgi_pass 127.0.0.1:{unavailable}; }}
+                location = /unavailable.php {{ include fastcgi.conf; fastcgi_pass {inactive_endpoint}; }}
                 location ~ \.php(/|$) {{ include snippets/fastcgi-php.conf; fastcgi_pass {upstream}; }}
             """)
             limits = "" if unix else "limit_conn_zone $binary_remote_addr zone=php:1m; limit_conn php 8;"
@@ -115,12 +151,12 @@ def exercise(args):
             expected = []
             with pool(args.php_fpm, base, addr, unix):
                 profiles = [(args.nginx, False), (args.barbican, False)]
-                if args.sandbox_tcp and not unix:
+                if (args.sandbox_unix if unix else args.sandbox_tcp):
                     profiles.append((args.barbican, True))
                 for binary, sandboxed in profiles:
                     active = config
                     if sandboxed:
-                        directory = base / "conf"
+                        directory = base / ("conf-unix" if unix else "conf-tcp")
                         shutil.copytree(SHARED, directory)
                         shutil.copyfile(shared, directory / shared.name)
                         active = directory / config.name
@@ -187,7 +223,10 @@ def exercise(args):
                             assert code == 201 and json.loads(payload)["HTTP_PROXY"] is None
                             assert request(conn, "GET", "/oversize.php")[0] == 502
                             assert request(conn, "GET", "/hidden.php")[0] in (403, 404)
-                        if sandboxed:
+                        if args.sandbox_unix and unix and (sandboxed or binary == args.nginx):
+                            verify_socket_replacement(args.php_fpm, base, Path(addr), sandboxed,
+                                                      lambda: request(conn, "GET", "/index.php")[0], cmd)
+                        if sandboxed and not unix:
                             configured = active.parent / shared.name
                             # Reserve a distinct, reachable port outside the startup grants.
                             with socket.socket() as extra:
@@ -213,7 +252,7 @@ def exercise(args):
                         for index, (actual, oracle) in enumerate(zip(cases, expected)):
                             assert actual == oracle, (index, actual, oracle)
                         if sandboxed:
-                            print(f"Sandboxed TCP PHP-FPM: {len(cases)} application responses matched nginx.")
+                            print(f"Sandboxed {'Unix' if unix else 'TCP'} PHP-FPM: {len(cases)} application responses matched nginx.")
             print(f"PHP-FPM over {'Unix' if unix else 'TCP'}: {len(expected)} application responses matched nginx.")
 
         import php_keepalive
@@ -242,6 +281,7 @@ def exercise(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sandbox-tcp", action="store_true")
+    parser.add_argument("--sandbox-unix", action="store_true")
     for tool in ("barbican", "nginx", "php-fpm"):
         parser.add_argument("--" + tool, required=True, type=Path)
     exercise(parser.parse_args())

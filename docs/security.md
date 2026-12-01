@@ -114,12 +114,20 @@ tree. Reopen can create a fresh log after rotation. Restart when changing a
 granted directory or atomically replacing a credential granted as an individual
 file outside a read tree. A rejected reload preserves the active generation.
 
-For PHP-FPM, configure a numeric loopback TCP pool. This requires Landlock ABI 4.
+For PHP-FPM over TCP, configure a numeric loopback pool. This requires Landlock ABI 4.
 The kernel restricts TCP destination ports and Barbican selects the configured
 loopback address. Restart the frontend when changing pool endpoints. Use a
 loopback-only network namespace if kernel enforcement of the destination IP is
 also required. PHP extensions and application file access belong to the separate
 PHP-FPM process. [TCP pool isolation](adr/040-sandbox-tcp-php-pools.md)
+
+For PHP-FPM over Unix sockets, configure `fastcgi_pass unix:/run/php/site.sock;`
+and start the pool before running `barbican -t` or starting Barbican. Linux
+7.1 introduced the required Landlock ABI 9. The service account needs ordinary
+connect permission on the socket. Keep sockets separate from Barbican's writable
+spool, log and PID directories. If PHP-FPM recreates its socket, restart Barbican
+after the new pool is ready. Restoring the original socket inode also restores
+access. [Unix pool isolation](adr/042-sandbox-unix-php-pools.md)
 
 For HTTP reverse proxies, use a numeric TCP origin or a named group of TCP
 peers. Landlock grants the active and backup peers' destination ports. Create
@@ -129,8 +137,8 @@ it separate from logs, PID, configuration and content. Use
 `proxy_max_temp_file_size 0;` to run without a spool grant.
 [Proxy isolation](adr/041-sandbox-tcp-http-proxy.md)
 
-This profile serves static HTTP, TLS, TCP HTTP proxies and TCP PHP-FPM with signal control. Use an external
+This profile serves static HTTP, TLS, TCP HTTP proxies and local PHP-FPM with signal control. Use an external
 renewal process and a foreground supervisor. The packaged notification and
-control-socket setup, Unix-domain upstreams, online OCSP, in-process ACME and
+control-socket setup, Unix-domain HTTP proxy origins, online OCSP, in-process ACME and
 offline deployment probes require further sandbox profiles. Use a supervised
 restart for binary upgrades. [Permission model](adr/039-linux-static-sandbox.md)

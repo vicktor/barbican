@@ -1,13 +1,19 @@
 use super::{Access, Policy, fs, io};
 use landlock::{
     ABI, Access as _, AccessFs, AccessNet, CompatLevel, Compatible, NetPort, PathBeneath, PathFd,
-    Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus,
+    Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus, Scope,
 };
 use nix::libc;
 use seccompiler::{BpfProgram, SeccompAction, SeccompFilter};
 use std::collections::BTreeMap;
 
 impl Policy {
+    fn has_unix_pools(&self) -> bool {
+        self.paths
+            .values()
+            .any(|(access, _, _)| *access == Access::UnixSocket)
+    }
+
     pub(super) fn enforce(&self) -> io::Result<()> {
         if fs::read_dir("/proc/self/task")?
             .collect::<io::Result<Vec<_>>>()?
@@ -23,14 +29,29 @@ impl Policy {
 
     fn restrict_thread(&self) -> io::Result<()> {
         let filter = syscalls(self)?;
-        let abi = if self.upstreams.is_empty() { 3 } else { 4 };
+        let unix = self.has_unix_pools();
+        let abi = if unix {
+            9
+        } else if self.upstreams.is_empty() {
+            3
+        } else {
+            4
+        };
         let required =
             |e| io::Error::other(format!("barbican_sandbox requires Landlock ABI {abi}: {e}"));
         let mut builder = Ruleset::default()
             .set_compatibility(CompatLevel::HardRequirement)
             .handle_access(AccessFs::from_all(ABI::V3))
             .map_err(required)?;
-        if !self.upstreams.is_empty() {
+        if unix {
+            builder = builder
+                .handle_access(AccessFs::ResolveUnix)
+                .map_err(required)?
+                .scope(Scope::AbstractUnixSocket)
+                .map_err(required)?;
+        }
+        // connect(2) also accepts TCP sockets. With only Unix pools the port grant set stays empty.
+        if unix || !self.upstreams.is_empty() {
             builder = builder
                 .handle_access(AccessNet::ConnectTcp)
                 .map_err(required)?;
@@ -48,6 +69,7 @@ impl Policy {
         }
         for (path, (access, dev, ino)) in &self.paths {
             let rights = match access {
+                Access::UnixSocket => AccessFs::ResolveUnix.into(),
                 Access::ReadFile => AccessFs::ReadFile.into(),
                 Access::ReadTree => AccessFs::ReadFile | AccessFs::ReadDir,
                 Access::Log => AccessFs::WriteFile | AccessFs::MakeReg,
@@ -182,7 +204,7 @@ fn syscalls(policy: &Policy) -> io::Result<BpfProgram> {
         .into_iter()
         .map(|n| (n, Vec::new())),
     );
-    if !policy.upstreams.is_empty() {
+    if policy.has_unix_pools() || !policy.upstreams.is_empty() {
         rules.insert(libc::SYS_connect, Vec::new());
     }
     for (access, _, _) in policy.paths.values() {
@@ -242,6 +264,17 @@ fn restrict_arguments(
         libc::SYS_sendmsg,
         vec![rule(vec![condition(2, MaskedEq(!send_flags), 0)?])?],
     );
+    let stream = |family: i32, protocol: i32| {
+        rule(vec![
+            condition(0, Eq, u64::from(family.cast_unsigned()))?,
+            condition(
+                1,
+                MaskedEq(0xf),
+                u64::from(libc::SOCK_STREAM.cast_unsigned()),
+            )?,
+            condition(2, Eq, u64::from(protocol.cast_unsigned()))?,
+        ])
+    };
     let mut sockets = Vec::new();
     for family in [
         policy.ipv4.then_some(libc::AF_INET),
@@ -251,31 +284,14 @@ fn restrict_arguments(
     .flatten()
     {
         for protocol in [0, libc::IPPROTO_TCP] {
-            sockets.push(rule(vec![
-                condition(0, Eq, u64::from(family.cast_unsigned()))?,
-                condition(
-                    1,
-                    MaskedEq(0xf),
-                    u64::from(libc::SOCK_STREAM.cast_unsigned()),
-                )?,
-                condition(2, Eq, u64::from(protocol.cast_unsigned()))?,
-            ])?);
+            sockets.push(stream(family, protocol)?);
         }
     }
+    if policy.has_unix_pools() {
+        sockets.push(stream(libc::AF_UNIX, 0)?);
+    }
     // Tokio's Unix signal driver uses a connected local stream pair.
-    rules.insert(
-        libc::SYS_socketpair,
-        vec![rule(vec![
-            condition(0, Eq, u64::from(libc::AF_UNIX.cast_unsigned()))?,
-            condition(
-                1,
-                MaskedEq(0xf),
-                u64::from(libc::SOCK_STREAM.cast_unsigned()),
-            )?,
-            condition(2, Eq, 0)?,
-        ])?],
-    );
-
+    rules.insert(libc::SYS_socketpair, vec![stream(libc::AF_UNIX, 0)?]);
     if !sockets.is_empty() {
         rules.insert(libc::SYS_socket, sockets);
     }
@@ -344,5 +360,67 @@ mod tests {
         })
         .join()
         .map_err(|_| io::Error::other("PHP port check thread panicked"))?
+    }
+    #[test]
+    #[ignore = "requires Landlock ABI 9; exercised by the Unix PHP-FPM CI gate"]
+    fn unix_pool_grant_follows_the_socket_inode() -> io::Result<()> {
+        use std::os::{
+            linux::net::SocketAddrExt,
+            unix::net::{SocketAddr, UnixListener, UnixStream},
+        };
+        let dir = crate::support::TempDir::new();
+        let path = dir.path().join("pool.sock");
+        let other_path = dir.path().join("other.sock");
+        let _pool = UnixListener::bind(&path)?;
+        let _other = UnixListener::bind(&other_path)?;
+        let abstract_addr =
+            SocketAddr::from_abstract_name(dir.path().as_os_str().as_encoded_bytes())?;
+        let _abstract = UnixListener::bind_addr(&abstract_addr)?;
+        let tcp = TcpListener::bind(("127.0.0.1", 0))?;
+        let address = tcp.local_addr()?;
+        UnixStream::connect(&other_path)?;
+        UnixStream::connect_addr(&abstract_addr)?;
+        TcpStream::connect(address)?;
+        let mut policy = Policy {
+            ipv4: true,
+            ..Policy::default()
+        };
+        policy.add(dir.path(), Access::ReadTree)?;
+        policy.add(&path, Access::UnixSocket)?;
+        let (ready, replace) = std::sync::mpsc::channel();
+        let (replaced, resume) = std::sync::mpsc::channel();
+        let worker_path = path.clone();
+        let worker = std::thread::spawn(move || -> io::Result<()> {
+            policy.restrict_thread()?;
+            UnixStream::connect(&worker_path)?;
+            assert_eq!(
+                UnixStream::connect(other_path).unwrap_err().raw_os_error(),
+                Some(libc::EACCES)
+            );
+            assert_eq!(
+                UnixStream::connect_addr(&abstract_addr)
+                    .unwrap_err()
+                    .raw_os_error(),
+                Some(libc::EPERM)
+            );
+            assert_eq!(
+                TcpStream::connect(address).unwrap_err().raw_os_error(),
+                Some(libc::EACCES)
+            );
+            ready.send(()).map_err(io::Error::other)?;
+            resume.recv().map_err(io::Error::other)?;
+            assert_eq!(
+                UnixStream::connect(worker_path).unwrap_err().raw_os_error(),
+                Some(libc::EACCES)
+            );
+            Ok(())
+        });
+        replace.recv().map_err(io::Error::other)?;
+        fs::remove_file(&path)?;
+        let _replacement = UnixListener::bind(&path)?;
+        replaced.send(()).map_err(io::Error::other)?;
+        worker
+            .join()
+            .map_err(|_| io::Error::other("Unix pool check thread panicked"))?
     }
 }

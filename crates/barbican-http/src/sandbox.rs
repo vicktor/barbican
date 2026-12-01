@@ -3,12 +3,13 @@ use barbican_config::{Endpoint, FastcgiEndpoint, ProxyPass, StaticConfig};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
-    os::unix::fs::MetadataExt,
+    os::unix::fs::{FileTypeExt, MetadataExt},
     path::{Path, PathBuf},
 };
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 enum Access {
+    UnixSocket,
     ReadFile,
     ReadTree,
     Log,
@@ -68,12 +69,10 @@ impl Policy {
                 policy.add(root, Access::ReadTree)?;
             }
             if let Some(pass) = &f.fastcgi {
-                let FastcgiEndpoint::Tcp(address) = pass.endpoint else {
-                    return Err(io::Error::other(
-                        "use a numeric loopback PHP-FPM pool with barbican_sandbox; Unix sockets require a separate profile",
-                    ));
-                };
-                policy.endpoint(address);
+                match &pass.endpoint {
+                    FastcgiEndpoint::Tcp(address) => policy.endpoint(*address),
+                    FastcgiEndpoint::Unix(path) => policy.add(path, Access::UnixSocket)?,
+                }
             }
             if let Some(proxy) = &f.proxy_pass {
                 policy.proxy(proxy)?;
@@ -161,10 +160,12 @@ impl Policy {
             io::Error::new(e.kind(), format!("sandbox path {}: {e}", path.display()))
         })?;
         let meta = fs::metadata(&path)?;
-        if path.parent().is_none()
-            || (access == Access::ReadFile && !meta.is_file())
-            || (access != Access::ReadFile && !meta.is_dir())
-        {
+        let valid_type = match access {
+            Access::UnixSocket => meta.file_type().is_socket(),
+            Access::ReadFile => meta.is_file(),
+            _ => meta.is_dir(),
+        };
+        if path.parent().is_none() || !valid_type {
             return Err(io::Error::other(format!(
                 "invalid sandbox path {}",
                 path.display()

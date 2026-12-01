@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Run the kernel and real PHP-FPM differential on ABI 9 even on older hosted runners.
+set -euo pipefail
+nginx=$1
+php_fpm=$2
+test_binary=$(cargo test --locked -p barbican-http --lib --no-run --message-format=json |
+    jq -r 'select(.target.name? == "barbican_http" and .executable != null) | .executable' | tail -1)
+test -x "$test_binary"
+guest_args=("$test_binary" --ignored --exact sandbox::linux::tests::unix_pool_grant_follows_the_socket_inode)
+php_args=(python3 tests/compat/php_fpm.py --sandbox-unix --barbican "$PWD/target/debug/barbican"
+          --nginx "$nginx" --php-fpm "$php_fpm")
+# The x86-64 runner's landlock_create_ruleset(NULL, 0, VERSION) returns its supported ABI.
+if python3 -c 'import ctypes, sys; sys.exit(ctypes.CDLL(None).syscall(444, None, 0, 1) < 9)'; then
+    "${guest_args[@]}"
+    exec "${php_args[@]}"
+fi
+
+sudo apt-get install -y --no-install-recommends virtme-ng qemu-system-x86 busybox-static
+kernel_dir=$(mktemp -d "$RUNNER_TEMP/unix-pool-kernel.XXXXXXXX")
+release=7.1.1-070101-generic
+suffix=${release}_7.1.1-070101.202606191302_amd64.deb
+(
+    cd "$kernel_dir"
+    for package in "linux-image-unsigned-$suffix" "linux-modules-$suffix"; do
+        curl --fail --silent --show-error --location --retry 3 --remote-name "https://kernel.ubuntu.com/mainline/v7.1.1/amd64/$package"
+    done
+    cat <<SUMS | sha256sum --check
+814db54fc099eeecc821289ff0351567644125d05adf95790071b00f249e4951  linux-image-unsigned-$suffix
+b9327f6f5a563613586dc771aef60bef14b22a0bf8d861c99b07ed6ef92a027b  linux-modules-$suffix
+SUMS
+    for package in ./*.deb; do dpkg-deb -x "$package" .; done
+    depmod -b "$kernel_dir" "$release"
+)
+printf -v kernel_command '%q ' "${guest_args[@]}"
+printf -v php_command '%q ' "${php_args[@]}"
+vng -r "$kernel_dir/boot/vmlinuz-$release" --user "$(id -un)" -e "set -e; uname -r; $kernel_command && $php_command"
