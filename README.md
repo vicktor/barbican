@@ -31,6 +31,12 @@ Locations can set separate connect, send and read timeouts for origin traffic.
 The blocked-write comparison checks which origin receives a complete upload after a retry.
 The proxy now delivers large origin responses progressively. With `proxy_buffering off;`, a client can read an eight-byte prefix while the origin is still preparing the rest. With buffering enabled, both daemons held that prefix and delivered a 64 KiB prefix early. [Buffering comparison](docs/validation.md#origin-response-buffering-reference) [Upstream verification](docs/validation.md#named-upstream-reference) · [Timeout comparison](docs/validation.md#upstream-read-timeout-reference)
 
+`proxy_buffers` now controls how far the proxy can read ahead of a slow client.
+With temporary files disabled and the client paused, an origin finished sending
+6 MiB with `128 64k` buffers. It had to wait with `4 64k` or `128 4k`.
+Both daemons delivered every byte when the client resumed.
+[Read-ahead comparison](docs/validation.md#origin-read-ahead-capacity)
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.

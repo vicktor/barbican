@@ -13,6 +13,7 @@ pub struct Transfer {
     pub(super) chunked: bool,
     pub(super) buffering: Option<bool>,
     pub(super) ended: bool,
+    pub(super) tail: Bytes,
     pub(super) pending: Vec<u8>,
 }
 
@@ -26,30 +27,63 @@ impl Transfer {
     /// True when the parser received the end of the origin message.
     #[must_use]
     pub fn finished(&self) -> bool {
-        self.ended || self.incoming.is_end_stream()
+        self.tail.is_empty()
+            && self.pending.is_empty()
+            && (self.ended || self.incoming.is_end_stream())
     }
 
-    /// Read until at least one batch is available or the origin finishes.
+    /// Receive up to the requested batch size.
+    /// A buffered read waits for a full batch or EOF. A larger origin frame
+    /// leaves its remaining bytes with the reader for the next call.
     ///
     /// # Errors
     /// Returns an origin read timeout or incomplete HTTP message.
     pub async fn read(&mut self, batch: usize) -> Result<Bytes, ProxyError> {
+        self.receive(Some(batch)).await
+    }
+
+    /// Return the next frame as soon as the origin supplies data.
+    ///
+    /// # Errors
+    /// Returns an origin read timeout or incomplete HTTP message.
+    pub async fn read_available(&mut self) -> Result<Bytes, ProxyError> {
+        self.receive(None).await
+    }
+
+    async fn receive(&mut self, batch: Option<usize>) -> Result<Bytes, ProxyError> {
+        // A caller can cancel a partially collected batch and resume with a smaller one.
+        if !self.pending.is_empty() && batch.is_none_or(|size| self.pending.len() >= size.max(1)) {
+            let count = batch.map_or(self.pending.len(), |size| size.max(1));
+            let rest = self.pending.split_off(count);
+            return Ok(Bytes::from(std::mem::replace(&mut self.pending, rest)));
+        }
         let read = async {
             loop {
-                let Some(frame) = self.incoming.frame().await else {
-                    self.ended = true;
-                    break;
-                };
-                if let Ok(bytes) = frame?.into_data() {
-                    if self.pending.is_empty()
-                        && (bytes.len() >= batch || self.incoming.is_end_stream())
-                    {
-                        return Ok(bytes);
-                    }
-                    self.pending.extend_from_slice(&bytes);
-                    if self.pending.len() >= batch {
+                if self.tail.is_empty() {
+                    let Some(frame) = self.incoming.frame().await else {
+                        self.ended = true;
                         break;
-                    }
+                    };
+                    let Ok(bytes) = frame?.into_data() else {
+                        continue;
+                    };
+                    self.tail = bytes;
+                }
+                let Some(size) = batch else {
+                    return Ok(std::mem::take(&mut self.tail));
+                };
+                let limit = size.max(1);
+                let bytes = self
+                    .tail
+                    .split_to(self.tail.len().min(limit - self.pending.len()));
+                if self.pending.is_empty()
+                    && (bytes.len() == limit || self.incoming.is_end_stream())
+                {
+                    return Ok(bytes);
+                }
+                self.pending.extend_from_slice(&bytes);
+                if self.pending.len() == limit {
+                    break;
                 }
             }
             Ok(Bytes::from(std::mem::take(&mut self.pending)))

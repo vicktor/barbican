@@ -768,6 +768,8 @@ struct FileSettings {
     proxy_pass: Option<crate::ProxyPass>,
     proxy_set: Option<Arc<Vec<crate::ProxyHeader>>>,
     proxy_redirects: Option<Arc<Vec<crate::ProxyRedirect>>>,
+    proxy_buffers: Option<crate::ProxyBuffers>,
+    proxy_temp_disabled: Option<()>,
     proxy_buffering: Option<bool>,
     proxy_intercept: Option<bool>,
     proxy_tries: Option<u64>,
@@ -796,6 +798,7 @@ impl FileSettings {
         if let Some(rules) = &self.proxy_redirects {
             pass.redirects = Arc::clone(rules);
         }
+        pass.buffers = self.proxy_buffers.unwrap_or_default();
         pass.buffering = self.proxy_buffering.unwrap_or(true);
         pass.intercept_errors = self.proxy_intercept.unwrap_or(false);
         if let Some(interval) = self.proxy_send_timeout {
@@ -832,6 +835,8 @@ impl FileSettings {
                 .or_else(|| self.proxy_pass.as_ref().map(|p| Arc::clone(&p.redirects))),
             proxy_pass: self.proxy_pass,
             proxy_set: self.proxy_set.or_else(|| parent.proxy_set.clone()),
+            proxy_buffers: self.proxy_buffers.or(parent.proxy_buffers),
+            proxy_temp_disabled: self.proxy_temp_disabled.or(parent.proxy_temp_disabled),
             proxy_buffering: self.proxy_buffering.or(parent.proxy_buffering),
             proxy_intercept: self.proxy_intercept.or(parent.proxy_intercept),
             proxy_retry: self.proxy_retry.or_else(|| parent.proxy_retry.clone()),
@@ -908,22 +913,22 @@ impl FileSettings {
                 self.proxy_pass.as_ref(),
                 node,
             ),
-            b"proxy_buffering" => {
-                let enabled = match argument(node)? {
-                    value if value.eq_ignore_ascii_case(b"on") => true,
-                    value if value.eq_ignore_ascii_case(b"off") => false,
-                    _ => return Err(error(node, "specify proxy_buffering on or off")),
-                };
-                set_once(&mut self.proxy_buffering, enabled, node)
+            b"proxy_buffers" => set_once(
+                &mut self.proxy_buffers,
+                crate::ProxyBuffers::parse(node)?,
+                node,
+            ),
+            b"proxy_max_temp_file_size" => {
+                if crate::proxy_pass::parse_size(argument(node)?) != Some(0) {
+                    return Err(error(
+                        node,
+                        "use proxy_max_temp_file_size 0 for memory-only buffering",
+                    ));
+                }
+                set_once(&mut self.proxy_temp_disabled, (), node)
             }
-            b"proxy_intercept_errors" => {
-                let enabled = match argument(node)? {
-                    b"on" => true,
-                    b"off" => false,
-                    _ => return Err(error(node, "specify proxy_intercept_errors on or off")),
-                };
-                set_once(&mut self.proxy_intercept, enabled, node)
-            }
+            b"proxy_buffering" => set_flag(&mut self.proxy_buffering, node),
+            b"proxy_intercept_errors" => set_flag(&mut self.proxy_intercept, node),
             b"proxy_next_upstream" => crate::RetryPolicy::add(&mut self.proxy_retry, node),
             b"proxy_send_timeout" => set_duration(&mut self.proxy_send_timeout, node),
             b"proxy_connect_timeout" => set_duration(&mut self.proxy_connect_timeout, node),
@@ -1056,6 +1061,15 @@ pub(crate) fn error(node: &Directive, alternative: &str) -> ConfigError {
         ),
         node.name.span.clone(),
     )
+}
+
+fn set_flag(slot: &mut Option<bool>, node: &Directive) -> Result<(), ConfigError> {
+    let enabled = match argument(node)? {
+        value if value.eq_ignore_ascii_case(b"on") => true,
+        value if value.eq_ignore_ascii_case(b"off") => false,
+        _ => return Err(error(node, "specify on or off")),
+    };
+    set_once(slot, enabled, node)
 }
 
 fn set_duration(

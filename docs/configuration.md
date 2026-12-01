@@ -603,8 +603,16 @@ http, server or location block. The closest setting applies. The origin may
 override it for the current response with `X-Accel-Buffering: yes` or `no`.
 The proxy hides that field from clients by default.
 
-Buffered delivery collects a page of origin data or the end of the body.
+Buffered delivery starts with a page of origin data or the end of the body.
 Unbuffered delivery forwards available frames. Both modes support responses
 larger than the request-body limit and apply backpressure when the client
-stops reading. This implementation uses memory only. Configurable buffer
-sizes, read-ahead capacity and spill to temporary files remain open.
+stops reading. Set `proxy_buffers number size;` to control read-ahead after
+the first page. The default is eight page-sized buffers. A nearer declaration
+replaces both values. Sizes use bytes or a case-insensitive K or M suffix.
+The default busy-buffer allowance is twice the larger of the page and buffer
+size. The configured buffers must hold that allowance plus one spare buffer.
+
+Use `proxy_max_temp_file_size 0;` for an explicit memory-only configuration
+on both servers. Barbican also uses memory when this directive is omitted.
+Nonzero temporary-file limits require disk buffering and fail strict validation.
+Unbuffered transfers read on downstream demand without allocating the queue.

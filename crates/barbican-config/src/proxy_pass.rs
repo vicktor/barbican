@@ -13,9 +13,79 @@ pub struct ProxyRedirect {
     pub replacement: Vec<u8>,
 }
 
+/// Effective number and size of in-memory origin read-ahead buffers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProxyBuffers {
+    /// Maximum number of queued buffers.
+    pub count: usize,
+    /// Maximum body bytes in each queued buffer.
+    pub size: usize,
+}
+
+impl Default for ProxyBuffers {
+    fn default() -> Self {
+        Self {
+            count: 8,
+            size: rustix::param::page_size(),
+        }
+    }
+}
+
+impl ProxyBuffers {
+    pub(crate) fn parse(node: &Directive) -> Result<Self, ConfigError> {
+        let invalid = || {
+            error(
+                node,
+                "specify a positive buffer count and size, such as 8 16k",
+            )
+        };
+        let [count, size] = node.arguments.as_slice() else {
+            return Err(invalid());
+        };
+        let count = crate::upstream::count(&count.value)
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or_else(invalid)?;
+        let size = parse_size(&size.value)
+            .filter(|n| *n > 0)
+            .ok_or_else(invalid)?;
+        if node.children.is_some() || count < 2 {
+            return Err(invalid());
+        }
+        let total = count
+            .checked_mul(size)
+            .filter(|n| isize::try_from(*n).is_ok())
+            .ok_or_else(invalid)?;
+        if 2 * size.max(rustix::param::page_size()) > total - size {
+            return Err(error(
+                node,
+                "provide enough buffers for twice the larger of the page and buffer sizes, plus one spare buffer",
+            ));
+        }
+        // Each live queue entry also needs addressable storage for the buffer handle.
+        if count > isize::MAX as usize / std::mem::size_of::<usize>() {
+            return Err(invalid());
+        }
+        Ok(Self { count, size })
+    }
+}
+
+pub(crate) fn parse_size(raw: &[u8]) -> Option<usize> {
+    let (&last, rest) = raw.split_last()?;
+    let (digits, scale) = match last.to_ascii_lowercase() {
+        b'k' => (rest, 1024),
+        b'm' => (rest, 1024 * 1024),
+        _ => (raw, 1),
+    };
+    usize::try_from(crate::upstream::count(digits)?)
+        .ok()?
+        .checked_mul(scale)
+}
+
 /// Destination and optional prefix replacement for one proxy location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyPass {
+    /// In-memory read-ahead policy for buffered responses.
+    pub buffers: ProxyBuffers,
     /// Collect origin bytes in batches before delivery.
     pub buffering: bool,
     /// Interval between writes while sending the origin request.
@@ -135,6 +205,7 @@ impl ProxyPass {
             }]),
             intercept_errors: false,
             buffering: true,
+            buffers: ProxyBuffers::default(),
             next_upstream_tries: 0,
             read_timeout: std::time::Duration::from_secs(60),
             connect_timeout: std::time::Duration::from_secs(60),

@@ -106,7 +106,7 @@ impl Upstream {
                     None,
                 )
                 .await?;
-            return crate::proxy_body::prepare(response, None, self.pass.buffering, clock).await;
+            return crate::proxy_body::prepare(response, None, &self.pass, clock).await;
         }
         let unavailable =
             || ProxyError::Socket(std::io::Error::other("no available upstream peer"));
@@ -145,13 +145,8 @@ impl Upstream {
                 .await;
             let error = match response {
                 Ok(response) => {
-                    return crate::proxy_body::prepare(
-                        response,
-                        Some(peer),
-                        self.pass.buffering,
-                        clock,
-                    )
-                    .await;
+                    return crate::proxy_body::prepare(response, Some(peer), &self.pass, clock)
+                        .await;
                 }
                 Err(error) => error,
             };

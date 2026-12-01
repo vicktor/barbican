@@ -41,6 +41,7 @@ dependencies = [
  "pcre2",
  "pkg-config",
  "proptest",
+ "rustix",
  "thiserror",
 ]
 

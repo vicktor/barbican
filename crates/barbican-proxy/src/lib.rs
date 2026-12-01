@@ -144,7 +144,7 @@ impl Origin {
         let (parts, mut transfer) = response.into_parts();
         let mut bytes = Vec::new();
         loop {
-            let frame = match transfer.read(1).await {
+            let frame = match transfer.read_available().await {
                 Err(ProxyError::Timeout) => {
                     if !transfer.chunked {
                         bytes.clear();
@@ -300,6 +300,7 @@ impl Origin {
                 chunked,
                 buffering,
                 ended: false,
+                tail: Bytes::new(),
                 pending: Vec::new(),
             },
         ))

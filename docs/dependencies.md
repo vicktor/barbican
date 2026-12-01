@@ -107,3 +107,8 @@ and try-lock 0.2.5 (published December 2023) to the workspace lockfile. Both
 are MIT-licensed. try-lock has no runtime dependencies. The resolved graph
 passed cargo-deny and cargo-audit. [want upstream](https://github.com/seanmonstar/want) ·
 [try-lock upstream](https://github.com/seanmonstar/try-lock)
+
+
+The config crate also uses the reviewed rustix 1.1.6 `param` feature to read
+the OS page size. nginx uses that value when validating proxy buffer counts.
+The parser fuzz lockfile includes the same dependency.

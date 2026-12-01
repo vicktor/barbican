@@ -914,3 +914,16 @@ responses and bodies delimited by origin close. It reads one decoded byte
 before releasing the suffix and verifies the entire decoded response.
 The long timeout fixture also holds back the last two body bytes for
 16 seconds with buffering disabled and a 25-second origin read timeout.
+
+### Origin read-ahead capacity
+
+With `proxy_max_temp_file_size 0;`, the origin sends 6 MiB while the client
+holds its receive window full. In five scenarios the test checks whether
+the origin's write completes before the client reads and verifies the entire
+binary response afterward. Both daemons blocked the origin with four 64 KiB
+buffers, 128 4 KiB buffers, or buffering disabled. With 128 64 KiB buffers
+at server or location scope the origin finished while the client was paused.
+The fixture uses the same restricted socket buffers for both daemons.
+Fifteen configuration checks cover the page-size-dependent minimum, invalid
+counts and sizes, units, zero temporary-file size and duplicate declarations.
+[Executable comparison](../tests/compat/proxy_buffers.py)

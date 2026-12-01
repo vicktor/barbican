@@ -20,7 +20,7 @@ pub use proxy_header::{ProxyHeader, ProxyHeaderValue};
 mod proxy_retry;
 pub use proxy_retry::{RetryCondition, RetryPolicy};
 mod proxy_pass;
-pub use proxy_pass::{ProxyPass, ProxyRedirect};
+pub use proxy_pass::{ProxyBuffers, ProxyPass, ProxyRedirect};
 mod return_rule;
 mod routing;
 mod static_config;
