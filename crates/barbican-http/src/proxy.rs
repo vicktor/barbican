@@ -237,9 +237,9 @@ pub(super) fn request_options(
     maps: &barbican_config::HttpMaps,
     pass: &ProxyPass,
     route: &RouteState<'_>,
-    parts: &Parts,
+    parts: &mut Parts,
 ) -> Result<(hyper::HeaderMap, Vec<u8>), StatusCode> {
-    use barbican_config::{Balance, Endpoint, ProxyHeaderValue};
+    use barbican_config::{Balance, Endpoint};
     let mut fields = hyper::HeaderMap::new();
     let mut key = Vec::new();
     let fragments = match &pass.endpoint {
@@ -252,114 +252,39 @@ pub(super) fn request_options(
     if fragments.is_empty() && pass.request_headers.is_empty() {
         return Ok((fields, key));
     }
-    let path = route.path.normalized();
-    let original = parts.uri.path_and_query().map_or("/", |v| v.as_str());
-    let builtin = |source: &ProxyHeaderValue, budget: usize| -> Result<Vec<u8>, StatusCode> {
-        let peer = || {
-            parts
-                .extensions
-                .get::<std::net::IpAddr>()
-                .map(ToString::to_string)
-                .ok_or(StatusCode::INTERNAL_SERVER_ERROR)
-        };
-        Ok(match source {
-            ProxyHeaderValue::Expression(expr) => expr
-                .expand_request(
-                    &path,
-                    route.query.as_bytes(),
-                    route.host,
-                    original.as_bytes(),
-                    parts.method.as_str().as_bytes(),
-                    budget,
-                )
-                .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?,
-            ProxyHeaderValue::Map(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
-            ProxyHeaderValue::Origin => pass.host.as_bytes().to_vec(),
-            ProxyHeaderValue::Protocol(field) => parts
-                .extensions
-                .get::<Arc<crate::proxy_protocol::Addresses>>()
-                .map_or_else(Vec::new, |p| p.value(*field)),
-            ProxyHeaderValue::OriginalRemote => {
-                match parts.extensions.get::<crate::real_ip::Identity>() {
-                    Some(identity) => identity.peer.to_string().into_bytes(),
-                    None => peer()?.into_bytes(),
+    crate::variables::evaluate(
+        maps,
+        route,
+        parts,
+        Some(pass.host.as_bytes()),
+        |variables| {
+            for fragment in fragments {
+                let room = 8192 - key.len();
+                let value = variables.piece(fragment, room)?;
+                if value.len() > room {
+                    return Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
                 }
+                key.extend_from_slice(&value);
             }
-            ProxyHeaderValue::Remote => peer()?.into_bytes(),
-            ProxyHeaderValue::BinaryRemote => match parts
-                .extensions
-                .get::<std::net::IpAddr>()
-                .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?
-            {
-                std::net::IpAddr::V4(ip) => ip.octets().to_vec(),
-                std::net::IpAddr::V6(ip) => ip.octets().to_vec(),
-            },
-            ProxyHeaderValue::Argument(name) => argument(route.query.as_bytes(), name),
-            ProxyHeaderValue::Client(name) => joined(&parts.headers, name),
-            ProxyHeaderValue::Forwarded => {
-                let mut value = joined(
-                    &parts.headers,
-                    &hyper::header::HeaderName::from_static("x-forwarded-for"),
-                );
-                if !value.is_empty() {
-                    value.extend_from_slice(b", ");
+            let mut budget = 8192_usize;
+            for declaration in pass.request_headers.iter() {
+                let value = variables.piece(&declaration.value, budget)?;
+                budget = budget
+                    .checked_sub(value.len() + declaration.name.as_str().len())
+                    .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?;
+                if declaration.name == hyper::header::CONNECTION
+                    && !value.is_empty()
+                    && !value.eq_ignore_ascii_case(b"close")
+                    && !value.eq_ignore_ascii_case(b"upgrade")
+                {
+                    return Err(StatusCode::BAD_REQUEST);
                 }
-                value.extend_from_slice(peer()?.as_bytes());
-                value
+                let value = HeaderValue::from_bytes(&value).map_err(|_| StatusCode::BAD_REQUEST)?;
+                fields.append(declaration.name.clone(), value);
             }
-        })
-    };
-    let mut session = maps.session();
-    for fragment in fragments {
-        let room = 8192 - key.len();
-        let value = session.expand(fragment, room, &builtin)?;
-        if value.len() > room {
-            return Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
-        }
-        key.extend_from_slice(&value);
-    }
-    let mut budget = 8192_usize;
-    for declaration in pass.request_headers.iter() {
-        let value = session.expand(&declaration.value, budget, &builtin)?;
-        budget = budget
-            .checked_sub(value.len() + declaration.name.as_str().len())
-            .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?;
-        if declaration.name == hyper::header::CONNECTION
-            && !value.is_empty()
-            && !value.eq_ignore_ascii_case(b"close")
-            && !value.eq_ignore_ascii_case(b"upgrade")
-        {
-            return Err(StatusCode::BAD_REQUEST);
-        }
-        let value = HeaderValue::from_bytes(&value).map_err(|_| StatusCode::BAD_REQUEST)?;
-        fields.append(declaration.name.clone(), value);
-    }
-    Ok((fields, key))
-}
-
-fn argument(query: &[u8], name: &[u8]) -> Vec<u8> {
-    query
-        .split(|b| *b == b'&')
-        .find_map(|arg| {
-            let eq = arg.iter().position(|b| *b == b'=')?;
-            arg[..eq]
-                .eq_ignore_ascii_case(name)
-                .then(|| arg[eq + 1..].to_vec())
-        })
-        .unwrap_or_default()
-}
-
-fn joined(headers: &hyper::HeaderMap, name: &hyper::header::HeaderName) -> Vec<u8> {
-    let values = headers
-        .get_all(name)
-        .iter()
-        .map(HeaderValue::as_bytes)
-        .collect::<Vec<_>>();
-    values.join(if name == hyper::header::COOKIE {
-        b"; ".as_slice()
-    } else {
-        b", ".as_slice()
-    })
+            Ok((fields, key))
+        },
+    )
 }
 
 fn rewrite_redirects(

@@ -15,45 +15,36 @@ use hyper::{
 pub(super) struct Special;
 
 pub(super) fn from_scope(
+    maps: &barbican_config::HttpMaps,
     policy: &barbican_config::StaticFiles,
     route: &super::routing::RouteState<'_>,
-    parts: &Parts,
+    parts: &mut Parts,
     forced: Option<StatusCode>,
 ) -> Result<Option<StaticResponse>, StatusCode> {
-    if policy.conditional_returns.is_empty() && policy.return_rule.is_none() {
+    if policy.rewrite_steps.is_empty() && policy.return_rule.is_none() {
         return Ok(None);
     }
-    let path = route.path.normalized();
-    let original = parts.uri.path_and_query().map_or("/", |pq| pq.as_str());
-    let expand = |expr: &barbican_config::PathExpression| {
-        expr.expand_request(
-            &path,
-            route.query.as_bytes(),
-            route.host,
-            original.as_bytes(),
-            parts.method.as_str().as_bytes(),
-            64 * 1024,
-        )
-        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)
-    };
-    let mut selected = policy.return_rule.as_ref();
-    for rule in &policy.conditional_returns {
-        if rule.matches(expand)? {
-            selected = Some(&rule.action);
-            break;
+    let outcome = super::variables::evaluate(maps, route, parts, None, |variables| {
+        let mut selected = policy.return_rule.as_ref();
+        for step in &policy.rewrite_steps {
+            match step {
+                barbican_config::RewriteStep::Set(i, expr) => variables.assign(*i, expr)?,
+                barbican_config::RewriteStep::Guard(rule) => {
+                    if rule.matches(|expr| variables.expression(expr, 65536))? {
+                        selected = Some(&rule.action);
+                        break;
+                    }
+                }
+            }
         }
-    }
-    let Some(rule) = selected else {
-        return Ok(None);
-    };
-    let mime = policy.content_type(route.path.extension().as_deref());
-    Ok(Some(respond(
-        rule,
-        expand(&rule.value)?,
-        mime,
-        parts,
-        forced,
-    )))
+        selected
+            .map(|rule| Ok((rule, variables.expression(&rule.value, 65536)?)))
+            .transpose()
+    })?;
+    Ok(outcome.map(|(rule, value)| {
+        let mime = policy.content_type(route.path.extension().as_deref());
+        respond(rule, value, mime, parts, forced)
+    }))
 }
 
 fn respond(

@@ -109,7 +109,7 @@ impl Routes {
                             &self.config.maps,
                             &pass,
                             &route,
-                            &parts,
+                            &mut parts,
                         ) {
                             Ok(fields) => fields,
                             Err(status) => return Ok(special(status, &parts.method)),

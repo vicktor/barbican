@@ -184,6 +184,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "root",
             "server",
             "server_name",
+            "set",
             "set_real_ip_from",
             "try_files",
             "types",

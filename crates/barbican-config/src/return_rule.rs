@@ -1,5 +1,5 @@
 //! An unconditional response in the server or location rewrite phase.
-use crate::{ConfigError, Directive, PathExpression, static_config::error};
+use crate::{ConfigError, Directive, HttpMaps, RequestExpression, static_config::error};
 use http::StatusCode;
 
 /// Compiled status and response body or redirect target.
@@ -8,11 +8,11 @@ pub struct ReturnRule {
     /// HTTP status, including nginx's connection-close code 444.
     pub status: StatusCode,
     /// Optional body or redirect destination.
-    pub value: PathExpression,
+    pub value: RequestExpression,
 }
 
 impl ReturnRule {
-    pub(crate) fn compile(node: &Directive) -> Result<Self, ConfigError> {
+    pub(crate) fn compile(node: &Directive, maps: &HttpMaps) -> Result<Self, ConfigError> {
         let invalid = || {
             error(
                 node,
@@ -41,7 +41,7 @@ impl ReturnRule {
         };
         Ok(Self {
             status,
-            value: PathExpression::parse(node, value)?,
+            value: RequestExpression::compile(node, value, maps)?,
         })
     }
 }

@@ -47,7 +47,7 @@ Startup always validates the complete serving configuration.
 | `hash` | Supported within the stated scope | Weighted key hashing or consistent hashing in a named HTTP upstream. Keys combine literals, HTTP maps and supported request variables. Empty keys use weighted round robin. |
 | `http` | Supported within the stated scope | One top-level HTTP block containing static virtual servers. |
 | `http3` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `if` | Supported within the stated scope | Ordered server and location conditions containing one return. Supports truth, equality and inequality on static request variables. URI internal redirects repeat the server phase. |
+| `if` | Supported within the stated scope | Ordered server and location conditions containing one return. Supports truth, equality and inequality on request and assigned variables. URI internal redirects repeat the server phase. |
 | `include` | Supported within the stated scope | One path ending in a semicolon. Literal and byte-pattern includes expand in source order in files and -g. See the tested patterns and resource limits in [configuration.md](configuration.md). |
 | `index` | Supported within the stated scope | Up to 128 ordered literal ASCII filenames per scope. Repeated directives append; a child list overrides its parent. Defaults to index.html. |
 | `ip_hash` | Supported within the stated scope | Client-IP affinity in named HTTP upstreams. Uses the first three IPv4 bytes or all 16 IPv6 bytes, configured weights and bounded reselection for unavailable peers. |
@@ -99,7 +99,7 @@ Startup always validates the complete serving configuration.
 | `real_ip_header` | Supported within the stated scope | Select the HTTP header containing the client address, or proxy_protocol for the advertised source on a trusted connection. Defaults to X-Real-IP. X-Forwarded-For supports repeated fields; custom fields use their first value. |
 | `real_ip_recursive` | Supported within the stated scope | Walk the address chain from the trusted end when enabled, or take the last address when disabled. |
 | `recursive_error_pages` | Supported within the stated scope | Enable bounded error-page chaining in http, server or location. Defaults to off. |
-| `return` | Supported within the stated scope | Unconditional server/location responses, redirect URLs and connection close (444). Supports request URI, host, scheme, query and method variables on bodyless requests. |
+| `return` | Supported within the stated scope | Unconditional server/location responses, redirect URLs and connection close (444). Supports request URI, host, scheme, query, method, headers and request-local variables on bodyless requests. |
 | `rewrite` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `root` | Supported within the stated scope | One explicit literal document root in http, server or location. Relative paths use the -p prefix. |
 | `scgi_param` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -110,7 +110,7 @@ Startup always validates the complete serving configuration.
 | `server` | Supported within the stated scope | Name-based virtual servers grouped by listen address and port. Inside an upstream, numeric TCP peers support weight, max_conns, max_fails, fail_timeout, backup and down. |
 | `server_name` | Supported within the stated scope | Exact names, empty names, leading/trailing wildcards, .domain and ordered PCRE2 patterns. |
 | `server_tokens` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `set` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `set` | Supported within the stated scope | Assign request-local variables in server and location rewrite order. Values can feed conditions, returns, map, geo, proxy_set_header and hash keys. |
 | `set_real_ip_from` | Supported within the stated scope | Trust numeric IPv4 and IPv6 transport peers or CIDRs in http, server and location. A local list replaces inherited networks. |
 | `split_clients` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_certificate` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

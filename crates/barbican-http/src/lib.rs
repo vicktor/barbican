@@ -22,6 +22,7 @@ mod routing;
 mod systemd;
 mod try_files;
 mod upgrade;
+mod variables;
 mod websocket;
 
 use std::{
@@ -260,7 +261,6 @@ async fn serve_requests(
             }
             if let Some(timing) = &timing {
                 timing.attach(request.extensions_mut());
-                request.extensions_mut().insert(peer);
             }
             reply.serve(request, &site, peer, head, &scope, number < MAX_REQUESTS)
         });
@@ -357,6 +357,9 @@ impl Reply {
         scope: &AtomicUsize,
         within_budget: bool,
     ) -> io::Result<Response<exchange::WireBody>> {
+        if site.routes.has_proxy || site.routes.rewrites == routing::RewriteMode::ByRequest {
+            request.extensions_mut().insert(peer);
+        }
         if let Some(identity) = &self.identity {
             request.extensions_mut().insert(identity.clone());
         }
@@ -699,7 +702,7 @@ fn validate_request(
         return Err(StatusCode::BAD_REQUEST);
     }
     let authority = request_authority(request)?;
-    if !routes.has_rewrite_or_errors
+    if routes.rewrites == routing::RewriteMode::None
         && !routes.has_proxy
         && !matches!(*request.method(), Method::GET | Method::HEAD)
     {
@@ -729,6 +732,7 @@ async fn serve_file(
 ) -> StaticResponse {
     if !site.routes.has_proxy
         && !site.routes.has_real_ip
+        && site.routes.rewrites != routing::RewriteMode::ByRequest
         && parts.method == Method::GET
         && !representation::has_range_or_condition(&parts.headers)
     {

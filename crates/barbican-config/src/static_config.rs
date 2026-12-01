@@ -127,8 +127,8 @@ pub struct StaticFiles {
     pub root: Option<PathBuf>,
     /// Upstream HTTP content handler.
     pub proxy_pass: Option<Arc<crate::ProxyPass>>,
-    /// Ordered conditional returns before the terminal action of this scope.
-    pub conditional_returns: Vec<crate::ConditionalReturn>,
+    /// Ordered assignments and conditional actions before the terminal return.
+    pub rewrite_steps: Vec<crate::RewriteStep>,
     /// Terminal rewrite action declared in this scope.
     pub return_rule: Option<crate::ReturnRule>,
     /// Probes local to this scope. Child locations have their own policy.
@@ -650,7 +650,7 @@ fn compile_locations(
         error_pages: effective.error_pages.clone().unwrap_or_default(),
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
         proxy_pass: effective.compiled_proxy(),
-        conditional_returns: effective.conditional_returns.clone(),
+        rewrite_steps: effective.rewrite_steps.clone(),
         return_rule: effective.return_rule.clone(),
         try_files: effective.try_files.clone(),
         alias: effective.alias.clone(),
@@ -728,17 +728,17 @@ fn settings(
                 }
                 files
                     .return_rule
-                    .get_or_insert(crate::ReturnRule::compile(node)?);
-            } else if node.name.value == b"if" {
+                    .get_or_insert(crate::ReturnRule::compile(node, &state.maps)?);
+            } else if matches!(node.name.value.as_slice(), b"if" | b"set") {
                 if skip.contains(&b"server".as_slice()) {
                     return Err(wrong_context(node));
                 }
-                let rule = crate::ConditionalReturn::compile(node)?;
-                if files.conditional_returns.len() >= 128 {
-                    return Err(error(node, "use at most 128 conditional returns per scope"));
+                let rule = crate::RewriteStep::compile(node, &state.maps)?;
+                if files.rewrite_steps.len() >= 128 {
+                    return Err(error(node, "use at most 128 rewrite steps per scope"));
                 }
                 if files.return_rule.is_none() {
-                    files.conditional_returns.push(rule);
+                    files.rewrite_steps.push(rule);
                 }
             } else if node.name.value == b"try_files" {
                 if skip.contains(&b"server".as_slice()) {
@@ -811,7 +811,7 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
-    conditional_returns: Vec<crate::ConditionalReturn>,
+    rewrite_steps: Vec<crate::RewriteStep>,
     real_ip: crate::RealIp,
     error_logs: Option<Arc<Vec<crate::ErrorLog>>>,
     error_pages: Option<ErrorPages>,
@@ -912,7 +912,7 @@ impl FileSettings {
             proxy_http11: self.proxy_http11.or(parent.proxy_http11),
             proxy_hide: self.proxy_hide.or_else(|| parent.proxy_hide.clone()),
             proxy_allow: self.proxy_allow.or_else(|| parent.proxy_allow.clone()),
-            conditional_returns: self.conditional_returns,
+            rewrite_steps: self.rewrite_steps,
             return_rule: self.return_rule,
             error_logs: self.error_logs.or_else(|| parent.error_logs.clone()),
             error_pages: self.error_pages.or_else(|| parent.error_pages.clone()),

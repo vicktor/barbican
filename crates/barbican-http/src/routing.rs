@@ -12,12 +12,40 @@ pub(super) struct Routes {
     endpoint: usize,
     pub(super) config: Arc<StaticConfig>,
     files: Arc<[Option<Files>]>,
-    pub(super) has_rewrite_or_errors: bool,
+    pub(super) rewrites: RewriteMode,
     pub(super) has_real_ip: bool,
     pub(super) has_proxy: bool,
     pub(super) root_count: usize,
     pub(super) temp_dirs: Arc<HashMap<PathBuf, Arc<std::fs::File>>>,
     pub(super) pools: Arc<HashMap<String, Arc<super::pool::Pool>>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RewriteMode {
+    None,
+    ByRoute,
+    ByRequest,
+}
+
+impl RewriteMode {
+    fn for_config(config: &StaticConfig) -> Self {
+        if config.files().iter().any(|f| {
+            f.rewrite_steps
+                .iter()
+                .any(barbican_config::RewriteStep::request_specific)
+                || f.return_rule
+                    .as_ref()
+                    .is_some_and(|r| r.value.request_specific())
+        }) {
+            Self::ByRequest
+        } else if config.files().iter().any(|f| {
+            !f.rewrite_steps.is_empty() || f.return_rule.is_some() || !f.error_pages.is_empty()
+        }) {
+            Self::ByRoute
+        } else {
+            Self::None
+        }
+    }
 }
 
 pub(super) struct RouteState<'a> {
@@ -136,11 +164,7 @@ impl Routes {
             }));
         }
         Ok(Self {
-            has_rewrite_or_errors: config.files().iter().any(|f| {
-                f.return_rule.is_some()
-                    || !f.conditional_returns.is_empty()
-                    || !f.error_pages.is_empty()
-            }),
+            rewrites: RewriteMode::for_config(&config),
             has_real_ip: config.files().iter().any(|f| f.real_ip.enabled()),
             has_proxy: config.files().iter().any(|f| f.proxy_pass.is_some()),
             endpoint: 0,
@@ -164,7 +188,7 @@ impl Routes {
     }
 
     pub(super) fn needs_host(&self) -> bool {
-        self.has_proxy || self.has_rewrite_or_errors || self.listener().multiple_servers()
+        self.has_proxy || self.rewrites != RewriteMode::None || self.listener().multiple_servers()
     }
 
     pub(super) fn resolve(
@@ -203,13 +227,14 @@ impl Routes {
     fn rewrite_return(
         &self,
         route: &mut RouteState<'_>,
-        parts: &hyper::http::request::Parts,
+        parts: &mut hyper::http::request::Parts,
         forced: Option<StatusCode>,
     ) -> Result<Option<super::StaticResponse>, StatusCode> {
         let server_scope = route.server.files;
         if std::mem::take(&mut route.server_rewrite)
             && route.scope != server_scope
             && let Some(response) = super::returned::from_scope(
+                &self.config.maps,
                 &self.config.files()[server_scope],
                 route,
                 parts,
@@ -219,7 +244,13 @@ impl Routes {
             route.scope = server_scope;
             return Ok(Some(response));
         }
-        super::returned::from_scope(&self.config.files()[route.scope], route, parts, forced)
+        super::returned::from_scope(
+            &self.config.maps,
+            &self.config.files()[route.scope],
+            route,
+            parts,
+            forced,
+        )
     }
 
     pub(super) fn lookup(
@@ -234,7 +265,7 @@ impl Routes {
         let server = route.server;
         while route.remaining > 0 {
             route.remaining -= 1;
-            if self.has_rewrite_or_errors
+            if self.rewrites != RewriteMode::None
                 && let Some(response) = self.rewrite_return(route, parts, forced)?
             {
                 return Ok(Target::Return(response));

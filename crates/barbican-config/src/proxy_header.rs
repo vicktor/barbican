@@ -30,6 +30,8 @@ pub enum ProxyProtocolField {
 pub enum ProxyHeaderValue {
     /// Literal bytes and existing request variables such as `$host` and `$scheme`.
     Expression(PathExpression),
+    /// Request-local rewrite assignment.
+    Assigned(usize),
     /// Index of a variable declared by an HTTP map.
     Map(usize),
     /// Original client header selected with `$http_name`.

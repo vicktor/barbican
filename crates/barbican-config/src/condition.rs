@@ -1,17 +1,17 @@
 //! Compile the return-only form of an nginx rewrite condition.
-use crate::{ConfigError, Directive, PathExpression, ReturnRule, static_config::error};
+use crate::{ConfigError, Directive, RequestExpression, ReturnRule, static_config::error};
 
 /// A conditional terminal action in declaration order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConditionalReturn {
-    left: PathExpression,
-    comparison: Option<(bool, PathExpression)>,
+    left: RequestExpression,
+    comparison: Option<(bool, RequestExpression)>,
     /// Action selected when the condition is true.
     pub action: ReturnRule,
 }
 
 impl ConditionalReturn {
-    pub(crate) fn compile(node: &Directive) -> Result<Self, ConfigError> {
+    pub(crate) fn compile(node: &Directive, maps: &crate::HttpMaps) -> Result<Self, ConfigError> {
         let invalid = || {
             error(
                 node,
@@ -43,7 +43,7 @@ impl ConditionalReturn {
             [left] => (*left, None),
             [left, op @ (b"=" | b"!="), right] => (
                 *left,
-                Some((*op == b"=", PathExpression::parse(node, right)?)),
+                Some((*op == b"=", RequestExpression::compile(node, right, maps)?)),
             ),
             _ => return Err(invalid()),
         };
@@ -54,10 +54,19 @@ impl ConditionalReturn {
             return Err(invalid());
         }
         Ok(Self {
-            left: PathExpression::parse(node, left)?,
+            left: RequestExpression::compile(node, left, maps)?,
             comparison,
-            action: ReturnRule::compile(action)?,
+            action: ReturnRule::compile(action, maps)?,
         })
+    }
+
+    pub(crate) fn request_specific(&self) -> bool {
+        self.left.request_specific()
+            || self
+                .comparison
+                .as_ref()
+                .is_some_and(|(_, right)| right.request_specific())
+            || self.action.value.request_specific()
     }
 
     /// Test a condition using the current request and redirect state.
@@ -66,7 +75,7 @@ impl ConditionalReturn {
     /// Propagates expansion failures from the caller.
     pub fn matches<E>(
         &self,
-        expand: impl Fn(&PathExpression) -> Result<Vec<u8>, E>,
+        mut expand: impl FnMut(&RequestExpression) -> Result<Vec<u8>, E>,
     ) -> Result<bool, E> {
         let left = expand(&self.left)?;
         match &self.comparison {

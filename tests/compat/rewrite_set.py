@@ -24,13 +24,16 @@ class Observer(BaseHTTPRequestHandler):
         pass
 
 
-def exercise(binary, name):
+def exercise(binary, name, with_proxy):
     with ExitStack() as stack:
         base = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="barbican-set-")))
         (base / "html").mkdir()
         (base / "logs").mkdir()
         (base / "html/index.html").write_bytes(b"ready")
-        ports, _ = origins(stack, Observer, "A")
+        handler = "return 200 $label;"
+        if with_proxy:
+            ports, _ = origins(stack, Observer, "A")
+            handler = f"proxy_pass http://127.0.0.1:{ports[0]}; proxy_set_header X-Label $label;"
         with socket.socket() as reserve:
             reserve.bind(("127.0.0.1", 0))
             port = reserve.getsockname()[1]
@@ -51,8 +54,7 @@ http {{
         }}
         location /origin {{
             set $label "$tag:$arg_id";
-            proxy_pass http://127.0.0.1:{ports[0]};
-            proxy_set_header X-Label $label;
+            {handler}
         }}
         location /jump {{ set $tag local; try_files /missing /dest?from=jump; }}
         location /dest {{ return 200 "$tag:$args"; }}
@@ -91,7 +93,8 @@ http {{
 
         with ThreadPoolExecutor(max_workers=8) as clients:
             list(clients.map(copy, range(32)))
-        print(f"{name}: verified ordered assignments, map caching, redirects, proxy headers and 32 isolated callers.")
+        mode = "with proxy" if with_proxy else "static only"
+        print(f"{name} ({mode}): verified ordered assignments, map caching, redirects and 32 isolated callers.")
 
 
 if __name__ == "__main__":
@@ -99,6 +102,7 @@ if __name__ == "__main__":
     parser.add_argument("--nginx", type=Path, required=True)
     parser.add_argument("--barbican", type=Path)
     args = parser.parse_args()
-    exercise(args.nginx, "nginx")
-    if args.barbican:
-        exercise(args.barbican, "barbican")
+    for with_proxy in (True, False):
+        exercise(args.nginx, "nginx", with_proxy)
+        if args.barbican:
+            exercise(args.barbican, "barbican", with_proxy)

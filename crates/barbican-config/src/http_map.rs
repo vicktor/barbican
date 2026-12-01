@@ -16,6 +16,7 @@ type Expression = Vec<Part>;
 #[derive(Clone, Debug, Default)]
 pub struct HttpMaps {
     names: HashMap<Vec<u8>, usize>,
+    assignments: HashMap<Vec<u8>, usize>,
     tables: Vec<Lookup>,
 }
 
@@ -103,6 +104,7 @@ impl HttpMaps {
             }
             sources.push((node, source));
         }
+        maps.collect_assignments(nodes)?;
         for (node, source) in sources {
             if node.name.value == b"geo" {
                 if !source.strip_prefix(b"$").is_some_and(identifier) {
@@ -128,12 +130,59 @@ impl HttpMaps {
         Ok(maps)
     }
 
-    pub(crate) fn variable(&self, bytes: &[u8]) -> Option<usize> {
+    fn collect_assignments(&mut self, nodes: &[Directive]) -> Result<(), ConfigError> {
+        for node in nodes {
+            match node.name.value.as_slice() {
+                b"server" | b"location" | b"if" => {
+                    if let Some(children) = &node.children {
+                        self.collect_assignments(children)?;
+                    }
+                }
+                b"set" => {
+                    let Some(dest) = node.arguments.first() else {
+                        return Err(error(node, "specify set $variable VALUE"));
+                    };
+                    let name = dest
+                        .value
+                        .strip_prefix(b"$")
+                        .filter(|v| identifier(v) && !v[0].is_ascii_digit())
+                        .ok_or_else(|| error(node, "assign to a named request-local variable"))?
+                        .to_ascii_lowercase();
+                    let index = self.assignments.len();
+                    if self.assignments.contains_key(&name) {
+                        continue;
+                    }
+                    if index >= 64
+                        || self.names.contains_key(&name)
+                        || ProxyHeaderValue::compile(node, &dest.value.to_ascii_lowercase()).is_ok()
+                    {
+                        return Err(error(
+                            node,
+                            "use up to 64 request-local set variables with distinct non-builtin names",
+                        ));
+                    }
+                    self.assignments.insert(name, index);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn name(bytes: &[u8]) -> Option<Vec<u8>> {
         let name = bytes
             .strip_prefix(b"${")
             .and_then(|b| b.strip_suffix(b"}"))
             .or_else(|| bytes.strip_prefix(b"$"))?;
-        self.names.get(&name.to_ascii_lowercase()).copied()
+        Some(name.to_ascii_lowercase())
+    }
+
+    pub(crate) fn assignment(&self, bytes: &[u8]) -> Option<usize> {
+        self.assignments.get(&Self::name(bytes)?).copied()
+    }
+
+    fn variable(&self, bytes: &[u8]) -> Option<usize> {
+        self.names.get(&Self::name(bytes)?).copied()
     }
 
     pub(crate) fn proxy_value(
@@ -143,7 +192,10 @@ impl HttpMaps {
     ) -> Result<ProxyHeaderValue, ConfigError> {
         match self.variable(word) {
             Some(i) => Ok(ProxyHeaderValue::Map(i)),
-            None => ProxyHeaderValue::compile(node, word),
+            None => match self.assignment(word) {
+                Some(i) => Ok(ProxyHeaderValue::Assigned(i)),
+                None => ProxyHeaderValue::compile(node, word),
+            },
         }
     }
 
@@ -177,17 +229,23 @@ impl HttpMaps {
                         return Ok(Part::Capture(i));
                     }
                 }
-                ProxyHeaderValue::compile(node, word).map(Part::Variable)
+                self.proxy_value(node, word).map(Part::Variable)
             })
             .collect()
     }
 
-    /// Cache map values within one upstream request construction.
+    /// Start lazy map evaluation for a new request.
     #[must_use]
     pub fn session(&self) -> MapSession<'_> {
+        self.resume(MapCache::default())
+    }
+
+    /// Resume lazy map evaluation with the calling request's cache.
+    #[must_use]
+    pub fn resume(&self, cache: MapCache) -> MapSession<'_> {
         MapSession {
             maps: self,
-            cache: HashMap::new(),
+            cache: cache.0,
         }
     }
 }
@@ -278,6 +336,18 @@ impl Table {
     }
 }
 
+/// Previously evaluated values in one HTTP request, including internal redirects.
+#[derive(Clone, Debug, Default)]
+pub struct MapCache(HashMap<usize, Vec<u8>>);
+
+impl MapCache {
+    /// Whether the request has evaluated a map.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 /// Map values evaluated for a single request.
 pub struct MapSession<'a> {
     maps: &'a HttpMaps,
@@ -285,6 +355,12 @@ pub struct MapSession<'a> {
 }
 
 impl MapSession<'_> {
+    /// Preserve evaluated values for the next rewrite or upstream phase.
+    #[must_use]
+    pub fn finish(self) -> MapCache {
+        MapCache(self.cache)
+    }
+
     /// Expand a map reference or an ordinary upstream variable.
     ///
     /// # Errors

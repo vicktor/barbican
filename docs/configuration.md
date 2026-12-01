@@ -681,7 +681,7 @@ wildcard masks, and the longest mask within each group wins. Next come
 Regex results can use their own named and numbered captures. An empty
 header result suppresses the field. Included files use the same row syntax.
 
-Map evaluation is lazy and cached during upstream request construction.
+Map evaluation is lazy and cached for the request, including rewrites and upstream header construction.
 The supported limits are 64 map and geo variables combined, 32 regexes per map, 16 nested evaluations
 and 8 KiB per expanded source. The upstream header budget also applies.
 Volatile maps and captures exported to other directives remain pending.
@@ -765,5 +765,19 @@ Use a request variable alone to test its value. An empty value or the single
 byte `0` is false. Use `=` and `!=` for bytewise comparisons. Both operands
 support the request variables available to static returns, including
 `$host`, `$uri`, `$args`, `$request_uri`, `$scheme` and `$request_method`.
-The left operand is a single variable. The right operand may also contain
-literal bytes. Each scope supports up to 128 conditional returns.
+The left operand is a single variable. The right operand may also contain literal bytes. Conditions and returns can
+read assigned variables, HTTP headers, query arguments and maps.
+
+### Request-local set assignments
+
+Server and location rewrite steps execute in file order. Use `set $name VALUE;`
+to save the expanded bytes for subsequent conditions, returns and proxy
+request headers. References to a declared variable before assignment expand
+to empty. A later assignment can use the variable's previous value.
+The scope can contain up to 128 assignments and conditions before its
+unconditional return. A configuration can declare 64 distinct assigned names.
+Each assigned value is bounded to 8 KiB and their combined size to 64 KiB.
+
+A URI internal redirect re-runs server assignments for the new path. A named
+location keeps the existing assignments and starts its own steps. A map
+already read by the request retains its selected value across assignments.

@@ -1025,8 +1025,9 @@ named redirect evaluated the target location's conditions.
 
 ### Request-local rewrite variables
 
-Seven requests on one nginx connection checked assignment order, an unset
+On macOS and Debian arm64, both nginx and Barbican ran the same proxy and
+static-only configurations. Seven requests on each connection checked assignment order, an unset
 variable, map caching across reassignment, a conditional early return, an
 upstream header, and the difference between URI and named redirects.
-Thirty-two concurrent requests to the same URI each received their own
+In each configuration 32 concurrent requests to the same URI each received their own
 header-derived value. [Executable comparison](../tests/compat/rewrite_set.py)
