@@ -1,0 +1,58 @@
+name: Public ACME staging
+on:
+  workflow_dispatch:
+    inputs:
+      hostname:
+        description: Dedicated HTTP-01 hostname controlled by the operator
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: cargo build --locked -p barbican-acme --example published_http
+      - name: Start the staging client
+        env:
+          STAGING_HOST: ${{ inputs.hostname }}
+        run: |
+          umask 077
+          mkdir "$RUNNER_TEMP/proofs"
+          python3 tests/acme/staging_http.py "$PWD/target/debug/examples/published_http" "$STAGING_HOST" "$RUNNER_TEMP/proofs" >"$RUNNER_TEMP/client.log" 2>&1 &
+      - name: Wait for first challenge
+        run: |
+          cd "$RUNNER_TEMP/proofs"
+          until test -f challenge-1.json; do
+            if test -f failed; then cat "$RUNNER_TEMP/client.log"; exit 1; fi
+            sleep 2
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: challenge-1
+          path: ${{ runner.temp }}/proofs/challenge-1.json
+          retention-days: 1
+      - name: Wait for renewed authorization or completed renewal
+        id: renewal
+        run: |
+          cd "$RUNNER_TEMP/proofs"
+          until test -f passed || test -f challenge-2.json; do
+            if test -f failed; then cat "$RUNNER_TEMP/client.log"; exit 1; fi
+            sleep 2
+          done
+          if test -f challenge-2.json; then echo 'publish=true' >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.renewal.outputs.publish == 'true'
+        with:
+          name: challenge-2
+          path: ${{ runner.temp }}/proofs/challenge-2.json
+          retention-days: 1
+      - name: Verify issuance, linked replacement and both revocations
+        run: |
+          cd "$RUNNER_TEMP/proofs"
+          until test -f passed || test -f failed; do sleep 2; done
+          cat "$RUNNER_TEMP/client.log"
+          test -f passed

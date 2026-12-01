@@ -169,6 +169,8 @@ Client authentication now supports required, optional and disabled verification,
 
 With `http2 on;`, TLS listeners now negotiate HTTP/2 per virtual server. Four simultaneous streams on one connection returned a range, a HEAD, a second virtual host and a proxied POST without Content-Length. Both servers returned a conditional 304 and completed a rate-limited 1 MiB HTTP/2 transfer across HUP. [HTTP/2 differential](../tests/compat/tls_h2.py)
 
+The manual public staging workflow runs the native ACME client on GitHub Actions. The operator publishes the public HTTP-01 artifacts in the dedicated hostname’s challenge directory. The runner receives no access to the web server. [Staging workflow](../.github/workflows/acme-staging.yml)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

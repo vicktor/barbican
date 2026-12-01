@@ -284,3 +284,5 @@ Package names are local only (`publish = false`); crates.io publication is undec
 On 2026-11-30, the crates.io API reported `barbican` already registered (0.2.4)
 and `barbican-server` not found. No name has been reserved or published; the
 published name needs owner approval before release.
+
+The [manual public staging check](.github/workflows/acme-staging.yml) runs native issuance, linked renewal and revocation on GitHub Actions. Supply a dedicated hostname and serve each challenge artifact’s `value` at `/.well-known/acme-challenge/<publish>` until the run completes, then remove the files.
