@@ -67,7 +67,7 @@ attempt limit matched nginx across 30 primary and backup routes. Retry policies
 have paired origin traces for six methods, seven HTTP statuses, upstream
 disconnects, invalid response headers and a primary that withholds its body.
 A three-origin comparison verifies that the retry window starts at the first
-attempt and preserves the response from an attempt already in progress.
+attempt and preserves the response from an attempt already in progress. Measured origin timestamps distinguish a cumulative deadline from a single delayed attempt.
 Named upstreams now reuse HTTP connections across locations. Both daemons
 matched on idle cache eviction, request count, age, idle timeout, and an
 active exchange alongside a full cache. [Connection comparison](validation.md#upstream-persistent-connection-reference)

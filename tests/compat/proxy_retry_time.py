@@ -17,8 +17,10 @@ class Delayed(BaseHTTPRequestHandler):
     def do_GET(self):
         index = ord(self.server.label) - ord("A")
         action = self.headers["X-Test-Actions"].split(",")[index]
-        self.server.records.append(self.server.label)
+        attempt = [self.server.label, time.monotonic(), None]
+        self.server.records.append(attempt)
         time.sleep(float(self.headers["X-Test-Delays"].split(",")[index]))
+        attempt[2] = time.monotonic()
         if action == "close":
             return
         self.send_response(int(action))
@@ -48,7 +50,7 @@ def exercise(binary, name):
             ("wide.test", "", "0.12,0", "503,200", "AB", 200),
             ("wide.test", "40ms", "0.12", "503", "A", 503),
             ("inherited.test", "0", "0.12,0.12,0", "503,503,200", "ABC", 200),
-            ("inherited.test", "650ms", "0.4,0.4,0", "503,503,200", "AB", 503),
+            ("inherited.test", "2s", "1.2,1.2,0", "503,503,200", "AB", 503),
             ("inherited.test", "1s500ms", "0.08,0.08,0", "503,503,200", "ABC", 200),
         ]
         groups, servers = [], []
@@ -76,13 +78,22 @@ def exercise(binary, name):
         if name == "nginx":
             args += ["-g", "daemon off;"]
         stack.enter_context(running(args, port, name))
-        conn = stack.enter_context(closing(HTTPConnection("127.0.0.1", port, timeout=4)))
+        conn = stack.enter_context(closing(HTTPConnection("127.0.0.1", port, timeout=8)))
         for i, (host, limit, delays, actions, expected, status) in enumerate(cases):
             seen.clear()
+            started = time.monotonic()
             conn.request("GET", f"/{i}", headers={"Host": host, "X-Test-Delays": delays, "X-Test-Actions": actions})
             response = conn.getresponse()
             body = response.read()
-            assert (seen, response.status) == (list(expected), status), (name, i, limit, seen, response.status)
+            labels = [attempt[0] for attempt in seen]
+            times = [(label, round(begin - started, 3), round(end - started, 3) if end else None)
+                     for label, begin, end in seen]
+            assert (labels, response.status) == (list(expected), status), (name, i, limit, times, response.status)
+            if limit == "2s":
+                # Both individual waits fit, but the second response crosses the cumulative deadline.
+                first, second = seen
+                assert first[2] - started < 2 <= second[2] - started, (name, times)
+                assert second[2] - second[1] < 2, (name, times)
             if actions.split(",")[len(seen)-1] != "close":
                 assert body == expected[-1].encode(), (name, i, body)
         print(f"{name}: verified eight timed attempt sequences and seven duration forms.")

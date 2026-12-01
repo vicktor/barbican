@@ -832,8 +832,10 @@ matched the expected effect of the first status on passive failure tracking.
 Run `python3 tests/compat/proxy_retry_time.py --nginx /path/to/nginx --barbican /path/to/barbican`.
 Three origins record each attempt and delay their response headers. A 40 ms
 window preserved both a 200 and a 503 returned after 120 ms and suppressed
-another attempt after a delayed disconnect. With a 650 ms window, two 400 ms
+another attempt after a delayed disconnect. With a two-second window, two 1.2-second
 attempts returned the second origin's 503 without contacting the third.
+The fixture records when each origin starts and releases its response and
+checks that both individual waits fit inside the window.
 A zero or longer window reached the third origin. Eight live cases cover
 inheritance and location overrides. Seven configuration probes check time
 units, descending order and overflow.

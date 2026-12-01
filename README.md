@@ -25,7 +25,7 @@ with `proxy_next_upstream_tries`, including attempts to reach a backup.
 `proxy_next_upstream` selects which failures and HTTP statuses trigger another
 attempt. A POST, PATCH or LOCK already sent requires explicit `non_idempotent`
 before Barbican can replay it. `proxy_next_upstream_timeout` bounds the
-window for starting another attempt. A named upstream can reuse HTTP/1.1 connections
+window for starting another attempt, measured from the first attempt. A named upstream can reuse HTTP/1.1 connections
 across locations. The [nginx comparison](docs/validation.md#upstream-persistent-connection-reference) covers idle eviction and connection retirement.
 Locations can set separate connect, send and read timeouts for origin traffic.
 The blocked-write comparison checks which origin receives a complete upload after a retry.
