@@ -94,8 +94,7 @@ Also implement list, show, renew (--all or domain, --force), revoke (--reason),
 and import --from-certbot [path]. Show chain, SANs, OCSP, fingerprints, expiry,
 remaining days and planned renewal as appropriate.
 
-The daemon serves HTTP-01 challenges via the control socket without webroot or
-stopping service. Without a daemon the CLI may open a temporary port-80 listener.
+The ACME library can publish HTTP-01 through the running daemon’s authenticated control socket. Configure a matching `server_name` on a plaintext listener. An exact Host and GET path serve the proof while its client connection is open, up to five minutes. Closing the connection releases the proof. Other hosts and paths continue through normal routing. Reload rechecks the configured names and retains eligible active proofs. The daemon accepts up to 100 simultaneous proofs and reserves separate capacity for control commands. Without a daemon the CLI may open a temporary port-80 listener.
 Renew in process only with barbican_acme on; otherwise install a twice-daily
 systemd barbican-renew.timer with randomized delay. Renew with 30 days remaining
 or as ARI directs. Store state in /var/lib/barbican/acme (0700), DNS credentials

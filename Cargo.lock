@@ -93,6 +93,7 @@ name = "barbican-acme"
 version = "0.1.0-dev"
 dependencies = [
  "aws-lc-rs",
+ "barbican-control",
  "http",
  "http-body-util",
  "hyper",

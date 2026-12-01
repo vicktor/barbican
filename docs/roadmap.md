@@ -133,7 +133,7 @@ Certbot 4.0.0 also passed the public HTTP-01 reference test with Let’s Encrypt
 
 The read-only `cert list` and `cert show` commands inspect configured certificate chains. An OpenSSL comparison verified SAN matching, SHA-256 fingerprints, expiry, OCSP responder URIs and inspection with the private key removed.
 
-The native ACME publisher waits for confirmation that each HTTP-01 token is served and releases it after validation or cancellation. The existing-listener test exercised issuance, linked renewal and revocation without rebinding Barbican’s listener. The daemon control socket remains pending.
+The native ACME publisher waits for confirmation that each HTTP-01 token is served and releases it after validation or cancellation. The existing-listener test exercised issuance, linked renewal and revocation without rebinding Barbican’s listener. The daemon socket integration is verified below.
 
 The native client completed public HTTP-01 issuance, linked renewal and revocation against Let’s Encrypt staging. Both certificates had the authorized SAN and different serial numbers. The shared nginx master kept its PID. [Native public staging evidence](validation.md#native-public-staging-lifecycle)
 
@@ -142,6 +142,8 @@ The DNS-01 publisher supports wildcard and base-domain authorizations at a share
 The administration library now journals multi-path changes before replacing any target. The Mac tests covered idempotence, writer exclusion, cancellation by process exit, recovery of mixed states, snapshot digest checks, independent file edits and verification after rollback. A failed explicit rollback also reinstalls and rechecks the committed files. A process-exit test verifies recovery in this direction. Integration of the journal with the administrative CLI remains open.
 
 The daemon now answers status and reload requests over a bounded Unix socket. The real CLI comparison verifies generation changes, failed reload retention, HUP, takeover by a new binary and restoration after the successor exits. The packaged unit enables the socket; custom paths use owner-only mode.
+
+The native client now publishes HTTP-01 proofs through the running daemon’s Unix socket. Local Pebble issued, renewed and revoked through a shared HTTP listener with an empty webroot. The integration test verified both virtual hosts, a reload that removed the participating name, and recovery of normal routing when the lease closed. [Daemon challenge test](../tests/acme/daemon_http.py)
 
 ## Release requirements
 

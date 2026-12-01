@@ -129,14 +129,16 @@ impl Endpoint {
         let (send, commands) = mpsc::channel(16);
         let task = tokio::spawn(async move {
             let mut active = JoinSet::new();
+            let admission = std::sync::Arc::new(tokio::sync::Semaphore::new(16));
             loop {
                 tokio::select! {
                     Some(_)=active.join_next(),if !active.is_empty()=>{}
-                    item=listener.accept(),if active.len()<16=>{
+                    item=listener.accept(),if active.len()<116=>{
                         let stream=item?.0;
-                        if peer_allowed(&stream,group).unwrap_or(false){
+                        if let Ok(permit) = admission.clone().try_acquire_owned()
+                            && peer_allowed(&stream,group).unwrap_or(false){
                             let send=send.clone();
-                            active.spawn(async move{let _=handle(stream,send).await;});
+                            active.spawn(async move{let _=handle(stream,send,permit).await;});
                         }
                     }
                 }

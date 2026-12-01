@@ -2,7 +2,12 @@
 mod endpoint;
 pub use endpoint::Endpoint;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use std::{io, path::Path, time::Duration};
+use std::{
+    io,
+    path::Path,
+    sync::{Arc, Weak},
+    time::Duration,
+};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::UnixStream,
@@ -16,13 +21,22 @@ pub const SOCKET_ENV: &str = "BARBICAN_CONTROL_SOCKET";
 const MAX_FRAME: usize = 8192;
 
 /// Management operation dispatched inside the lifecycle loop.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Operation {
     /// Read the active configuration generation.
     Status,
     /// Prepare and publish a fresh generation.
     Reload,
+    /// Serve one HTTP-01 proof for the lifetime of the authenticated connection.
+    PublishHttp {
+        /// Requested DNS identifier.
+        name: String,
+        /// ACME token with base64url alphabet.
+        token: String,
+        /// Token and account thumbprint.
+        value: String,
+    },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -43,6 +57,8 @@ pub enum Outcome {
     Busy,
     /// Preparing or publishing the proposed generation failed.
     ReloadFailed,
+    /// Request did not match a configured name or a valid available challenge slot.
+    Rejected,
 }
 
 /// One daemon response. A generation is scoped to its daemon instance.
@@ -67,6 +83,8 @@ pub struct Reply {
 pub struct Call {
     /// Operation requested by the client.
     pub operation: Operation,
+    /// Liveness of the authenticated connection for an HTTP-01 publication.
+    pub lifetime: Weak<()>,
     id: u64,
     reply: oneshot::Sender<Reply>,
 }
@@ -105,15 +123,22 @@ async fn write<T: Serialize>(stream: &mut UnixStream, value: &T) -> io::Result<(
     stream.write_all(&data).await
 }
 
-pub(super) async fn handle(mut stream: UnixStream, commands: mpsc::Sender<Call>) -> io::Result<()> {
+pub(super) async fn handle(
+    mut stream: UnixStream,
+    commands: mpsc::Sender<Call>,
+    admission: tokio::sync::OwnedSemaphorePermit,
+) -> io::Result<()> {
     let request: Request =
         tokio::time::timeout(Duration::from_secs(2), read(&mut stream)).await??;
     if request.version != 1 {
         return Err(io::Error::other("unknown administration protocol version"));
     }
+    let publication = matches!(request.operation, Operation::PublishHttp { .. });
+    let lifetime = Arc::new(());
     let (reply, received) = oneshot::channel();
     commands
         .try_send(Call {
+            lifetime: Arc::downgrade(&lifetime),
             operation: request.operation,
             id: request.id,
             reply,
@@ -122,7 +147,13 @@ pub(super) async fn handle(mut stream: UnixStream, commands: mpsc::Sender<Call>)
     let response = tokio::time::timeout(Duration::from_secs(30), received)
         .await?
         .map_err(|_| io::Error::other("daemon stopped"))?;
-    tokio::time::timeout(Duration::from_secs(2), write(&mut stream, &response)).await?
+    tokio::time::timeout(Duration::from_secs(2), write(&mut stream, &response)).await??;
+    if publication && response.outcome == Outcome::Success {
+        drop(admission);
+        let _ = tokio::time::timeout(Duration::from_secs(300), stream.read_u8()).await;
+    }
+    drop(lifetime);
+    Ok(())
 }
 
 /// Execute one request against the expected local owner.
@@ -130,6 +161,43 @@ pub(super) async fn handle(mut stream: UnixStream, commands: mpsc::Sender<Call>)
 /// # Errors
 /// Returns an error for an unsafe endpoint, identity mismatch, timeout or malformed reply.
 pub async fn call(path: &Path, id: u64, operation: Operation) -> io::Result<Reply> {
+    if matches!(operation, Operation::PublishHttp { .. }) {
+        return Err(io::Error::other(
+            "HTTP-01 requires a held publication stream",
+        ));
+    }
+    exchange(path, id, operation).await.map(|(reply, _)| reply)
+}
+
+/// Keep an authenticated HTTP-01 proof live until the returned stream is dropped.
+/// The server also expires abandoned leases after five minutes.
+///
+/// # Errors
+/// Returns an error if the daemon rejects the name, proof or peer.
+pub async fn publish_http(
+    path: &Path,
+    id: u64,
+    name: String,
+    token: &str,
+    value: &str,
+) -> io::Result<UnixStream> {
+    let (reply, stream) = exchange(
+        path,
+        id,
+        Operation::PublishHttp {
+            name,
+            token: token.to_owned(),
+            value: value.to_owned(),
+        },
+    )
+    .await?;
+    if reply.outcome != Outcome::Success {
+        return Err(io::Error::other("daemon rejected HTTP-01 publication"));
+    }
+    Ok(stream)
+}
+
+async fn exchange(path: &Path, id: u64, operation: Operation) -> io::Result<(Reply, UnixStream)> {
     tokio::time::timeout(Duration::from_secs(35), async {
         let (expected, cred_pid, mut stream) = endpoint::connect(path).await?;
         write(
@@ -150,7 +218,7 @@ pub async fn call(path: &Path, id: u64, operation: Operation) -> io::Result<Repl
         {
             return Err(io::Error::other("mismatched daemon control response"));
         }
-        Ok(reply)
+        Ok((reply, stream))
     })
     .await?
 }

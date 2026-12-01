@@ -83,6 +83,12 @@ jobs:
             ip link set lo up
             exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/published_http.py --client "$3/examples/published_http" --barbican "$3/barbican" --pebble "$4/pebble" --challtestsrv "$4/pebble-challtestsrv"
           ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug" "$RUNNER_TEMP/acme-bin"
+      - name: Verify daemon HTTP-01 publication and virtual host isolation
+        run: |
+          sudo unshare --net -- sh -ec '
+            ip link set lo up
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/daemon_http.py --client "$3/examples/published_http" --barbican "$3/barbican" --pebble "$4/pebble" --challtestsrv "$4/pebble-challtestsrv"
+          ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug" "$RUNNER_TEMP/acme-bin"
       - name: Verify wildcard and base-domain DNS-01 authorizations
         run: |
           sudo unshare --net -- sh -ec '

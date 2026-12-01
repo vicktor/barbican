@@ -38,11 +38,35 @@ impl Control {
         }
     }
 
-    pub(super) fn dispatch(&mut self, call: Call, busy: bool) -> bool {
+    pub(super) fn dispatch(
+        &mut self,
+        call: Call,
+        sites: &[std::sync::Arc<super::Site>],
+        busy: bool,
+    ) -> bool {
         let Some(server) = &self.endpoint else {
             return false;
         };
-        match call.operation {
+        match &call.operation {
+            Operation::PublishHttp { name, token, value } => {
+                let allowed = !busy
+                    && sites.iter().any(|site| {
+                        site.tls.is_none() && site.routes.listener().named_server(name).is_some()
+                    });
+                let accepted = allowed
+                    && sites[0]
+                        .challenges
+                        .publish(name, token, value, call.lifetime.clone());
+                call.finish(
+                    server.instance(),
+                    self.generation,
+                    if accepted {
+                        Outcome::Success
+                    } else {
+                        Outcome::Rejected
+                    },
+                );
+            }
             Operation::Status => call.finish(server.instance(), self.generation, Outcome::Success),
             Operation::Reload if busy => {
                 call.finish(server.instance(), self.generation, Outcome::Busy);

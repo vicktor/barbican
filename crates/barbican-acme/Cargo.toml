@@ -12,6 +12,7 @@ description = "Barbican: shared ACME v2 client and certificate lifecycle"
 workspace = true
 
 [dependencies]
+barbican-control = { path = "../barbican-control", version = "0.1.0-dev" }
 aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
 http = "1.5"
 http-body-util = "0.1.5"

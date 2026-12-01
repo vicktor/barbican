@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod access;
+mod acme_http;
 mod admin_control;
 mod diagnostics;
 mod error_page;
@@ -81,6 +82,7 @@ pub enum ServeError {
 type StaticResponse = Response<Full<Bytes>>;
 
 struct Site {
+    challenges: acme_http::Challenges,
     tls: Option<barbican_tls::Listener>,
     logs: Arc<access::Logs>,
     pending: pending::PendingGets,
@@ -644,35 +646,42 @@ async fn handle(
                 }
             }
             reuse.store(persistent && within_budget, Ordering::Relaxed);
-            let host = normalized_host(&site.routes, authority.as_ref());
-            let listen = site.routes.listener().listen;
-            let encrypted = site.tls.is_some();
-            let (mut parts, incoming) = request.into_parts();
-            if encrypted {
-                parts.extensions.insert(Encrypted);
-            }
-            if site.routes.has_proxy
-                && parts
-                    .headers
-                    .get(CONTENT_LENGTH)
-                    .is_some_and(|h| h.as_bytes().iter().any(|&b| b != b'0'))
+            if let Some(reply) = site
+                .challenges
+                .response(&site, &request, authority.as_ref())
             {
-                let Ok(body) = Limited::new(incoming, barbican_proxy::MAX_BODY)
-                    .collect()
-                    .await
-                else {
-                    reuse.store(false, Ordering::Relaxed);
-                    let mut response = empty(StatusCode::BAD_REQUEST);
-                    response
-                        .headers_mut()
-                        .insert(CONNECTION, HeaderValue::from_static("close"));
-                    return response;
-                };
-                parts.extensions.insert(proxy::Payload(body.to_bytes()));
+                reply
+            } else {
+                let host = normalized_host(&site.routes, authority.as_ref());
+                let listen = site.routes.listener().listen;
+                let encrypted = site.tls.is_some();
+                let (mut parts, incoming) = request.into_parts();
+                if encrypted {
+                    parts.extensions.insert(Encrypted);
+                }
+                if site.routes.has_proxy
+                    && parts
+                        .headers
+                        .get(CONTENT_LENGTH)
+                        .is_some_and(|h| h.as_bytes().iter().any(|&b| b != b'0'))
+                {
+                    let Ok(body) = Limited::new(incoming, barbican_proxy::MAX_BODY)
+                        .collect()
+                        .await
+                    else {
+                        reuse.store(false, Ordering::Relaxed);
+                        let mut response = empty(StatusCode::BAD_REQUEST);
+                        response
+                            .headers_mut()
+                            .insert(CONNECTION, HeaderValue::from_static("close"));
+                        return response;
+                    };
+                    parts.extensions.insert(proxy::Payload(body.to_bytes()));
+                }
+                let mut response = serve_file(parts, site, host).await;
+                redirect::set_location(&mut response, listen, encrypted, authority.as_ref());
+                response
             }
-            let mut response = serve_file(parts, site, host).await;
-            redirect::set_location(&mut response, listen, encrypted, authority.as_ref());
-            response
         }
         Err(status) => {
             let mut response = empty(status);
@@ -959,6 +968,7 @@ mod concurrent_tests {
         .unwrap();
         let config = barbican_config::compile_static(&ast.directives, root.path()).unwrap();
         let site = Arc::new(Site {
+            challenges: acme_http::Challenges::default(),
             tls: None,
             logs: Arc::new(access::Logs::open(&config).unwrap()),
             routes: Routes::open(config).unwrap(),

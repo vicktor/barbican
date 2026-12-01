@@ -23,6 +23,7 @@ struct Generation {
 impl Generation {
     fn prepare(
         config: StaticConfig,
+        challenges: &super::acme_http::Challenges,
         reads: &Arc<Semaphore>,
         responses: &Arc<Semaphore>,
     ) -> Result<Self, ServeError> {
@@ -51,6 +52,7 @@ impl Generation {
             .for_listeners()
             .map(|routes| {
                 Ok(Arc::new(Site {
+                    challenges: challenges.clone(),
                     tls: super::tls_listener(routes.listener())?,
                     logs: Arc::clone(&logs),
                     pending: PendingGets::default(),
@@ -155,6 +157,7 @@ fn serve_process(
     };
     let initial = Generation::prepare(
         config,
+        &super::acme_http::Challenges::default(),
         &Arc::new(Semaphore::new(MAX_FILE_READS)),
         &Arc::new(Semaphore::new(MAX_RESPONSES)),
     )?;
@@ -228,7 +231,9 @@ impl Live {
         let load = Arc::clone(load);
         let reads = Arc::clone(&self.generation.sites[0].file_reads);
         let responses = Arc::clone(&self.generation.sites[0].responses);
-        preparing.spawn_blocking(move || Generation::prepare(load()?, &reads, &responses));
+        let challenges = self.generation.sites[0].challenges.clone();
+        preparing
+            .spawn_blocking(move || Generation::prepare(load()?, &challenges, &reads, &responses));
     }
 
     async fn finish_reload(
@@ -427,7 +432,7 @@ async fn run(
                 live.prepare_reload(&load,&mut preparing);
             }
             Some(call)=control.receive()=>{
-                if control.dispatch(call,!preparing.is_empty() || successor.is_some() || quitting || fast){
+                if control.dispatch(call,&live.generation.sites,!preparing.is_empty() || successor.is_some() || quitting || fast){
                     live.prepare_reload(&load,&mut preparing);
                 }
             }

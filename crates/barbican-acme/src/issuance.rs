@@ -136,6 +136,32 @@ pub async fn issue_published_http<G>(
     .map_err(|_| Error::Remote("order deadline"))?
 }
 
+/// Order or renew HTTP-01 certificates through an existing Barbican control socket.
+///
+/// # Errors
+/// Returns an error if a name has no matching HTTP virtual server, the socket rejects
+/// publication, or the CA rejects the order.
+pub async fn issue_daemon_http(
+    account: &Account,
+    domains: &[String],
+    key_type: KeyType,
+    predecessor: Option<&str>,
+    socket: &std::path::Path,
+) -> Result<Certificate, Error> {
+    let mut id = 0;
+    issue_published_http(
+        account,
+        domains,
+        key_type,
+        predecessor,
+        async |name, token, value| {
+            id += 1;
+            Ok(barbican_control::rpc::publish_http(socket, id, name, token, value).await?)
+        },
+    )
+    .await
+}
+
 /// Order or renew DNS names, including wildcards, using a DNS-01 publisher.
 /// The publisher receives the ACME name, fully qualified TXT owner and digest.
 /// It must confirm propagation before acknowledging. Multiple TXT records can

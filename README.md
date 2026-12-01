@@ -99,6 +99,8 @@ The administration library can now commit and recover multi-file configuration c
 
 The shared ACME client can also use an existing HTTP server. A local Pebble test registered challenges on a running Barbican listener, completed issuance, renewal and revocation, and checked that both token files were removed. [Existing-listener test](tests/acme/published_http.py) This client completed the same cycle with Let’s Encrypt staging through a shared nginx server. [Native staging result](docs/validation.md#native-public-staging-lifecycle) Offline DNS-01 testing also covers a wildcard and its base domain in the same order. [DNS-01 comparison](tests/acme/native_dns.py) The Cloudflare DNS adapter passed an offline test with an existing TXT at the challenge name and a lost API response. [Provider integration test](tests/acme/cloudflare_dns.py)
 
+With the control socket enabled, the ACME client can serve HTTP-01 challenges directly from a running Barbican instance. A local Pebble test issued, renewed and revoked a certificate on a listener shared by two sites. Only the requested host served the proof, and its normal route resumed when the client disconnected. [Virtual host isolation test](tests/acme/daemon_http.py)
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.

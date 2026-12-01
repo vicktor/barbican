@@ -110,6 +110,14 @@ impl StaticListener {
         Ok(&self.servers[self.server_index(Some(host))?])
     }
 
+    /// Match an explicit server name, excluding implicit default-host fallback.
+    #[must_use]
+    pub fn named_server(&self, host: &str) -> Option<&StaticServer> {
+        self.servers
+            .get(self.names.select(host, usize::MAX).ok()?)
+            .map(AsRef::as_ref)
+    }
+
     /// Select a virtual server index, using the configured default for an absent name.
     ///
     /// # Errors
