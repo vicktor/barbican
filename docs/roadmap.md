@@ -88,7 +88,7 @@ HTTP/1.1 WebSocket tunnels passed the [paired comparison](validation.md#websocke
 
 HTTP maps now supply upstream request headers. The [paired map comparison](validation.md#http-map-reference) covers exact, wildcard and regex selection, includes, captures, chaining and empty fields. The WebSocket comparison also uses a mapped Connection header. Both upstream hash algorithms accept map-derived key fragments and match the reference peer for each tested request.
 
-Numeric trust lists, header selection and recursive real IP lookup passed the [paired comparison](validation.md#trusted-client-address-reference) for effective client identity, original peer and combined logs. PROXY protocol remains pending.
+Numeric trust lists, header selection and recursive real IP lookup passed the [paired comparison](validation.md#trusted-client-address-reference) for effective client identity, original peer and combined logs. The [PROXY protocol reference](validation.md#http-listener-proxy-protocol) records v1/v2 metadata and per-virtual-server trust on persistent HTTP connections.
 
 ## Release requirements
 

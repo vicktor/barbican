@@ -53,6 +53,8 @@ Barbican can use trusted forwarding headers to identify clients. The origin and
 combined logs agreed with nginx for IPv4, IPv6 and repeated forwarded-for
 fields. [Real IP comparison](docs/validation.md#trusted-client-address-reference)
 
+The [PROXY protocol comparison](docs/validation.md#http-listener-proxy-protocol) records the nginx behavior for load balancer connections.
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.

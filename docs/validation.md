@@ -989,3 +989,13 @@ forwarded-for headers, recursive and single-hop lookup, server processing
 before a location override, an IPv6 hop inside and outside the configured /48, and keep-alive requests
 with changed headers.
 [Executable comparison](../tests/compat/real_ip.py)
+
+### HTTP listener PROXY protocol
+
+The nginx 1.28.0 reference accepted text and binary preambles carrying
+IPv4 and IPv6 endpoints, a binary header with an extra TLV, text UNKNOWN
+and binary LOCAL. Eighteen HTTP requests reused the six connections.
+The origin saw constant connection metadata while the selected virtual
+server determined whether to adopt the claimed client. An HTTP request
+without a preamble on the designated port closed before a response.
+[Executable comparison](../tests/compat/proxy_protocol.py)
