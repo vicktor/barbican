@@ -108,6 +108,13 @@ def main(binary):
                 assert all(int(uid) > 0 for uid in status["Uid"].split())
                 assert int(status["CapEff"], 16) == int(status["CapBnd"], 16) == 0
                 assert int(status["NoNewPrivs"]) == 1
+                assert int(status["Seccomp"]) == 2
+                for unit_name in (service, renew_service):
+                    for flag in ("ProtectClock", "ProtectKernelLogs", "RestrictRealtime",
+                                 "RestrictSUIDSGID", "MemoryDenyWriteExecute"):
+                        assert systemctl("show", "-p", flag, "--value", unit_name) == "yes", (unit_name, flag)
+                    assert systemctl("show", "-p", "SystemCallArchitectures", "--value", unit_name) == "native"
+
                 path.write_text(config.replace("index.html;", "second.html;"))
                 systemctl("reload", service)
                 assert fetch(port) == b"second generation"

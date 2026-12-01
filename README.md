@@ -38,6 +38,8 @@ The local TLS comparison uses a private CA and separate TLS 1.2 and 1.3 handshak
 
 Before migrating an nginx installation, run `barbican migrate --from /etc/nginx --json` to see each directive's matrix entry and the first strict compilation blocker with its source location. [Assess an nginx configuration](docs/administration.md#assess-an-nginx-configuration)
 
+The Linux daemon and scheduled renewal service share systemd restrictions on system calls, kernel settings, clock changes and namespace creation. [Packaged units](packaging/README.md)
+
 Run `barbican doctor --json` to check the local daemon, listener reachability, key permissions, certificate expiry, renewal scheduling and pending site recovery. The command reports a stopped service without starting it. [Operational diagnostics](docs/administration.md#check-the-local-installation)
 
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,

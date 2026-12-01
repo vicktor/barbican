@@ -277,6 +277,12 @@ reports the strict compiler's first blocker alongside per-directive matrix
 scope. The differential covers accepted nginx configurations with unsupported
 directives and unsupported values. [Migration assessment](../tests/admin/migrate.py)
 
+Debian 13 systemd 257.13 verified the hardened daemon and renewal unit files.
+Both limit system calls to native architecture and restrict namespace creation,
+real-time scheduling and set-ID files. The service integration checks the live
+filter while exercising socket activation and binary upgrades.
+[systemd packaging](../packaging/README.md)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

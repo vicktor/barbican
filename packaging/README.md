@@ -14,6 +14,14 @@ setup and PID publication. Use `systemctl reload barbican` for HUP and
 barbican` for the outcome of a reload, including continued service under the
 old configuration. The service runs with no capabilities or privilege escalation.
 
+Both the daemon and renewal timer's service use a native-architecture
+`@system-service` syscall filter. They restrict namespace creation,
+set-ID file creation and real-time scheduling, and protect the kernel log,
+clock, modules and tunables. The renewal service uses the same
+write-or-execute memory restriction as the daemon. The service test inspects
+the process's active seccomp mode and exercises renewal, reload and
+binary replacement under these units. [Service test](../tests/service/systemd.py)
+
 For a buffered proxy under the packaged service, set
 `proxy_temp_path /run/barbican/proxy_temp;` in the http block, or give the
 service a writable cache directory on the desired filesystem. The service
