@@ -896,3 +896,14 @@ The fixture uses the Linux namespace settings from CI. In native macOS
 loopback trials the kernel sometimes queued the whole upload before the
 origin resumed, so those trials could not consistently exercise a blocked
 write. [Executable comparison](../tests/compat/proxy_send_time.py)
+
+### Origin response buffering reference
+
+Run `python3 tests/compat/proxy_buffering.py --nginx /path/to/nginx`.
+The origin writes its headers and a prefix, then waits for the test to
+release the final three bytes. On macOS and Debian arm64, nginx 1.28.0
+held an eight-byte prefix with buffering enabled. With buffering disabled,
+the client received the prefix while the origin was still waiting.
+A 64 KiB prefix produced early data even with default buffering enabled.
+The seven cases also check inheritance, location overrides, origin
+`X-Accel-Buffering` overrides in both directions, and the complete final body.

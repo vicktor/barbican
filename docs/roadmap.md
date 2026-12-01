@@ -83,6 +83,8 @@ network with an unassigned test address and a live backup. [Connect timeout comp
 Origin write deadlines have a Debian comparison for stalled and progressing
 uploads, inheritance, and complete request bodies on retry. [Send timeout comparison](validation.md#upstream-send-timeouts)
 
+The [nginx buffering fixture](validation.md#origin-response-buffering-reference) records client-visible prefix delivery before the origin finishes, including `X-Accel-Buffering` overrides. Barbican streaming remains in progress.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

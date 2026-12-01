@@ -28,7 +28,8 @@ before Barbican can replay it. `proxy_next_upstream_timeout` bounds the
 window for starting another attempt. A named upstream can reuse HTTP/1.1 connections
 across locations. The [nginx comparison](docs/validation.md#upstream-persistent-connection-reference) covers idle eviction and connection retirement.
 Locations can set separate connect, send and read timeouts for origin traffic.
-The blocked-write comparison checks which origin receives a complete upload after a retry. [Upstream verification](docs/validation.md#named-upstream-reference) · [Timeout comparison](docs/validation.md#upstream-read-timeout-reference)
+The blocked-write comparison checks which origin receives a complete upload after a retry.
+The [buffering reference](docs/validation.md#origin-response-buffering-reference) records when nginx exposes the first bytes of a response. [Upstream verification](docs/validation.md#named-upstream-reference) · [Timeout comparison](docs/validation.md#upstream-read-timeout-reference)
 
 ## Try it locally
 
