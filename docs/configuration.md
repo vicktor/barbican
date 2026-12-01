@@ -489,3 +489,9 @@ to each peer's weight. Equal loads use weighted round robin. An optional
 `max_conns=N` on a server caps its concurrent origin exchanges under either
 algorithm. Zero (the default) is unlimited. At capacity, requests may use
 backup peers. When the entire group is occupied, the request receives 502.
+
+Use `ip_hash;` in an upstream for client address affinity. IPv4 uses the first
+three address octets and IPv6 uses the full address. Selection uses the TCP
+peer address and the configured server weights. A full, disabled or failed
+peer triggers another selection. Backup entries require round robin or
+least connections.

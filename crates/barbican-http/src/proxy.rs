@@ -89,9 +89,14 @@ impl Upstream {
         let unavailable =
             || ProxyError::Socket(std::io::Error::other("no available upstream peer"));
         let pool = self.pool.as_ref().ok_or_else(unavailable)?;
-        let mut tried = 0_u64;
-        while let Some(mut peer) = pool.select(tried) {
-            tried |= 1_u64 << peer.index;
+        let client = self
+            .parts
+            .extensions
+            .get::<std::net::IpAddr>()
+            .copied()
+            .ok_or_else(unavailable)?;
+        let mut attempts = crate::pool::Attempts::new(client);
+        while let Some(mut peer) = pool.select(&mut attempts) {
             let mut origin = self.origin(peer.address());
             origin.set_headers(self.overrides.clone());
             let response = origin

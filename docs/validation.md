@@ -764,3 +764,12 @@ primary peers and one backup capped at one active exchange each, the first
 three requests reached A, B and C. The next received 502 until A completed
 its response, after which A served the next probe. The cap sequence runs
 under both weighted round robin and least connections.
+
+### IP affinity in an upstream group
+
+On macOS and Debian arm64 both servers selected A for 127.0.0.1 and B for ::1
+with weights 1:3. Reconnecting and changing the path retained the assignment,
+including when a forwarded-for header named another address. With A held at
+its limit, another IPv4 request reached B, then returned to A after release.
+Debian also bound clients to four other loopback addresses and checked that
+changing the last IPv4 octet retained the assignment within the same /24.

@@ -23,7 +23,7 @@ mod routing;
 mod static_config;
 pub use return_rule::ReturnRule;
 mod upstream;
-pub use upstream::{Endpoint, Peer, UpstreamGroup};
+pub use upstream::{Balance, Endpoint, Peer, UpstreamGroup};
 mod try_files;
 pub use try_files::{Fallback, PathExpression, TryFiles};
 

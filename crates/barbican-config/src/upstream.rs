@@ -11,11 +11,23 @@ pub enum Endpoint {
     Group(Arc<UpstreamGroup>),
 }
 
+/// Peer selection method for a named upstream.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Balance {
+    /// Smooth weighted round robin.
+    #[default]
+    RoundRobin,
+    /// Fewest active connections relative to configured weight.
+    LeastConn,
+    /// Stable origin based on client address.
+    IpHash,
+}
+
 /// Configured peers in declaration order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UpstreamGroup {
-    /// Select the lowest active connection count relative to weight.
-    pub least_conn: bool,
+    /// Selection algorithm shared by the group.
+    pub balance: Balance,
     /// Case-insensitive lookup key.
     pub name: String,
     /// Primary and standby entries, including disabled ones.
@@ -58,17 +70,21 @@ pub(crate) fn groups(nodes: &[Directive]) -> Result<Groups, ConfigError> {
             .children
             .as_ref()
             .ok_or_else(|| error(node, "declare server entries inside the upstream block"))?;
-        let mut least_conn = false;
+        let mut balance = Balance::default();
         let mut peers = Vec::new();
         for child in children {
-            if child.name.value == b"least_conn" {
+            if matches!(child.name.value.as_slice(), b"least_conn" | b"ip_hash") {
                 if child.children.is_some() || !child.arguments.is_empty() {
                     return Err(error(
                         child,
-                        "use least_conn without arguments followed by a semicolon",
+                        "use the balancing directive without arguments followed by a semicolon",
                     ));
                 }
-                least_conn = true;
+                balance = if child.name.value == b"least_conn" {
+                    Balance::LeastConn
+                } else {
+                    Balance::IpHash
+                };
             } else {
                 if peers.len() >= 64 {
                     return Err(error(child, "use at most 64 servers per upstream"));
@@ -79,8 +95,14 @@ pub(crate) fn groups(nodes: &[Directive]) -> Result<Groups, ConfigError> {
         if peers.iter().all(|p| p.backup) {
             return Err(error(node, "declare at least one primary upstream server"));
         }
+        if balance == Balance::IpHash && peers.iter().any(|peer| peer.backup) {
+            return Err(error(
+                node,
+                "use round robin or least_conn for backup servers",
+            ));
+        }
         let group = Arc::new(UpstreamGroup {
-            least_conn,
+            balance,
             name: name.clone(),
             peers,
         });

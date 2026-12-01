@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import queue
 import socket
+import sys
 import tempfile
 import threading
 
@@ -79,6 +80,33 @@ def live_load(port, holds, get):
                 assert conn.getresponse().read() in (b"B", b"C")
 
 
+def ip_affinity(port, holds):
+    samples = [("127.0.0.1", "127.0.0.1", "A"), ("::1", "::1", "B")]
+    if sys.platform.startswith("linux"):
+        samples.extend(("127.0.0.1", source, expected) for source, expected in
+                       [("127.0.0.9", "A"), ("127.0.1.1", "B"), ("127.0.1.9", "B"), ("127.0.2.1", "B")])
+    for destination, source, expected in samples:
+        for index in range(2):
+            with closing(HTTPConnection(destination, port, timeout=4, source_address=(source, 0))) as client:
+                client.request("GET", f"/affinity/path-{index}", headers={"X-Forwarded-For": "192.0.2.18"})
+                response = client.getresponse()
+                assert response.status == 200 and response.read().decode() == expected, source
+    with ExitStack() as active:
+        busy = active.enter_context(closing(HTTPConnection("127.0.0.1", port, timeout=4)))
+        busy.request("GET", "/affinity/hold?i=0")
+        label, gate = holds.get(timeout=3)
+        active.callback(gate.set)
+        assert label == "A"
+        with closing(HTTPConnection("127.0.0.1", port, timeout=4)) as probe:
+            for expected in [b"B", b"A"]:
+                probe.request("GET", "/affinity/probe")
+                response = probe.getresponse()
+                assert response.status == 200 and response.read() == expected
+                if expected == b"B":
+                    gate.set()
+                    assert busy.getresponse().read() == b"A"
+
+
 def exercise(binary, name):
     with ExitStack() as stack:
         base = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="barbican-upstream-")))
@@ -95,6 +123,11 @@ def exercise(binary, name):
         (base / "site.conf").write_text(f"""
 events {{}}
 http {{
+    upstream affinity {{
+        ip_hash;
+        server 127.0.0.1:{first.server_port} max_conns=1;
+        server 127.0.0.1:{second.server_port} weight=3;
+    }}
     upstream least {{
         least_conn;
         server 127.0.0.1:{first.server_port} weight=3;
@@ -122,7 +155,9 @@ http {{
     }}
     server {{
         listen 127.0.0.1:{port};
+        listen [::1]:{port};
         root html;
+        location /affinity/ {{ proxy_pass http://affinity; }}
         location /least/ {{ proxy_pass http://least; }}
         location /limited/ {{ proxy_pass http://limited; }}
         location /limited_rr/ {{ proxy_pass http://limited_rr; }}
@@ -145,6 +180,7 @@ http {{
             assert response.status == 200 and response.getheader("X-Upstream-Host") == pool, (path, response.status, body)
             return body.decode()
 
+        ip_affinity(port, holds)
         live_load(port, holds, get)
         selected = "".join(get("/a" if i % 2 == 0 else "/b", "app") for i in range(12))
         assert selected == "AABA" * 3, (name, selected)

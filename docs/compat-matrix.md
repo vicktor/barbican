@@ -50,7 +50,7 @@ Startup always validates the complete serving configuration.
 | `if` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `include` | Supported within the stated scope | One path ending in a semicolon. Literal and byte-pattern includes expand in source order in files and -g. See the tested patterns and resource limits in [configuration.md](configuration.md). |
 | `index` | Supported within the stated scope | Up to 128 ordered literal ASCII filenames per scope. Repeated directives append; a child list overrides its parent. Defaults to index.html. |
-| `ip_hash` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `ip_hash` | Supported within the stated scope | Client-IP affinity in named HTTP upstreams. Uses the first three IPv4 bytes or all 16 IPv6 bytes, configured weights and bounded reselection for unavailable peers. |
 | `js_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `keepalive` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `keepalive_requests` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

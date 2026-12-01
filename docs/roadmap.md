@@ -58,7 +58,8 @@ and local gateway error pages have HTTP differential coverage. Default and
 literal proxy redirect rewriting have paired Location and Refresh checks. Named HTTP upstreams now match the nginx sequence for weighted peers and
 fall back to a backup after refusal, with one shared pool across locations.
 Weighted least-connections selection and per-peer connection caps have
-differential coverage with live, partially delivered responses.
+differential coverage with live, partially delivered responses. IP affinity
+matches nginx over IPv4 and IPv6, including fallback from a capped peer.
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements
