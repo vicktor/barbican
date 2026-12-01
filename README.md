@@ -36,6 +36,8 @@ For a managed site, `barbican secure DOMAIN --only headers --dry-run` previews m
 
 The local TLS comparison uses a private CA and separate TLS 1.2 and 1.3 handshakes. It checks all five managed fields on the HTTPS application and its alias, including a 404, and compares the HTTP redirect and a second tenant with nginx. [Local TLS and header verification](docs/validation.md#phase-6-local-tls-and-header-verification)
 
+Before migrating an nginx installation, run `barbican migrate --from /etc/nginx --json` to see each directive's matrix entry and the first strict compilation blocker with its source location. [Assess an nginx configuration](docs/administration.md#assess-an-nginx-configuration)
+
 Run `barbican doctor --json` to check the local daemon, listener reachability, key permissions, certificate expiry, renewal scheduling and pending site recovery. The command reports a stopped service without starting it. [Operational diagnostics](docs/administration.md#check-the-local-installation)
 
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,

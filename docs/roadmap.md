@@ -272,6 +272,11 @@ browser fields, the alias's error response, a neighbouring tenant and the HTTP
 redirect. The public TLS and header gate awaits the owner's isolated test host
 and domain. [Local TLS evidence](validation.md#phase-6-local-tls-and-header-verification)
 
+`migrate --from DIRECTORY` now inventories nginx configuration files and
+reports the strict compiler's first blocker alongside per-directive matrix
+scope. The differential covers accepted nginx configurations with unsupported
+directives and unsupported values. [Migration assessment](../tests/admin/migrate.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

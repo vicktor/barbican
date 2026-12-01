@@ -37,6 +37,9 @@ pub enum Action {
     },
     SiteChange(crate::sites::ChangeSite),
     Doctor(crate::doctor::Request),
+    Migrate {
+        json: bool,
+    },
     Admin(String),
 }
 
@@ -118,7 +121,11 @@ impl Options {
                 options.action = Action::Doctor(crate::doctor::Request::parse(args, &mut options)?);
                 break;
             }
-            if let Some(flag @ ("audit" | "wizard" | "migrate" | "tunnel")) = arg.to_str() {
+            if arg == "migrate" {
+                options.action = crate::migrate::parse(args, &mut options)?;
+                break;
+            }
+            if let Some(flag @ ("audit" | "wizard" | "tunnel")) = arg.to_str() {
                 options.action = Action::Admin(flag.into());
                 return Ok(options);
             }

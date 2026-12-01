@@ -326,6 +326,23 @@ sensitive files, exposed status/metrics, open CONNECT, server identity, permissi
 login limits, weak ciphers and remote plaintext upstreams. No local audit data is
 sent externally. `audit --external https://domain` performs actual TLS/version,
 header and known-sensitive-path probes, accounting for CDNs and intermediaries.
+
+### Assess an nginx configuration
+
+Run `barbican migrate --from /etc/nginx` against the directory containing
+`nginx.conf`. The command reads the source tree, expands includes and reports
+each directive's matrix status, scope and location. Data rows in maps, address
+tables and MIME types are omitted. Use `--json` for the report. The assessment
+is read-only and also accepts `--dry-run`.
+
+Exit status 0 means the expanded configuration compiled under Barbican's
+strict serving rules. Exit status 1 reports a blocking error. A directive
+name can have a supported matrix entry while a particular argument or context
+still blocks migration. Fix the reported location in a candidate copy and
+rerun to find the next compiler error. Deployment checks for certificates,
+filesystem permissions, active listeners and application responses follow
+separately. [Migration test](../tests/admin/migrate.py)
+
 ### Check the local installation
 
 Run `barbican doctor` or `barbican doctor --json` using the same `-p`, `-c`,
