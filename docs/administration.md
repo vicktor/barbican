@@ -325,6 +325,22 @@ Use `secure DOMAIN --undo hide --yes` for selective removal. Reapplying
 `hide` and `methods` in either order gives the same policy. If both would
 reject a request, `hide` returns 404 first. [Guard comparison and undo](../tests/admin/secure_methods.py)
 
+### Redirect HTTP to the canonical HTTPS site
+
+Once the managed site has an HTTP listener and one configured HTTPS port, run
+`barbican secure DOMAIN --only redirect --dry-run` to review the canonical
+destination. Apply with `--yes`. The measure returns HTTP 301 for the primary
+name and its aliases, preserving the original path and query. The canonical
+host comes from the managed site configuration. A browser can cache a 301
+and may change a redirected POST to GET. The default generated split site
+uses 308, which preserves the request method.
+
+Both separate redirect/application servers and one server serving both protocols
+are supported. The HTTPS application retains its own behavior. Use
+`secure DOMAIN --undo redirect --yes` to recover the prior HTTP behavior.
+A dedicated redirect server already configured for the same canonical 301 needs no change.
+[HTTP and TLS comparison](../tests/acme/site_templates.py)
+
 ### Remaining profile scope
 
 The implemented standalone measures are described above. The roadmap also calls
@@ -332,7 +348,6 @@ for named profiles (`modern`, `intermediate` and `strict`) and additional measur
 
 - tls: Mozilla-based policies, modern TLS 1.3, intermediate TLS 1.2/1.3 AEAD,
   strict modern with optional mTLS; OCSP and resumption without static tickets.
-- redirect: 301 preserving path and query.
 - hsts: begin with short max-age, increase in steps; preload requires an explicit
   --hsts-preload option and explanation of its difficult reversibility.
 - headers: nosniff, referrer/permissions/framing and site-appropriate cross-origin

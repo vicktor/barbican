@@ -40,6 +40,8 @@ Preview a method policy with `barbican secure DOMAIN --only methods --allow-meth
 
 The `hide` measure returns 404 for hidden paths and backup files, while allowing normal discovery files under `/.well-known/`. Preview with `barbican secure DOMAIN --only hide --dry-run`. [Private paths](docs/administration.md#hide-private-paths-and-backup-files) · [Debian ARM64 verification](docs/validation.md#debian-13-arm64-cross-check)
 
+Use `barbican secure DOMAIN --only redirect --dry-run` to preview a permanent HTTP 301 to the site's canonical HTTPS name. [Managed HTTPS redirection](docs/administration.md#redirect-http-to-the-canonical-https-site)
+
 Before migrating an nginx installation, run `barbican migrate --from /etc/nginx --json` to see each directive's matrix entry and the first strict compilation blocker with its source location. [Assess an nginx configuration](docs/administration.md#assess-an-nginx-configuration)
 
 The Linux daemon and scheduled renewal service share systemd restrictions on system calls, kernel settings, clock changes and namespace creation. [Packaged units](packaging/README.md)

@@ -1,4 +1,5 @@
 //! Plan changes inside per-measure ownership markers.
+pub(super) mod redirect;
 use super::{Options, Path, Result};
 use barbican_config::{Directive, LoadedConfig};
 use zeroize::Zeroizing;
@@ -8,6 +9,7 @@ pub(super) enum Measure {
     Headers,
     Hide,
     Methods,
+    Redirect,
 }
 
 impl Measure {
@@ -15,6 +17,7 @@ impl Measure {
         match self {
             Self::Headers => "headers",
             Self::Methods => "methods",
+            Self::Redirect => "redirect",
             Self::Hide => "hide",
         }
     }
@@ -85,6 +88,7 @@ fn validate_block(path: &Path, content: &[u8], measure: Measure) -> Result<()> {
                 return Err("managed header block contains unrelated configuration".into());
             }
         }
+        Measure::Redirect => redirect::validate(content)?,
         Measure::Hide => {
             if content
                 .strip_prefix(TOKENS_OFF.as_bytes())
@@ -238,6 +242,7 @@ fn server_guard(
     if at == 0 || bytes.get(at - 1) != Some(&b'{') {
         return Err("unexpected server block start".into());
     }
+    at += redirect::leading_bytes(&bytes[at..])?;
     let guard = match measure {
         Measure::Hide => {
             let tokens = if server
@@ -269,7 +274,7 @@ fn server_guard(
             }
             method_guard(allowed.ok_or("missing method list")?)
         }
-        Measure::Headers => return Err("headers require scope-specific planning".into()),
+        Measure::Headers | Measure::Redirect => return Err("expected a site guard".into()),
     };
     let name = measure.name();
     Ok((
@@ -311,6 +316,10 @@ pub(super) fn apply(
     if servers.is_empty() {
         return Err("managed site has no application server".into());
     }
+    if measure == Measure::Redirect {
+        redirect::insert(&servers, &mut bytes, name)?;
+        return Ok(bytes);
+    }
     let inherited = fields(http);
     let mut edits = Vec::new();
     for server in &servers {
@@ -323,6 +332,7 @@ pub(super) fn apply(
         {
             match measure {
                 Measure::Headers => plan_scope(&doc, path, server, &inherited, true, &mut edits)?,
+                Measure::Redirect => return Err("unexpected redirect in application scope".into()),
                 Measure::Methods | Measure::Hide => {
                     edits.push(server_guard(server, &bytes, measure, allowed)?);
                 }

@@ -272,7 +272,11 @@ pub(crate) fn redirect_pair<'a>(
         let (Some(primary), Some([addr, ssl])) = (names.first(), arguments(app, b"listen")) else {
             continue;
         };
-        if plain.len() != 3
+        let canonical_guard = plain.len() == 4
+            && plain
+                .first()
+                .is_some_and(|d| secure::redirect::matches(d, &url.value));
+        if (plain.len() != 3 && !canonical_guard)
             || ssl.value != b"ssl"
             || !matches!(status.value.as_slice(), b"301" | b"308")
             || !names

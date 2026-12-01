@@ -296,6 +296,12 @@ Pebble renewed the certificate with all three measures active and the original s
 bytes were recovered after selective undo. The method, hide and header comparisons
 also passed on Debian 13.8 ARM64. [Debian checks](validation.md#debian-13-arm64-cross-check)
 
+The managed `redirect` measure selects the site's canonical HTTPS name and
+configured port. It preserves paths and repeated query arguments for the
+primary name and aliases. The tests cover split and combined HTTP/TLS
+servers, renewal with the guard active, and byte-exact selective undo.
+[HTTPS redirection test](../tests/acme/site_templates.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

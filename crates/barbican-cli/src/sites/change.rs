@@ -69,8 +69,9 @@ impl ChangeSite {
                     let measure = match value()?.to_str() {
                         Some("methods") => Measure::Methods,
                         Some("headers") => Measure::Headers,
+                        Some("redirect") => Measure::Redirect,
                         Some("hide") => Measure::Hide,
-                        _ => return Err("select headers, methods or hide".into()),
+                        _ => return Err("select headers, methods, hide or redirect".into()),
                     };
                     feature = true;
                     req.operation = if flag == "--undo" {

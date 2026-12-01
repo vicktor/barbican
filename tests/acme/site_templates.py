@@ -40,7 +40,7 @@ class Origin(BaseHTTPRequestHandler):
 KINDS = ("static", "php", "laravel", "wordpress", "proxy", "python", "redirect")
 
 
-def verify_security_transport(issuer, http, https, secured):
+def verify_security_transport(issuer, http, https, secured, redirect_status=308):
     expected = {
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "SAMEORIGIN",
@@ -80,7 +80,7 @@ def verify_security_transport(issuer, http, https, secured):
     try:
         conn.request("HEAD", "/", headers={"Host": "static.example.test"})
         with conn.getresponse() as redirect:
-            assert redirect.status == 308
+            assert redirect.status == redirect_status
             check_fields(redirect, False)
     finally:
         conn.close()
@@ -165,20 +165,24 @@ def run(args, automatic):
                         and body == (name if kind in ("proxy", "python") else kind).encode()
                     ), (name, code, body[:100])
 
-        def verify_redirect_and_h2(kind):
-            host = kind + ".example.test"
-            for name in (host, "www." + host):
-                path = "/some/path?x=1&x=2"
+        def verify_redirect(host, name, status):
+            path = "/some/path?x=1&x=2&v=%2F"
+            for method in ("GET", "POST"):
                 conn = HTTPConnection("127.0.0.1", http, timeout=5)
                 try:
-                    conn.request("GET", path, headers={"Host": name})
+                    conn.request(method, path, headers={"Host": name})
                     response = conn.getresponse()
                     assert (response.status, response.getheader("Location")) == (
-                        308,
+                        status,
                         f"https://{host}:{https}{path}",
-                    ), name
+                    ), (name, method)
                 finally:
                     conn.close()
+
+        def verify_redirect_and_h2(kind, status=308):
+            host = kind + ".example.test"
+            for name in (host, "www." + host):
+                verify_redirect(host, name, status)
                 result = subprocess.run(
                     [
                         "/usr/bin/curl",
@@ -211,6 +215,7 @@ def run(args, automatic):
         editor = base / "edit-https"
         editor.write_text('#!/bin/sh\nexec cp "$TEST_HTTPS_PREVIEW" "$1"\n')
         editor.chmod(0o700)
+        combined_redirect = None
         with process([args.barbican, *conf], http, base / "barbican.log", env):
             for kind in KINDS:
                 name = kind + ".example.test"
@@ -323,6 +328,20 @@ def run(args, automatic):
                 verify(kind)
                 name = kind + ".example.test"
                 if not automatic:
+                    if kind == "static":
+                        combined = base / "sites-available" / (name + ".conf")
+                        baseline = combined.read_bytes()
+                        assert (
+                            cli("secure", name, "--only", "redirect", "--yes")["action"]
+                            == "secured"
+                        )
+                        combined_redirect = combined.read_bytes()
+                        verify_redirect(name, "www." + name, 301)
+                        verify(kind)
+                        assert (
+                            cli("secure", name, "--undo", "redirect", "--yes")["action"] == "undone"
+                        )
+                        assert combined.read_bytes() == baseline
                     with patch.dict(
                         os.environ,
                         EDITOR=str(editor),
@@ -380,6 +399,14 @@ def run(args, automatic):
                     )["action"]
                     == "secured"
                 )
+                for action in ("secured", "unchanged"):
+                    assert (
+                        cli("secure", "static.example.test", "--only", "redirect", "--yes")[
+                            "action"
+                        ]
+                        == action
+                    )
+                verify_redirect_and_h2("static", 301)
             old_leaf = fetch("static.example.test")[0]
             renewed = cli("cert", "renew", "static.example.test", "--force")
             assert fetch("static.example.test")[0] != old_leaf
@@ -395,6 +422,10 @@ def run(args, automatic):
                 )
                 assert (
                     cli("secure", "static.example.test", "--undo", "methods", "--yes")["action"]
+                    == "undone"
+                )
+                assert (
+                    cli("secure", "static.example.test", "--undo", "redirect", "--yes")["action"]
                     == "undone"
                 )
                 assert static_file.read_bytes() == before_secure
@@ -468,14 +499,26 @@ def run(args, automatic):
                     == "secured"
                 )
                 verify_security_transport(issuer, http, https, True)
+                assert (
+                    cli("secure", "static.example.test", "--only", "redirect", "--yes")["action"]
+                    == "secured"
+                )
         check = subprocess.run([args.nginx, *conf, "-t"], capture_output=True)
         assert check.returncode == 0, check.stderr
         with process([args.nginx, *conf, "-g", "daemon off;"], http, base / "nginx.log"):
             if automatic:
-                verify_security_transport(issuer, http, https, True)
+                verify_security_transport(issuer, http, https, True, 301)
             for kind in KINDS:
                 verify(kind)
-                verify_redirect_and_h2(kind)
+                verify_redirect_and_h2(kind, 301 if automatic and kind == "static" else 308)
+        if combined_redirect is not None:
+            static_file.write_bytes(combined_redirect)
+            with process(
+                [args.nginx, *conf, "-g", "daemon off;"], http, base / "nginx-combined.log"
+            ):
+                for name in ("static.example.test", "www.static.example.test"):
+                    verify_redirect("static.example.test", name, 301)
+                verify("static")
         print(
             f"Seven {'single-command' if automatic else 'two-step'} deployments served all fourteen verified SNI names under both servers, with HTTPS redirects, HTTP/2 and Pebble HTTP-01 renewal."
         )

@@ -63,6 +63,7 @@ def run(args):
 
         apply = ["--only", "methods", "--allow-methods"]
         undo = ["--undo", "methods"]
+        cli("--only", "redirect", "--dry-run", ok=False)
         cli(*apply, "GET,HEAD", ok=False)
         for invalid in ("GET", "GET,HEAD,", "GET,head", "GET,HEAD|POST"):
             cli(*apply, invalid, "--dry-run", ok=False)
