@@ -18,6 +18,34 @@ Additions to existing files use `# barbican:begin <feature> v<N>` and
 codes. A Unix control socket at /run/barbican/control.sock allows only root and
 the barbican group; operations needing a reply do not rely on signals alone.
 
+## Phase 4 storage and control review
+
+ADR 005 requires the owner's approval before fixing the on-disk history and
+ACME account formats. The proposed v1 layout has two independently versioned
+records.
+
+| Record | Proposed representation | Recovery or operational use |
+| --- | --- | --- |
+| Configuration transaction | One private directory under `/var/lib/barbican/history/<id>/`, with a versioned JSON manifest and exact file bytes stored separately | Reconstruct the prior bytes, file type, link target, ownership and mode, including a previously absent path |
+| ACME account | Versioned JSON metadata scoped to the CA directory and account identifier, with a separate owner-only PKCS#8 key file (0600) | Reopen the same account after restart, keeping staging and production accounts distinct |
+
+The transaction design must preserve non-UTF-8 paths and link targets.
+Encode those byte strings losslessly in the manifest. Record the expected
+pre- and post-change identity of each managed path. Serialize writers
+across the journal, file changes, validation, reload and health check.
+Persist the snapshot and intent before replacing the first file. Recovery
+must distinguish an interrupted operation from a committed one, restore
+the previous files durably and check the reloaded generation. ACME account
+metadata references the private key. Store external credential references
+separately from history and human-readable diagnostics.
+
+The control socket design should version each request and response, bound
+the frame length before allocation, and return a request identifier and
+configuration generation with the reload result. Enforce the configured
+Unix socket owner and group and verify peer credentials. Keep mutating
+commands under the same writer lock. Exercise disconnect, oversized frame,
+concurrent mutation and daemon restart during recovery in phase 4.
+
 ## Sites (phase 5)
 
 `site new <domain>` supports types static, php, python, proxy, wordpress, laravel

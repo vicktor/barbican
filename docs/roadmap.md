@@ -43,7 +43,9 @@ Ordered literal index lists, inheritance and index redirects have nginx
 comparisons. Per-socket Host selection, listener-set reload and bind-failure
 rollback passed the macOS and Debian comparisons. Unprivileged standalone SIGUSR2 replacement passed the nginx comparison on two ports, including PID recovery and draining the original process. The Debian root-start comparison also passed with two privileged ports and permanent credential reduction across exec. The packaged systemd unit passed takeover, rollback and successor reload with both direct and activated listeners.
 
-### Phase 3 implementation status
+### Phase 3 acceptance
+
+The HTTP/1 reverse proxy passed the [phase 3 compatibility gate](validation.md#phase-3-acceptance) for the documented forms.
 
 Literal numeric HTTP `proxy_pass` works from the CLI through the compiled
 location table. The differential observes the origin and the client for URI
@@ -98,6 +100,8 @@ Server and location `if` blocks containing a single `return` support truth, equa
 Request-local `set` assignments now run in declaration order with conditional returns. Maps retain evaluated values across assignments unless declared volatile. The [paired set comparison](validation.md#request-local-rewrite-variables) covers proxy and static-only configurations, internal redirects and concurrent callers.
 
 Bounded PCRE2 URI rewrites now support continuation, `last`, `break`, `redirect` and `permanent`. The [paired rewrite comparison](validation.md#uri-rewrite-flags) checks file selection, generated status and Location, query ordering, proxy targets and cyclic dispatch.
+
+Phase 4 starts with the [storage and control review](administration.md#phase-4-storage-and-control-review) required by ADR 005. The proposed persistent formats await owner approval.
 
 ## Release requirements
 

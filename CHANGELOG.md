@@ -107,3 +107,17 @@
   overrides and mappings used by index redirects and byte-range responses.
 - Write file-based combined access logs with the original request, local time,
   escaped fields and measured body bytes, observing the final location's policy.
+
+### Phase 3 — HTTP reverse proxy
+
+- Proxy to numeric HTTP origins and named groups with configurable upstream
+  HTTP version, request and response headers, URI mapping and error handling.
+- Support weighted round robin, least connections, IP and key hashing,
+  consistent placement, passive failure accounting, retry budgets and
+  upstream keep-alive. Apply connect, read and send deadlines.
+- Stream origin responses with bounded read-ahead and private temporary
+  files. Relay negotiated WebSocket connections through graceful shutdown.
+- Accept PROXY v1/v2 connection metadata and trusted real IP headers.
+  Resolve request-local assignments, maps and CIDR geo classifications.
+- Evaluate ordered conditional returns and bounded PCRE2 URI rewrites.
+  Publish the [phase 3 acceptance results](docs/validation.md#phase-3-acceptance).

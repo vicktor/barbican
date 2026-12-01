@@ -7,10 +7,12 @@
 A Rust web server and reverse proxy targeting nginx configuration compatibility on
 Debian 13 (x86_64/aarch64), with macOS supported for development.
 
-**Pre-alpha.** Barbican serves static HTML over HTTP/1 on configurable loopback
-listeners. The minimum static HTTP phase has passed its compatibility checks. The server runs unprivileged on macOS and Linux.
+**Pre-alpha.** Barbican serves static files and proxies HTTP/1 requests on
+configurable loopback listeners. It runs unprivileged on macOS and Linux.
+The minimum static server and the documented HTTP reverse proxy passed
+their nginx compatibility gates. [Phase 2 results](docs/validation.md#phase-2-acceptance) · [Phase 3 results](docs/validation.md#phase-3-acceptance)
 
-Phase 3 now serves HTTP reverse-proxy locations with numeric upstream
+Barbican serves HTTP reverse-proxy locations with numeric upstream
 addresses and configurable upstream HTTP/1.0 or HTTP/1.1. The nginx comparison covers prefix replacement, binary POST,
 request header overrides, response filtering, duplicate cookies, frontend keep-alive, redirect rewriting, origin error interception and configured gateway error pages. [Configuration example](docs/configuration.md#literal-http-reverse-proxy) ·
 [Proxy verification](docs/validation.md#http-reverse-proxy-reference)

@@ -1055,3 +1055,36 @@ original request target. A local origin also checked the complete rewritten
 URI after `break` and the selected prefix replacement after `last`. The
 comparison includes encoded spaces in a redirect and a captured query value.
 [Executable comparison](../tests/compat/http_rewrite.py)
+
+## Phase 3 acceptance
+
+Commit `40c04d1` passed the phase 3 gate for the HTTP/1 reverse proxy and
+configuration forms in the compatibility matrix. The consolidated Debian
+arm64 run built the Barbican CLI offline and ran 21 comparison harnesses with
+nginx 1.28.0 on loopback. The comparison processes ran without root. The
+static regression included reopen, stop, quit, reload, routing and custom
+errors. During the Debian shutdown comparison, the client received 61,222
+bytes from Barbican and 61,194 from nginx with fast stop. With graceful quit
+it received the complete 1,048,576 bytes from each. macOS comparisons also
+exercised reload, shutdown, rotation, HTTP forwarding and URI rewrites through
+the normal CLI.
+
+| Area | Observed behavior |
+| --- | --- |
+| HTTP forwarding | Request target, method, body, origin HTTP version, generated headers, response filtering, interception and redirect rewriting |
+| Upstreams | Weighted and least-connections schedules, IP affinity, 1040 keyed selections per daemon, failure accounting, attempt limits, retry policy and idle socket reuse |
+| I/O and upgrades | Connection and upload deadlines in the Linux CI namespace, response progress, bounded memory and disk buffering, and bidirectional WebSocket frames during graceful shutdown |
+| Client identity | Six PROXY v1/v2 connections carrying 18 requests, plus 16 real IP cases checked against the origin and combined log |
+| Request variables and rewriting | Map and geo selection, set and volatile behavior, request isolation, conditional returns, four rewrite flags, original and changed queries, and targets observed by the backend |
+
+The Linux CI differential also ran the connect and send timeout fixtures in
+their dedicated network namespaces. Rust formatting, lint, workspace tests
+and release builds passed on the Linux x86-64, Linux arm64 and macOS runners.
+The MSRV and supply-chain jobs passed.
+[CI run for the tested commit](https://github.com/vicktor/barbican/actions/runs/46561624008)
+
+The gate covers cleartext HTTP/1 on the documented listeners and origins.
+TLS origins depend on phase 4. Request upload streaming, Unix and DNS origin
+addresses, full rewrite-module syntax, geo ranges and PROXY TLV variables
+are outside these measurements. The outstanding arm64 static release
+performance threshold remains tracked separately.
