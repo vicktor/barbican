@@ -96,6 +96,8 @@ Server and location `if` blocks containing a single `return` support truth, equa
 
 Request-local `set` assignments now run in declaration order with conditional returns. Maps retain evaluated values across assignments. The [paired set comparison](validation.md#request-local-rewrite-variables) covers proxy and static-only configurations, internal redirects and concurrent callers.
 
+The [URI rewrite reference](validation.md#uri-rewrite-flags) measures flag handling, query strings and location dispatch.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

@@ -1031,3 +1031,11 @@ variable, map caching across reassignment, a conditional early return, an
 upstream header, and the difference between URI and named redirects.
 In each configuration 32 concurrent requests to the same URI each received their own
 header-derived value. [Executable comparison](../tests/compat/rewrite_set.py)
+
+### URI rewrite flags
+
+Eleven nginx requests measured server and location rewrites, sequential
+rules, `last` location selection, `break` retaining the current root,
+argument append and discard, 301 and 302 targets, and a bounded rewrite
+cycle. The response bodies expose the current URI, current arguments and
+original request target. [Executable comparison](../tests/compat/http_rewrite.py)
