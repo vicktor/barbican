@@ -129,6 +129,8 @@ The [manual public staging check](.github/workflows/acme-staging.yml) runs nativ
 
 OCSP stapling supports signed DER files and automatic refresh from the certificate’s HTTP responder. Both modes were compared with nginx over TLS 1.2 and TLS 1.3. [OCSP test](tests/compat/tls_ocsp.py)
 
+A first `cert issue` can run with the daemon stopped. The CLI serves HTTP-01 on port 80, checks the installed certificate through a temporary HTTPS listener and leaves the service stopped. [Offline issuance test](tests/acme/offline_issue.py)
+
 For a CA requiring external account binding, supply `--eab-kid ID --eab-key-file PATH` on first issuance. Pebble required a valid HS256 binding and accepted a subsequent renewal after the registration credential had been removed. [EAB integration test](tests/acme/external_account.py)
 
 

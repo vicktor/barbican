@@ -43,6 +43,9 @@ fn run() -> Result<(), String> {
             Ok(())
         }
         Action::Test { dump } => test_config(&options, dump),
+        Action::OfflineProbe(ref name, ref path) => {
+            managed::verify::offline_child(&options, name, path).map_err(|e| e.to_string())
+        }
         Action::Run => {
             #[cfg(target_os = "linux")]
             credentials::protect_successor().map_err(|e| e.to_string())?;

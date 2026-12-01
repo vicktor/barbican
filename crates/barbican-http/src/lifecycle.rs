@@ -105,6 +105,37 @@ impl Generation {
     }
 }
 
+/// Run the ordinary listeners for the duration of a bounded local deployment probe.
+/// The verifier never publishes a daemon PID, a control socket or a scheduler.
+///
+/// # Errors
+/// Returns the startup, bind or health failure to the enclosing transaction.
+pub async fn verify_offline(
+    mut config: StaticConfig,
+    listeners: Vec<std::net::TcpListener>,
+    check: impl Future<Output = io::Result<()>>,
+) -> Result<(), ServeError> {
+    config.acme.enabled = false;
+    let generation = Generation::prepare(
+        config,
+        &super::acme_http::Challenges::default(),
+        &Arc::new(Semaphore::new(MAX_FILE_READS)),
+        &Arc::new(Semaphore::new(MAX_RESPONSES)),
+    )?;
+    let prebound = listeners
+        .into_iter()
+        .map(|s| Ok((s.local_addr()?, s)))
+        .collect::<io::Result<_>>()?;
+    let bound = super::listeners::prepare(&generation.sites, &[], prebound, None).await?;
+    let (_shutdown, draining) = watch::channel(());
+    let budget = Arc::new(Semaphore::new(generation.connection_limit()));
+    tokio::select! {
+        result = accept_connections(&bound, &budget, draining) => result,
+        result = tokio::time::timeout(std::time::Duration::from_secs(10), check) =>
+            Ok(result.map_err(io::Error::other)??),
+    }
+}
+
 /// Serve a fixed configuration. A HUP reopens resources from that configuration.
 ///
 /// # Errors

@@ -5,6 +5,7 @@ use std::{
 
 pub enum Action {
     Run,
+    OfflineProbe(String, String),
     Test {
         dump: bool,
     },
@@ -90,6 +91,10 @@ impl Options {
             {
                 options.action = Action::Admin(flag.into());
                 return Ok(options);
+            }
+            if arg == "--probe-offline" {
+                options.action = offline_probe(args)?;
+                break;
             }
             if arg == "--help" {
                 options.action = Action::Help;
@@ -231,4 +236,17 @@ fn control(mut args: impl Iterator<Item = OsString>) -> Result<Action, String> {
         socket,
         json,
     })
+}
+
+fn offline_probe(mut args: impl Iterator<Item = OsString>) -> Result<Action, String> {
+    let mut value = || {
+        args.next()
+            .and_then(|s| s.into_string().ok())
+            .ok_or("expected DNS name and health path")
+    };
+    let probe = Action::OfflineProbe(value()?, value()?);
+    if args.next().is_some() {
+        return Err("unexpected probe argument".into());
+    }
+    Ok(probe)
 }

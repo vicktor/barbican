@@ -64,6 +64,25 @@ pub fn check_pid(path: &Path) -> io::Result<()> {
     open_pid(path, OFlags::RDWR | OFlags::CREATE).map(drop)
 }
 
+/// Exclude a daemon startup while installing a first certificate offline.
+/// The held file stays unpublished and contains no administrative process ID.
+///
+/// # Errors
+/// Refuses a live PID, another holder, an unsafe path or a replaced inode.
+pub fn lock_inactive(path: &Path) -> io::Result<File> {
+    let file = open_pid(path, OFlags::RDWR | OFlags::CREATE)?;
+    file.try_lock().map_err(io::Error::from)?;
+    if !is_named_file(&file, path)?
+        || read_pid(&file)?
+            .is_some_and(|pid| test_kill_process(pid) != Err(rustix::io::Errno::SRCH))
+    {
+        return Err(io::Error::other(
+            "configured PID file refers to a live or changing daemon",
+        ));
+    }
+    Ok(file)
+}
+
 /// An instance's PID stays locked from publication through normal process shutdown.
 pub struct PidFile {
     path: PathBuf,

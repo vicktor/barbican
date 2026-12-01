@@ -4,7 +4,7 @@ pub(crate) mod rollback;
 pub(super) mod schedule;
 mod site;
 mod store;
-mod verify;
+pub(crate) mod verify;
 use crate::options::Options;
 pub(crate) use args::Command;
 use args::Op;
@@ -124,7 +124,15 @@ fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>
     let prefix = &opts.prefix;
     outside_content(&config, &[&prefix.join(FOLDER), &cmd.state])?;
     store::directory(prefix, false)?;
-    let instance = if cmd.dry {
+    let offline = if !cmd.dry
+        && cmd.op == Op::Issue
+        && matches!(fs::symlink_metadata(&cmd.socket), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+    {
+        Some(barbican_control::lock_inactive(&config.pid_path)?)
+    } else {
+        None
+    };
+    let instance = if cmd.dry || offline.is_some() {
         None
     } else {
         let live = verify::daemon(rt, &cmd.socket, &config)?;
@@ -150,6 +158,59 @@ fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>
             ]);
         }
     }
+    let mut work = plan_deployments(rt, opts, cmd, &doc, &config, offline.is_some())?;
+    let (changes, old) = changes(prefix, &doc, &mut work)?;
+    let mut report:Vec<Value>=work.iter().map(|w|json!({"name":w.profile.names[0],"action":w.event,"config_diff":w.edit.as_ref().map(|e|&e.diff),"next_check":w.next})).collect();
+    if let Some(journal) = &mut journal
+        && !changes.is_empty()
+    {
+        store::directory(prefix, true)?;
+        let expected: Vec<_> = old
+            .iter()
+            .map(|(p, old)| ExpectedFile {
+                path: p,
+                file: old.as_ref().map(|(b, m)| (b.as_slice(), *m)),
+            })
+            .collect();
+        let affected: Vec<_> = work
+            .iter()
+            .filter(|w| w.event != "unchanged")
+            .map(|w| w.profile.clone())
+            .collect();
+        let record = journal.apply_checked(&changes, &expected, || {
+            let result = if let Some(instance) = &instance {
+                verify::generation(rt, opts, &cmd.socket, instance, &affected)
+            } else if offline.is_some() {
+                verify::validate(opts).and_then(|()| {
+                    affected
+                        .iter()
+                        .try_for_each(|profile| verify::offline(opts, profile))
+                })
+            } else {
+                Err("missing deployment verifier".into())
+            };
+            result.map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
+        })?;
+        drop(offline);
+        if let Some(record) = record {
+            deploy_hooks(&work, &record.id)?;
+            for row in &mut report {
+                row["transaction"] = json!(record.id);
+            }
+        }
+    }
+    Ok(report)
+}
+
+fn plan_deployments(
+    rt: &Runtime,
+    opts: &Options,
+    cmd: &Command,
+    doc: &barbican_config::LoadedConfig,
+    config: &barbican_config::StaticConfig,
+    offline: bool,
+) -> Result<Vec<Deployment>> {
+    let prefix = &opts.prefix;
     let mut work = Vec::new();
     let mut pending = BTreeSet::new();
     let inputs = inputs(prefix, cmd)?;
@@ -162,7 +223,7 @@ fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>
             return Err("multiple lineages claim one primary name".into());
         }
         let files = Stored::for_name(prefix, &profile.names[0])?;
-        let edit = site::plan(&doc, &profile, &files)?;
+        let edit = site::plan(doc, &profile, &files)?;
         let existing = files.load()?;
         let previous = prior_files(&files)?;
         if existing.is_some() && edit.is_some() {
@@ -180,42 +241,17 @@ fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>
             next: None,
         };
         if !cmd.dry && existing.is_none() {
-            verify::probe(rt, &config, prefix, &item.profile)?;
+            if offline {
+                verify::validate(opts)?;
+                verify::offline(opts, &item.profile)?;
+            } else {
+                verify::probe(rt, config, prefix, &item.profile)?;
+            }
         }
         prepare(rt, cmd, &mut item, existing.as_ref())?;
         work.push(item);
     }
-    let (changes, old) = changes(prefix, &doc, &mut work)?;
-    let mut report:Vec<Value>=work.iter().map(|w|json!({"name":w.profile.names[0],"action":w.event,"config_diff":w.edit.as_ref().map(|e|&e.diff),"next_check":w.next})).collect();
-    if let Some(journal) = &mut journal
-        && !changes.is_empty()
-    {
-        let instance = instance.as_deref().ok_or("missing authenticated daemon")?;
-        store::directory(prefix, true)?;
-        let expected: Vec<_> = old
-            .iter()
-            .map(|(p, old)| ExpectedFile {
-                path: p,
-                file: old.as_ref().map(|(b, m)| (b.as_slice(), *m)),
-            })
-            .collect();
-        let affected: Vec<_> = work
-            .iter()
-            .filter(|w| w.event != "unchanged")
-            .map(|w| w.profile.clone())
-            .collect();
-        let record = journal.apply_checked(&changes, &expected, || {
-            verify::generation(rt, opts, &cmd.socket, instance, &affected)
-                .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
-        })?;
-        if let Some(record) = record {
-            deploy_hooks(&work, &record.id)?;
-            for row in &mut report {
-                row["transaction"] = json!(record.id);
-            }
-        }
-    }
-    Ok(report)
+    Ok(work)
 }
 
 fn deploy_hooks(work: &[Deployment], id: &str) -> Result<()> {

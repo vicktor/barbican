@@ -173,6 +173,8 @@ The manual public staging workflow runs the native ACME client on GitHub Actions
 
 OCSP stapling now accepts fresh issuer-signed and delegated responses from a file or the certificate’s HTTP AIA. Barbican and nginx served the same leaf status under TLS 1.2 and 1.3. Barbican rejects malformed, mismatched and revoked file responses. [OCSP comparison](../tests/compat/tls_ocsp.py)
 
+The first native issuance can bootstrap a stopped server. The CLI locks the inactive PID file across the HTTP-01 order and transactional verification. Failed startup rolls the site back. [Offline CLI test](../tests/acme/offline_issue.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

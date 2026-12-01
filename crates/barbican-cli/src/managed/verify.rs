@@ -23,16 +23,10 @@ pub(super) fn daemon(
     Ok(reply)
 }
 
-pub(super) fn generation(
-    rt: &Runtime,
-    opts: &Options,
-    socket: &Path,
-    instance: &str,
-    profiles: &[Profile],
-) -> Result<()> {
+fn process(opts: &Options) -> Result<Process> {
     let mut check = Process::new(std::env::current_exe()?);
     check
-        .args(["-t", "-q", "-p"])
+        .arg("-p")
         .arg(&opts.prefix)
         .arg("-c")
         .arg(&opts.config);
@@ -40,14 +34,59 @@ pub(super) fn generation(
         use std::os::unix::ffi::OsStrExt;
         check.arg("-g").arg(std::ffi::OsStr::from_bytes(globals));
     }
-    if !check
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
+    check.stdin(Stdio::null()).stdout(Stdio::null());
+    Ok(check)
+}
+
+pub(super) fn validate(opts: &Options) -> Result<()> {
+    if !process(opts)?.args(["-t", "-q"]).status()?.success() {
+        return Err("configuration validation failed".into());
+    }
+    Ok(())
+}
+
+pub(super) fn offline(opts: &Options, profile: &Profile) -> Result<()> {
+    if !process(opts)?
+        .env_remove("BARBICAN_LISTEN_STDIN")
+        .arg("--probe-offline")
+        .arg(&profile.names[0])
+        .arg(&profile.health_path)
         .status()?
         .success()
     {
-        return Err("configuration validation failed".into());
+        return Err("temporary serving generation failed the offline health check".into());
     }
+    Ok(())
+}
+
+pub(crate) fn offline_child(opts: &Options, name: &str, path: &str) -> Result<()> {
+    let config = crate::load_static(opts)?;
+    let startup = crate::credentials::prepare(&config, true)?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let snapshot = config.clone();
+    let check = async {
+        check_endpoint(&snapshot, &opts.prefix, name, path)
+            .await
+            .map_err(|e| std::io::Error::other(e.to_string()))
+    };
+    rt.block_on(barbican_http::verify_offline(
+        config,
+        startup.listeners,
+        check,
+    ))?;
+    Ok(())
+}
+
+pub(super) fn generation(
+    rt: &Runtime,
+    opts: &Options,
+    socket: &Path,
+    instance: &str,
+    profiles: &[Profile],
+) -> Result<()> {
+    validate(opts)?;
     let config = crate::load_static(opts)?;
     let before = daemon(rt, socket, &config)?;
     if before.instance != instance {
@@ -72,11 +111,24 @@ pub(super) fn probe(
     prefix: &Path,
     profile: &Profile,
 ) -> Result<()> {
-    let files = Stored::for_name(prefix, &profile.names[0])?;
-    let name = profile.names[0].strip_prefix("*.").map_or_else(
-        || profile.names[0].clone(),
-        |s| format!("barbican-health.{s}"),
-    );
+    rt.block_on(check_endpoint(
+        config,
+        prefix,
+        &profile.names[0],
+        &profile.health_path,
+    ))
+}
+
+async fn check_endpoint(
+    config: &barbican_config::StaticConfig,
+    prefix: &Path,
+    primary: &str,
+    path: &str,
+) -> Result<()> {
+    let files = Stored::for_name(prefix, primary)?;
+    let name = primary
+        .strip_prefix("*.")
+        .map_or_else(|| primary.to_owned(), |s| format!("barbican-health.{s}"));
     let installed = files.profile.try_exists()?;
     let mut checked = 0;
     for listen in config.listeners() {
@@ -90,21 +142,17 @@ pub(super) fn probe(
                 .get(idx)
                 .filter(|id| id.certificate == files.cert && id.key == files.key)
             {
-                rt.block_on(barbican_tls::probe::health(
+                barbican_tls::probe::health(
                     listen.listen,
                     &name,
-                    &profile.health_path,
+                    path,
                     Some(&identity.certificate),
-                ))?;
+                )
+                .await?;
                 checked += 1;
             }
         } else if listen.tls.is_empty() {
-            rt.block_on(barbican_tls::probe::health(
-                listen.listen,
-                &name,
-                &profile.health_path,
-                None,
-            ))?;
+            barbican_tls::probe::health(listen.listen, &name, path, None).await?;
             checked += 1;
         }
     }
