@@ -380,7 +380,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "if",
-        "Ordered server and location conditions containing one return. Supports truth, equality and inequality on request and assigned variables. URI internal redirects repeat the server phase.",
+        "Ordered server and location conditions containing one return. Supports truth, equality, inequality and capture-free bounded regex comparisons on request and assigned variables. URI internal redirects repeat the server phase.",
     ),
     (
         "geo",

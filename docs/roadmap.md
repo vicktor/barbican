@@ -283,6 +283,10 @@ real-time scheduling and set-ID files. The service integration checks the live
 filter while exercising socket activation and binary upgrades.
 [systemd packaging](../packaging/README.md)
 
+Capture-free expressions in return conditions can restrict application
+methods. All four nginx regex operators passed the live differential,
+including case sensitivity and a method allowlist. [Conditional requests](../tests/compat/conditional_return.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

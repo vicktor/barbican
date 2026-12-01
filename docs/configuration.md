@@ -806,6 +806,12 @@ support the request variables available to static returns, including
 The left operand is a single variable. The right operand may also contain literal bytes. Conditions and returns can
 read assigned variables, HTTP headers, query arguments and maps.
 
+Use `~` or `!~` for a literal, case-sensitive PCRE2 pattern, and `~*` or
+`!~*` for its case-insensitive form. Use noncapturing groups. The routing
+pattern size, match, depth and heap limits also apply to conditional returns.
+For example, `if ($request_method !~ ^(?:GET|HEAD)$) { return 405; }`
+admits GET and HEAD to subsequent processing.
+
 ### Request-local set assignments
 
 Server and location rewrite steps execute in file order. Use `set $name VALUE;`

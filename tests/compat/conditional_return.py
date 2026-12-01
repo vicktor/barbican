@@ -33,6 +33,13 @@ http {{
             return 203 fallback;
             if ($args != unreachable) {{ return 409 late; }}
         }}
+        location /pattern {{
+            if ($args ~ ^exact$) {{ return 200 sensitive; }}
+            if ($args ~* ^mixed$) {{ return 201 insensitive; }}
+            if ($args !~* ^pass$) {{ return 202 other; }}
+            if ($request_method !~ ^(?:GET|HEAD)$) {{ return 405; }}
+            return 203 allowed;
+        }}
         location /method {{
             if ($request_method != GET) {{ return 200 "method:$request_method"; }}
             return 200 ordinary;
@@ -64,6 +71,11 @@ http {{
             ("GET", "ordinary", "/ordered?00", 202, b"value:00"),
             ("POST", "ordinary", "/method", 200, b"method:POST"),
             ("GET", "ordinary", "/method", 200, b"ordinary"),
+            ("GET", "ordinary", "/pattern?exact", 200, b"sensitive"),
+            ("GET", "ordinary", "/pattern?EXACT", 202, b"other"),
+            ("GET", "ordinary", "/pattern?mIXed", 201, b"insensitive"),
+            ("POST", "ordinary", "/pattern?PASS", 405, None),
+            ("GET", "ordinary", "/pattern?pass", 203, b"allowed"),
             ("GET", "ordinary", "/internal?first", 200, b"server:first"),
             ("GET", "ordinary", "/jump", 200, b"server:again"),
             ("GET", "ordinary", "/named", 201, b"named"),

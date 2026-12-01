@@ -51,7 +51,7 @@ Startup always validates the complete serving configuration.
 | `http` | Supported within the stated scope | One top-level HTTP block containing static virtual servers. |
 | `http2` | Supported within the stated scope | on or off at http or server scope. TLS listeners negotiate HTTP/2 through ALPN. Cleartext h2c is outside this scope. |
 | `http3` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `if` | Supported within the stated scope | Ordered server and location conditions containing one return. Supports truth, equality and inequality on request and assigned variables. URI internal redirects repeat the server phase. |
+| `if` | Supported within the stated scope | Ordered server and location conditions containing one return. Supports truth, equality, inequality and capture-free bounded regex comparisons on request and assigned variables. URI internal redirects repeat the server phase. |
 | `include` | Supported within the stated scope | One path ending in a semicolon. Literal and byte-pattern includes expand in source order in files and -g. See the tested patterns and resource limits in [configuration.md](configuration.md). |
 | `index` | Supported within the stated scope | Up to 128 ordered literal ASCII filenames per scope. Repeated directives append; a child list overrides its parent. Defaults to index.html. |
 | `ip_hash` | Supported within the stated scope | Client-IP affinity in named HTTP upstreams. Uses the first three IPv4 bytes or all 16 IPv6 bytes, configured weights and bounded reselection for unavailable peers. |
