@@ -50,11 +50,13 @@ fn transfers_two_bound_sockets_across_exec() -> io::Result<()> {
         .stdin(Stdio::from(OwnedFd::from(client)))
         .spawn()?;
     let result = (|| {
-        for (socket, backlog) in [(first, Some(127)), (second, None)] {
-            send_listener(&parent, &socket, backlog, backlog.is_some())?;
+        for (socket, backlog) in [(&first, Some(127)), (&second, None)] {
+            send_listener(&parent, socket, backlog, backlog.is_some())?;
         }
         finish_listeners(&parent)?;
         wait_ready(&parent)?;
+        // The retiring process keeps its listeners until its successor is ready.
+        drop((first, second));
         for (addr, expected) in addresses.into_iter().zip(["first", "second"]) {
             let mut connection = TcpStream::connect_timeout(&addr, Duration::from_secs(2))?;
             connection.set_read_timeout(Some(Duration::from_secs(2)))?;

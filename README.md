@@ -100,6 +100,7 @@ See the [in-flight download measurements](docs/validation.md#fast-and-graceful-s
 Use `-s reload` to apply edited configuration and includes while existing
 downloads finish. If loading fails, the current generation stays in service.
 An unprivileged standalone process supports binary replacement via SIGUSR2.
+The original process keeps its listeners open while the successor starts.
 The successor serves on the same ports while the original process finishes its
 downloads. Both servers recovered their original PID after failed exec, invalid
 configuration and early successor exit in the [nginx comparison](docs/validation.md#binary-upgrade-reference-behavior).

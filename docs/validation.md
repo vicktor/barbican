@@ -576,6 +576,14 @@ requests sharing an actual representation.
 
 ### Binary upgrade reference behavior
 
+On macOS arm64, a two-listener descriptor-transfer test closed the sender's
+copies before the successor acknowledged receipt. It failed twice in 60 runs.
+Keeping the listeners through acknowledgement, as the serving process does,
+passed 250 consecutive runs. The separate binary-upgrade differential on the
+same host completed the 1 MiB download in both daemons and recovered the PID
+after a failed exec, invalid successor configuration and early successor quit.
+
+
 On macOS and Debian arm64, nginx 1.28.0 recovered the original PID and served
 the original root after each of three SIGUSR2 outcomes: a missing executable,
 an invalid replacement configuration and a serving successor receiving SIGQUIT.
