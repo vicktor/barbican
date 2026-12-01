@@ -40,6 +40,52 @@ class Origin(BaseHTTPRequestHandler):
 KINDS = ("static", "php", "laravel", "wordpress", "proxy", "python", "redirect")
 
 
+def verify_security_transport(issuer, http, https, secured):
+    expected = {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Content-Security-Policy-Report-Only": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'",
+    }
+
+    def check_fields(response, enabled):
+        for field, value in expected.items():
+            assert response.headers.get_all(field, []) == ([value] if enabled else []), field
+        assert response.getheader("Content-Security-Policy") is None
+        assert response.getheader("Strict-Transport-Security") is None
+
+    for version, label in (
+        (ssl.TLSVersion.TLSv1_2, "TLSv1.2"),
+        (ssl.TLSVersion.TLSv1_3, "TLSv1.3"),
+    ):
+        context = ssl.create_default_context(cafile=str(issuer))
+        context.minimum_version = context.maximum_version = version
+        for host, path, status, protected in (
+            ("static.example.test", "/", 200, secured),
+            ("www.static.example.test", "/missing", 404, secured),
+            ("php.example.test", "/", 200, False),
+        ):
+            with socket.create_connection(("127.0.0.1", https), timeout=5) as raw:
+                with context.wrap_socket(raw, server_hostname=host) as sock:
+                    assert sock.version() == label
+                    sock.sendall(
+                        f"HEAD {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode()
+                    )
+                    with HTTPResponse(sock, method="HEAD") as reply:
+                        reply.begin()
+                        assert reply.status == status
+                        check_fields(reply, protected)
+    conn = HTTPConnection("127.0.0.1", http, timeout=5)
+    try:
+        conn.request("HEAD", "/", headers={"Host": "static.example.test"})
+        with conn.getresponse() as redirect:
+            assert redirect.status == 308
+            check_fields(redirect, False)
+    finally:
+        conn.close()
+
+
 def run(args, automatic):
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="bc-seven-") as tmp, ExitStack() as stack:
         base = Path(tmp).resolve()
@@ -297,6 +343,7 @@ def run(args, automatic):
                     == "secured"
                 )
                 verify_redirect_and_h2("static")
+                verify_security_transport(issuer, http, https, True)
             if automatic:
                 report = cli("doctor")
                 assert report["healthy"]
@@ -326,6 +373,7 @@ def run(args, automatic):
                     == "undone"
                 )
                 assert static_file.read_bytes() == before_secure
+                verify_security_transport(issuer, http, https, False)
             for kind in KINDS:
                 verify(kind)
                 verify_redirect_and_h2(kind)
@@ -390,9 +438,16 @@ def run(args, automatic):
                 assert not (base / "sites-available" / (interrupted + ".conf")).exists()
                 assert not (base / "sites-enabled" / (interrupted + ".conf")).is_symlink()
                 verify("static")
+                assert (
+                    cli("secure", "static.example.test", "--only", "headers", "--yes")["action"]
+                    == "secured"
+                )
+                verify_security_transport(issuer, http, https, True)
         check = subprocess.run([args.nginx, *conf, "-t"], capture_output=True)
         assert check.returncode == 0, check.stderr
         with process([args.nginx, *conf, "-g", "daemon off;"], http, base / "nginx.log"):
+            if automatic:
+                verify_security_transport(issuer, http, https, True)
             for kind in KINDS:
                 verify(kind)
                 verify_redirect_and_h2(kind)

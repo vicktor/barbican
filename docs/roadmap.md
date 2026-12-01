@@ -267,6 +267,11 @@ the previous live headers. [Selective undo](../tests/admin/secure_headers.py)
 `doctor` distinguishes a stopped service, a pending journal entry, insecure
 key or state permissions and certificate expiry. [Doctor checks](../tests/admin/doctor.py)
 
+TLS 1.2 and TLS 1.3 handshakes against both servers verified the five managed
+browser fields, the alias's error response, a neighbouring tenant and the HTTP
+redirect. The public TLS and header gate awaits the owner's isolated test host
+and domain. [Local TLS evidence](validation.md#phase-6-local-tls-and-header-verification)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

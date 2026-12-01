@@ -1174,3 +1174,22 @@ and a separate CLI killed while awaiting its CA could be recovered after
 restarting the daemon. Other tenants continued to serve their certificates.
 The application suites separately exercised real PHP-FPM, Laravel, WordPress,
 uWSGI and SCGI protocol fixtures. [Seven-site comparison](../tests/acme/site_templates.py) · [Gateway differential](../tests/compat/application_gateways.py) · [WordPress differential](../tests/admin/wordpress_site.py)
+
+## Phase 6 local TLS and header verification
+
+On macOS, the ACME site-template test trusted its private Pebble root, pinned
+each client handshake to TLS 1.2 or TLS 1.3, and verified the requested DNS
+name. The same managed files ran under Barbican and nginx 1.28.0.
+
+| Request | Observed policy |
+| --- | --- |
+| HTTPS primary, HEAD / | 200 with all five managed headers, each present once |
+| HTTPS alias, HEAD /missing | 404 with the same five header values |
+| HTTPS neighbouring PHP site, HEAD / | 200 with its original policy |
+| HTTP primary, HEAD / | 308 to HTTPS with the redirect's original policy |
+
+The test checked CSP Report-Only, framing, MIME sniffing, referrer and permissions
+policies. Selective undo restored the original site bytes and removed all five
+fields from the live response. The existing HTTP/2, certificate renewal and
+crash-recovery checks also passed. Public TLS and header grades require separate
+evidence from the designated isolated endpoint. [Reproducible test](../tests/acme/site_templates.py)

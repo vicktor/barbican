@@ -34,6 +34,8 @@ Use `server_tokens off;` to keep version identifiers out of the built-in Server 
 
 For a managed site, `barbican secure DOMAIN --only headers --dry-run` previews missing browser security headers. Apply with `--yes`. Use `--undo headers` to remove that measure and preserve later application edits. Use `secure --all` in place of a domain to preview or commit the same measure across managed sites in one transaction. [Apply or undo security headers](docs/administration.md#apply-or-undo-security-headers)
 
+The local TLS comparison uses a private CA and separate TLS 1.2 and 1.3 handshakes. It checks all five managed fields on the HTTPS application and its alias, including a 404, and compares the HTTP redirect and a second tenant with nginx. [Local TLS and header verification](docs/validation.md#phase-6-local-tls-and-header-verification)
+
 Run `barbican doctor --json` to check the local daemon, listener reachability, key permissions, certificate expiry, renewal scheduling and pending site recovery. The command reports a stopped service without starting it. [Operational diagnostics](docs/administration.md#check-the-local-installation)
 
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
