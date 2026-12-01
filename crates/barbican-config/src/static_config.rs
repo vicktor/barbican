@@ -611,6 +611,9 @@ fn compile_locations(
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
         proxy_pass: effective.proxy_pass.clone().map(|mut pass| {
             pass.request_headers = effective.proxy_set.clone().unwrap_or_default();
+            if let Some(rules) = &effective.proxy_redirects {
+                pass.redirects = Arc::clone(rules);
+            }
             pass.intercept_errors = effective.proxy_intercept.unwrap_or(false);
             pass.http11 = effective.proxy_http11.unwrap_or(false);
             pass.hide_headers = effective
@@ -659,8 +662,14 @@ fn compile_locations(
             .children
             .as_deref()
             .ok_or_else(|| error(child, "enclose location settings in braces"))?;
-        let local =
-            settings(children, prefix, &[b"location"], Some(&matcher), state)?.inherit(effective);
+        let local = settings(
+            children,
+            prefix,
+            &[b"location"],
+            Some((&matcher, child)),
+            state,
+        )?
+        .inherit(effective);
         let scope = compile_locations(
             child,
             &local,
@@ -681,7 +690,7 @@ fn settings(
     nodes: &[Directive],
     prefix: &Path,
     skip: &[&[u8]],
-    location: Option<&Matcher>,
+    location: Option<(&Matcher, &Directive)>,
     state: &mut CompileState,
 ) -> Result<FileSettings, ConfigError> {
     let mut files = FileSettings::default();
@@ -766,6 +775,7 @@ struct FileSettings {
     recursive_error_pages: Option<bool>,
     proxy_pass: Option<crate::ProxyPass>,
     proxy_set: Option<Arc<Vec<crate::ProxyHeader>>>,
+    proxy_redirects: Option<Arc<Vec<crate::ProxyRedirect>>>,
     proxy_intercept: Option<bool>,
     proxy_http11: Option<bool>,
     proxy_hide: Option<Arc<Vec<http::HeaderName>>>,
@@ -785,6 +795,10 @@ impl FileSettings {
         Self {
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
             try_files: self.try_files,
+            proxy_redirects: self
+                .proxy_redirects
+                .or_else(|| parent.proxy_redirects.clone())
+                .or_else(|| self.proxy_pass.as_ref().map(|p| Arc::clone(&p.redirects))),
             proxy_pass: self.proxy_pass,
             proxy_set: self.proxy_set.or_else(|| parent.proxy_set.clone()),
             proxy_intercept: self.proxy_intercept.or(parent.proxy_intercept),
@@ -840,7 +854,7 @@ impl FileSettings {
         &mut self,
         node: &Directive,
         prefix: &Path,
-        location: Option<&Matcher>,
+        location: Option<(&Matcher, &Directive)>,
     ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
             b"proxy_hide_header" => {
@@ -850,6 +864,11 @@ impl FileSettings {
                 crate::proxy_pass::add_response_header(&mut self.proxy_allow, node, argument(node)?)
             }
             b"proxy_set_header" => crate::proxy_header::add(&mut self.proxy_set, node),
+            b"proxy_redirect" => crate::proxy_pass::add_redirect(
+                &mut self.proxy_redirects,
+                self.proxy_pass.as_ref(),
+                node,
+            ),
             b"proxy_intercept_errors" => {
                 let enabled = match argument(node)? {
                     b"on" => true,
@@ -883,7 +902,8 @@ impl FileSettings {
                 set_once(&mut self.recursive_error_pages, enabled, node)
             }
             b"alias" => {
-                let (root, alias) = StaticAlias::compile(node, argument(node)?, location, prefix)?;
+                let (root, alias) =
+                    StaticAlias::compile(node, argument(node)?, location.map(|p| p.0), prefix)?;
                 set_once(&mut self.root, root, node)?;
                 self.alias = Some(alias);
                 Ok(())

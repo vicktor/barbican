@@ -41,7 +41,16 @@ class Origin(BaseHTTPRequestHandler):
             status = 401
         elif self.path.startswith("/service/gone"):
             status = 410
+        redirect = None
+        if "?redirect=" in self.path:
+            status = 302
+            kind = self.path.partition("?redirect=")[2]
+            redirect = {"absolute": f"http://{self.headers['Host']}/returns/final?q=1#frag",
+                        "relative": "/local/final", "foreign": "https://external.test/item"}[kind]
         self.send_response(status)
+        if redirect is not None:
+            self.send_header("Location", redirect)
+            self.send_header("Refresh", f"2; UrL={redirect}")
         if status == 401:
             self.send_header("WWW-Authenticate", 'Basic realm="unit"')
             self.send_header("WWW-Authenticate", 'Bearer realm="origin"')
@@ -149,6 +158,27 @@ def gateway_errors(client):
         assert reply.status == status and (actual == body if body is not None else b"500" in actual), (method, path, reply.status, actual)
 
 
+def proxy_redirects(client, backend, authority, port):
+    frontend = f"http://front.test:{port}"
+    origin = f"http://{authority}"
+    suffix = "final?q=1#frag"
+    cases = [
+        ("/redirects/Mapped/test", "absolute", frontend + "/redirects/Mapped/" + suffix, "/redirects/Mapped/" + suffix),
+        ("/redirects/explicit/test", "absolute", frontend + "/redirects/explicit/" + suffix, "/redirects/explicit/" + suffix),
+        ("/redirects/plain/test", "absolute", frontend + "/returns/" + suffix, "/returns/" + suffix),
+        ("/redirects/off/test", "absolute", origin + "/returns/" + suffix, origin + "/returns/" + suffix),
+        ("/redirects/custom/test", "absolute", "https://public.test/" + suffix, "https://public.test/" + suffix),
+        ("/redirects/Mapped/test", "relative", "/local/final", "/local/final"),
+        ("/redirects/Mapped/test", "foreign", "https://external.test/item", "https://external.test/item"),
+    ]
+    for path, kind, location, refresh in cases:
+        client.request("GET", f"{path}?redirect={kind}", headers={"Host": "front.test"})
+        reply = client.getresponse()
+        assert reply.status == 302 and reply.read() == BODY
+        assert (reply.getheader("Location"), reply.getheader("Refresh")) == (location, "2; UrL=" + refresh), (path, reply.getheaders())
+        backend.requests.get(timeout=3)
+
+
 def version_scopes(binary, name, base, port, authority, backend):
     fixture = base / "versions.conf"
     fixture.write_text(f"""
@@ -206,6 +236,15 @@ http {{
     server {{
         listen 127.0.0.1:{port};
         root html;
+        location /redirects/Mapped/ {{ proxy_pass http://{authority}/returns/; }}
+        location /redirects/explicit/ {{ proxy_pass http://{authority}/returns/; proxy_redirect default; }}
+        location /redirects/plain/ {{ proxy_pass http://{authority}; }}
+        location /redirects/off/ {{ proxy_pass http://{authority}/returns/; proxy_redirect off; }}
+        location /redirects/custom/ {{
+            proxy_redirect http://{authority}/returns/ https://public.test/;
+            proxy_redirect http://{authority}/ https://second.test/;
+            location /redirects/custom/test {{ proxy_pass http://{authority}; }}
+        }}
         location /errors/ {{
             error_page 404 =418 /fallback.txt;
             error_page 401 /fallback.txt;
@@ -293,6 +332,7 @@ http {{
                     assert reply.status == 201 and reply.read() == BODY
                     actual = backend.requests.get(timeout=3)
                     assert actual[:5] == ("GET", path, version, authority, "close"), actual
+                proxy_redirects(client, backend, authority, port)
                 intercepted_errors(client, backend)
                 request_headers(client, backend, authority, port)
                 response_headers(client, backend)
@@ -307,7 +347,7 @@ http {{
         finally:
             backend.shutdown()
             server.join(timeout=3)
-    print(f"{name}: verified 21 serial and 16 concurrent origin requests plus six origin-refusal cases, including custom error pages.")
+    print(f"{name}: verified 28 serial and 16 concurrent origin requests plus six origin-refusal cases, including custom error pages.")
 
 
 if __name__ == "__main__":

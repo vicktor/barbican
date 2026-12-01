@@ -426,7 +426,12 @@ always contact the origin separately for each client request.
 The first implementation accepts fixed-length request bodies. DNS names,
 TLS origins, WebSockets, upstream pools and streaming bodies are pending.
 Put `try_files` in a separate location that falls back to the proxy.
-Automatic proxy redirect rewriting is pending.
+Origin Location and Refresh fields use nginx's default prefix rewrite. A local
+replacement in Location uses the public host and listening port. Refresh
+retains a relative replacement and its original delay. Use `proxy_redirect off;`
+to preserve the origin field, or `proxy_redirect OLD NEW;` for ordered literal
+rules. The first matching prefix wins. Explicit `proxy_redirect default;` must
+follow the location's `proxy_pass`. Regex and variable forms remain pending.
 
 Use `proxy_hide_header` to remove an end-to-end response field, and
 `proxy_pass_header` to expose one, including an upstream Server or Date.

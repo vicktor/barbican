@@ -733,3 +733,10 @@ origin's 404, and a 410 without a mapping retained the origin body. A mapped
 both servers used the same local 502 page for GET, HEAD and POST, preserved
 POST in a named fallback, and terminated a recursive gateway error with 500.
 The baseline without any mapping returned 502.
+
+Seven redirect cases compared Location and Refresh together. Both servers
+mapped a matching origin URL back to the public host and port, preserved a
+mixed-case location prefix, and rewrote Refresh without expanding its relative
+URL. The implicit and explicit defaults agreed. The no-URI form retained the
+origin path, off preserved the origin URL, and the first inherited literal
+rule won. Unmatched relative and foreign redirects passed through unchanged.

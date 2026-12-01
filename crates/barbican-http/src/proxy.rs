@@ -55,6 +55,9 @@ impl Upstream {
                 return (special(status, &method), self.resume);
             }
         };
+        if rewrite_redirects(&self.pass.redirects, &mut response).is_err() {
+            return (special(StatusCode::BAD_GATEWAY, &method), self.resume);
+        }
         *response.version_mut() = Version::HTTP_11;
         let intercept = self.pass.intercept_errors && response.status().as_u16() >= 300;
         if !intercept && let Some(status) = self.forced {
@@ -176,4 +179,46 @@ pub(super) fn overrides(
         fields.append(declaration.name.clone(), value);
     }
     Ok(fields)
+}
+
+fn rewrite_redirects(
+    rules: &[barbican_config::ProxyRedirect],
+    response: &mut StaticResponse,
+) -> Result<(), hyper::header::InvalidHeaderValue> {
+    for name in [
+        hyper::header::LOCATION,
+        hyper::header::HeaderName::from_static("refresh"),
+    ] {
+        let Some(value) = response.headers().get(&name) else {
+            continue;
+        };
+        let raw = value.as_bytes();
+        let offset = if name == hyper::header::LOCATION {
+            0
+        } else {
+            let Some(url) = raw.windows(4).position(|w| w.eq_ignore_ascii_case(b"url=")) else {
+                continue;
+            };
+            url + 4
+        };
+        let Some((rule, suffix)) = rules.iter().find_map(|r| {
+            raw[offset..]
+                .strip_prefix(r.prefix.as_slice())
+                .map(|s| (r, s))
+        }) else {
+            continue;
+        };
+        let rewritten = [&raw[..offset], rule.replacement.as_slice(), suffix].concat();
+        if name == hyper::header::LOCATION && rewritten.starts_with(b"/") {
+            response.headers_mut().remove(name);
+            response
+                .extensions_mut()
+                .insert(crate::redirect::LocalLocation(rewritten));
+        } else {
+            response
+                .headers_mut()
+                .insert(name, HeaderValue::from_bytes(&rewritten)?);
+        }
+    }
+    Ok(())
 }

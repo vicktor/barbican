@@ -4,9 +4,20 @@ use http::{HeaderName, HeaderValue, uri::Authority};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
+/// One literal prefix rewrite for Location and Refresh response fields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProxyRedirect {
+    /// Origin redirect prefix.
+    pub prefix: Vec<u8>,
+    /// Public redirect prefix.
+    pub replacement: Vec<u8>,
+}
+
 /// Destination and optional prefix replacement for one proxy location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyPass {
+    /// Ordered redirect response rewrite rules.
+    pub redirects: Arc<Vec<ProxyRedirect>>,
     /// Apply configured error pages to upstream error responses.
     pub intercept_errors: bool,
     /// Effective upstream request header declarations.
@@ -29,9 +40,10 @@ impl ProxyPass {
     pub(crate) fn compile(
         node: &Directive,
         value: &[u8],
-        location: Option<&Matcher>,
+        location: Option<(&Matcher, &Directive)>,
     ) -> Result<Self, ConfigError> {
-        let location = location.ok_or_else(|| error(node, "put proxy_pass in a location"))?;
+        let (location, declaration) =
+            location.ok_or_else(|| error(node, "put proxy_pass in a location"))?;
         let invalid = || {
             error(
                 node,
@@ -81,7 +93,23 @@ impl ProxyPass {
             }
             Some((replacement.to_owned(), path.len()))
         };
+        let mut prefix = format!("http://{value}").into_bytes();
+        let public = if let Some((_, n)) = &replacement {
+            // The matcher folds ASCII case on macOS. Use the spelling in the
+            // configuration for the client-visible redirect.
+            let name = &declaration.arguments.last().ok_or_else(invalid)?.value;
+            name.get(name.len().checked_sub(*n).ok_or_else(invalid)?..)
+                .ok_or_else(invalid)?
+                .to_vec()
+        } else {
+            prefix.push(b'/');
+            vec![b'/']
+        };
         Ok(Self {
+            redirects: Arc::new(vec![ProxyRedirect {
+                prefix,
+                replacement: public,
+            }]),
             intercept_errors: false,
             http11: false,
             request_headers: Arc::default(),
@@ -128,5 +156,55 @@ pub(crate) fn add_response_header(
         }
         names.push(name);
     }
+    Ok(())
+}
+
+pub(crate) fn add_redirect(
+    list: &mut Option<Arc<Vec<ProxyRedirect>>>,
+    pass: Option<&ProxyPass>,
+    node: &Directive,
+) -> Result<(), ConfigError> {
+    let invalid = || {
+        error(
+            node,
+            "use proxy_redirect off, default after proxy_pass, or a literal prefix and replacement",
+        )
+    };
+    if node.children.is_some() || list.as_ref().is_some_and(|rules| rules.is_empty()) {
+        return Err(invalid());
+    }
+    let rule = match node.arguments.as_slice() {
+        [flag] if flag.value == b"off" && list.is_none() => {
+            *list = Some(Arc::default());
+            return Ok(());
+        }
+        [flag] if flag.value == b"default" => pass
+            .and_then(|p| p.redirects.first())
+            .cloned()
+            .ok_or_else(invalid)?,
+        [prefix, replacement]
+            if !prefix.value.is_empty()
+                && !prefix.value.starts_with(b"~")
+                && !prefix.value.contains(&b'$')
+                && !replacement.value.contains(&b'$') =>
+        {
+            for value in [&prefix.value, &replacement.value] {
+                HeaderValue::from_bytes(value).map_err(|_| invalid())?;
+            }
+            ProxyRedirect {
+                prefix: prefix.value.clone(),
+                replacement: replacement.value.clone(),
+            }
+        }
+        _ => return Err(invalid()),
+    };
+    let rules = Arc::make_mut(list.get_or_insert_with(Arc::default));
+    if rules.len() >= 128 {
+        return Err(error(
+            node,
+            "use at most 128 proxy_redirect rules per scope",
+        ));
+    }
+    rules.push(rule);
     Ok(())
 }
