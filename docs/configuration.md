@@ -587,3 +587,10 @@ origin socket. The default is 60 seconds. A timeout uses the `timeout`
 condition in `proxy_next_upstream`. A prompt refusal uses `error`. A cached
 socket needs no new TCP handshake. A nearer server or location setting
 overrides the HTTP-level value.
+
+Use `proxy_send_timeout` to set the interval between writes of a buffered
+request to the origin. The default is 60 seconds. HTTP, server and location
+settings inherit. Once the request has flushed, the read timeout controls
+the wait for response headers. A write timeout marks the attempt as sent.
+Replaying a partially sent POST, LOCK or PATCH therefore requires the
+`non_idempotent` condition as well as `timeout`.

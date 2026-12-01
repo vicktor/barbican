@@ -80,6 +80,9 @@ buffers responses up to 1 MiB. [Timeout comparison](validation.md#upstream-read-
 The TCP connect deadline and failover policy matched nginx in a Debian
 network with an unassigned test address and a live backup. [Connect timeout comparison](validation.md#upstream-connect-timeouts)
 
+Origin write deadlines have a Debian comparison for stalled and progressing
+uploads, inheritance, and complete request bodies on retry. [Send timeout comparison](validation.md#upstream-send-timeouts)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

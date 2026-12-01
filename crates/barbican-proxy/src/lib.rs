@@ -27,6 +27,7 @@ pub struct Origin {
     version: Version,
     read_timeout: Duration,
     connect_timeout: Duration,
+    send_timeout: Duration,
     overrides: HeaderMap,
     hide: Arc<[HeaderName]>,
     pass: Arc<[HeaderName]>,
@@ -42,6 +43,7 @@ impl Origin {
             version: Version::HTTP_10,
             read_timeout: DEFAULT_TIMEOUT,
             connect_timeout: DEFAULT_TIMEOUT,
+            send_timeout: DEFAULT_TIMEOUT,
             overrides: HeaderMap::new(),
             hide: Arc::default(),
             pass: Arc::default(),
@@ -59,6 +61,13 @@ impl Origin {
     #[must_use]
     pub fn connect_timeout(mut self, interval: Duration) -> Self {
         self.connect_timeout = interval;
+        self
+    }
+
+    /// Set how long a blocked origin request write may wait for progress.
+    #[must_use]
+    pub fn send_timeout(mut self, interval: Duration) -> Self {
+        self.send_timeout = interval;
         self
     }
 
@@ -190,7 +199,7 @@ impl Origin {
             Some(live) => live,
             None => cache::Live::connect(self.address, self.connect_timeout).await?,
         };
-        let mut timers = io_time::Timeouts::new(DEFAULT_TIMEOUT, self.read_timeout);
+        let mut timers = io_time::Timeouts::new(self.send_timeout, self.read_timeout);
         let response = loop {
             let result = timers
                 .headers(
@@ -205,7 +214,7 @@ impl Origin {
                     if reused && let Some(unsent) = error.take_message() {
                         req = unsent;
                         live = cache::Live::connect(self.address, self.connect_timeout).await?;
-                        timers = io_time::Timeouts::new(DEFAULT_TIMEOUT, self.read_timeout);
+                        timers = io_time::Timeouts::new(self.send_timeout, self.read_timeout);
                         reused = false;
                     } else {
                         return Err(ProxyError::Http(error.into_error()));

@@ -155,6 +155,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "proxy_pass_header",
             "proxy_read_timeout",
             "proxy_redirect",
+            "proxy_send_timeout",
             "proxy_set_header",
             "recursive_error_pages",
             "return",

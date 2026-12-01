@@ -70,6 +70,7 @@ impl Upstream {
     fn origin(&self, addr: std::net::SocketAddr) -> Origin {
         let origin = Origin::new(addr, self.pass.host.clone())
             .connect_timeout(self.pass.connect_timeout)
+            .send_timeout(self.pass.send_timeout)
             .read_timeout(self.pass.read_timeout)
             .response_headers(
                 Arc::clone(&self.pass.hide_headers),

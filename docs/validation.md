@@ -879,3 +879,20 @@ the backup when `timeout` was enabled, returned 504 with `error` alone,
 and served the reachable origin immediately. These elapsed times are from
 one local run. CI creates a fresh Linux network namespace and runs the same
 six cases. [Executable comparison](../tests/compat/proxy_connect_time.py)
+
+### Upstream send timeouts
+
+On Debian arm64, a test-local network namespace limited TCP send buffers
+to 16 KiB, and the receiving socket used a small receive buffer. Both
+servers returned 504 when a 960 KiB upload stopped making progress past
+the configured 160 ms limit. The wide server override completed the upload.
+A timeout could replay a PUT to the backup. A partially sent POST required
+the explicit `non_idempotent` condition. Each backup verified the full
+983,040-byte payload. The primary also verified its actual received prefix.
+Reading in 128 KiB increments allowed an upload to last over 1.5 seconds
+with a 750 ms send interval and a 180 ms header read interval.
+
+The fixture uses the Linux namespace settings from CI. In native macOS
+loopback trials the kernel sometimes queued the whole upload before the
+origin resumed, so those trials could not consistently exercise a blocked
+write. [Executable comparison](../tests/compat/proxy_send_time.py)
