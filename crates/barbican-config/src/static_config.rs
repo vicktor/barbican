@@ -7,7 +7,9 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-pub use tls::{SessionZone, TlsCipher, TlsIdentity, TlsPolicy, TlsVersions};
+pub use tls::{
+    ClientAuth, ClientVerification, SessionZone, TlsCipher, TlsIdentity, TlsPolicy, TlsVersions,
+};
 
 use crate::compatibility::{Diagnostic, Severity};
 use crate::routing::{Matcher, Names, StaticServer};
@@ -335,6 +337,19 @@ impl CompileState {
     }
 }
 
+const TLS_POLICY_DIRECTIVES: &[&[u8]] = &[
+    b"ssl_protocols",
+    b"ssl_ciphers",
+    b"ssl_prefer_server_ciphers",
+    b"ssl_session_tickets",
+    b"ssl_session_cache",
+    b"ssl_client_certificate",
+    b"ssl_trusted_certificate",
+    b"ssl_verify_client",
+    b"ssl_session_timeout",
+    b"ssl_dhparam",
+];
+
 pub(crate) fn compile_optional(
     nodes: &[Directive],
     prefix: &Path,
@@ -358,13 +373,6 @@ pub(crate) fn compile_optional(
             b"upstream",
             b"map",
             b"geo",
-            b"ssl_protocols",
-            b"ssl_ciphers",
-            b"ssl_prefer_server_ciphers",
-            b"ssl_session_tickets",
-            b"ssl_session_cache",
-            b"ssl_session_timeout",
-            b"ssl_dhparam",
             b"server_names_hash_bucket_size",
         ],
         None,
@@ -395,13 +403,6 @@ pub(crate) fn compile_optional(
                 b"location",
                 b"ssl_certificate",
                 b"ssl_certificate_key",
-                b"ssl_protocols",
-                b"ssl_ciphers",
-                b"ssl_prefer_server_ciphers",
-                b"ssl_session_tickets",
-                b"ssl_session_cache",
-                b"ssl_session_timeout",
-                b"ssl_dhparam",
             ],
             None,
             &mut state,
@@ -864,6 +865,9 @@ fn settings(
     let mut files = FileSettings::default();
     let mut logging_off = false;
     for node in nodes {
+        if location.is_none() && TLS_POLICY_DIRECTIVES.contains(&node.name.value.as_slice()) {
+            continue;
+        }
         if !skip.contains(&node.name.value.as_slice()) {
             if node.name.value == b"return" {
                 if skip.contains(&b"server".as_slice()) {

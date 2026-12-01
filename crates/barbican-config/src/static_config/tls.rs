@@ -76,9 +76,64 @@ fn session_zone(node: &Directive) -> Result<Option<SessionZone>, ConfigError> {
     }))
 }
 
+/// Whether the virtual server requests a verified client certificate.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum ClientVerification {
+    /// Do not request a client certificate.
+    #[default]
+    Off,
+    /// Accept an anonymous client or a verified certificate.
+    Optional,
+    /// Require a verified certificate for HTTP requests.
+    Required,
+}
+
+#[derive(Clone, Debug, Default)]
+/// Effective client authentication settings for a TLS identity.
+pub struct ClientAuth {
+    /// Authentication policy.
+    pub mode: ClientVerification,
+    /// CA certificates advertised to the client.
+    pub client_ca: Option<PathBuf>,
+    /// Additional trust anchors omitted from the advertised CA names.
+    pub trusted_ca: Option<PathBuf>,
+}
+
+impl ClientAuth {
+    fn compile(nodes: &[Directive], parent: &Self) -> Result<Self, ConfigError> {
+        let mut mode = None;
+        for node in nodes
+            .iter()
+            .filter(|n| n.name.value == b"ssl_verify_client")
+        {
+            let value = match argument(node)? {
+                b"on" => ClientVerification::Required,
+                b"optional" => ClientVerification::Optional,
+                b"off" => ClientVerification::Off,
+                _ => {
+                    return Err(error(
+                        node,
+                        "specify on, optional or off; certificate chains must verify",
+                    ));
+                }
+            };
+            set_once(&mut mode, value, node)?;
+        }
+        Ok(Self {
+            mode: mode.unwrap_or(parent.mode),
+            client_ca: pem_path(nodes, b"ssl_client_certificate")?
+                .or_else(|| parent.client_ca.clone()),
+            trusted_ca: pem_path(nodes, b"ssl_trusted_certificate")?
+                .or_else(|| parent.trusted_ca.clone()),
+        })
+    }
+}
+
 /// Handshake policy inherited from http and overridden per virtual server.
 #[derive(Clone, Debug)]
 pub struct TlsPolicy {
+    /// Client authentication policy.
+    pub client_auth: ClientAuth,
     /// Effective protocol versions.
     pub versions: TlsVersions,
     /// Approved TLS 1.2 suites; an empty table uses the provider defaults.
@@ -97,6 +152,7 @@ impl Default for TlsPolicy {
     fn default() -> Self {
         Self {
             versions: TlsVersions::Both,
+            client_auth: ClientAuth::default(),
             ciphers: Vec::new(),
             prefer_server: false,
             tickets: true,
@@ -169,6 +225,7 @@ impl TlsPolicy {
             }
         }
         Ok(Self {
+            client_auth: ClientAuth::compile(nodes, &parent.client_auth)?,
             versions: versions(nodes, parent.versions, warnings)?,
             ciphers: ciphers.unwrap_or_else(|| parent.ciphers.clone()),
             prefer_server: prefer.unwrap_or(parent.prefer_server),
@@ -229,23 +286,8 @@ pub(super) fn versions(
 pub(super) fn certificate_files(
     children: &[Directive],
 ) -> Result<Option<(PathBuf, PathBuf)>, ConfigError> {
-    let path = |name| -> Result<Option<PathBuf>, ConfigError> {
-        let mut path = None;
-        for node in children.iter().filter(|n| n.name.value == name) {
-            let bytes = argument(node)?;
-            let value = Path::new(
-                std::str::from_utf8(bytes)
-                    .map_err(|_| error(node, "use an absolute UTF-8 PEM path"))?,
-            );
-            if !value.is_absolute() || bytes.contains(&0) || bytes.contains(&b'$') {
-                return Err(error(node, "use an absolute literal PEM path"));
-            }
-            set_once(&mut path, value.to_owned(), node)?;
-        }
-        Ok(path)
-    };
-    let cert = path(b"ssl_certificate".as_slice())?;
-    let key = path(b"ssl_certificate_key".as_slice())?;
+    let cert = pem_path(children, b"ssl_certificate")?;
+    let key = pem_path(children, b"ssl_certificate_key")?;
     if cert.is_some() != key.is_some() {
         let directive = children
             .iter()
@@ -258,4 +300,20 @@ pub(super) fn certificate_files(
         }
     }
     Ok(cert.zip(key))
+}
+
+fn pem_path(children: &[Directive], name: &[u8]) -> Result<Option<PathBuf>, ConfigError> {
+    let mut path = None;
+    for node in children.iter().filter(|n| n.name.value == name) {
+        let bytes = argument(node)?;
+        let value = Path::new(
+            std::str::from_utf8(bytes)
+                .map_err(|_| error(node, "use an absolute UTF-8 PEM path"))?,
+        );
+        if !value.is_absolute() || bytes.contains(&0) || bytes.contains(&b'$') {
+            return Err(error(node, "use an absolute literal PEM path"));
+        }
+        set_once(&mut path, value.to_owned(), node)?;
+    }
+    Ok(path)
 }

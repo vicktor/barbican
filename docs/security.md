@@ -65,3 +65,7 @@ macOS is development-only and has no Linux sandbox. Production hardening include
 PR_SET_DUMPABLE=0, restricted systemd paths/capabilities/address families and
 explicit readiness. Security contact/disclosure process must be selected before
 release; do not publish secrets or exploit details in public issues.
+
+### Client certificate authentication
+
+Barbican verifies certificate chains and handshake signatures with rustls. The client CA file supplies the advertised issuer names. The trusted CA file adds issuers without advertising them. Required verification returns HTTP 400 for an anonymous connection. A protected HTTP host that conflicts with the negotiated SNI returns 421. An untrusted client certificate triggers a TLS alert before routing. Client-authenticated sites perform a fresh handshake on each connection. Supported verification modes are `on`, `optional` and `off`. [Comparison with nginx](../tests/compat/tls_clients.py)

@@ -183,6 +183,8 @@ def main():
                 # The upstream directive is implemented for TCP peers. This fixture uses Unix sockets.
                 assert message.startswith(b'"server": use server with a numeric IP and port'), message
                 assert b'retain nginx for other configurations' in message, message
+            elif case == 'certbot/nginx.conf':
+                assert message.startswith(b'"ssl_ciphers": use an explicit colon-separated list of supported ECDHE'), message
             elif case == 'websocket/nginx.conf':
                 assert message.startswith(b'"listen": use a numeric loopback IP and an explicit port'), message
                 assert b'retain nginx for other configurations' in message, message
@@ -194,6 +196,8 @@ def main():
             assert 1 <= line <= len(reported_path.read_bytes().splitlines()), (case, filename, line)
             if case == 'fastapi/nginx.conf':
                 assert b'server unix:' in reported_path.read_bytes().splitlines()[line - 1]
+            if case == 'certbot/nginx.conf':
+                assert b'DHE-RSA-AES128-GCM-SHA256' in reported_path.read_bytes().splitlines()[line - 1]
             if case == 'websocket/nginx.conf':
                 assert b'listen 8080;' in reported_path.read_bytes().splitlines()[line - 1]
             results.append({'case': f'{case} (strict)', 'outcome': 'unsupported semantics rejected with location and alternative'})

@@ -23,6 +23,9 @@ use zeroize::Zeroizing;
 /// Failure to load public certificates or their associated private key.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// An authenticated virtual server needs a trust store.
+    #[error("ssl_verify_client requires a client CA or trusted CA file")]
+    ClientTrust,
     /// A named cache must have a consistent size.
     #[error("TLS session cache zone has conflicting sizes")]
     SessionZone,
@@ -124,6 +127,39 @@ fn suite(cipher: barbican_config::TlsCipher) -> rustls::SupportedCipherSuite {
     }
 }
 
+fn client_verifier(
+    policy: &barbican_config::ClientAuth,
+    provider: Arc<rustls::crypto::CryptoProvider>,
+) -> Result<Arc<dyn rustls::server::danger::ClientCertVerifier>, Error> {
+    use rustls::server::WebPkiClientVerifier;
+    let mut roots = rustls::RootCertStore::empty();
+    let mut hints = Vec::new();
+    for (path, advertise) in [(&policy.client_ca, true), (&policy.trusted_ca, false)] {
+        let Some(path) = path else { continue };
+        let count = roots.len();
+        for cert in CertificateDer::pem_slice_iter(&pem(path)?) {
+            roots
+                .add(cert.map_err(|_| Error::Invalid(path.clone()))?)
+                .map_err(|_| Error::Invalid(path.clone()))?;
+        }
+        if roots.len() == count {
+            return Err(Error::Invalid(path.clone()));
+        }
+        if advertise {
+            hints = roots.subjects();
+        }
+    }
+    if policy.mode == barbican_config::ClientVerification::Off {
+        return Ok(WebPkiClientVerifier::no_client_auth());
+    }
+    WebPkiClientVerifier::builder_with_provider(Arc::new(roots), provider)
+        .clear_root_hint_subjects()
+        .add_root_hint_subjects(hints)
+        .allow_unauthenticated()
+        .build()
+        .map_err(|_| Error::ClientTrust)
+}
+
 fn server(
     identity: &barbican_config::TlsIdentity,
     versions: barbican_config::TlsVersions,
@@ -141,18 +177,26 @@ fn server(
     }
     let v12 = [&rustls::version::TLS12];
     let v13 = [&rustls::version::TLS13];
-    let mut config = ServerConfig::builder_with_provider(Arc::new(provider))
+    let provider = Arc::new(provider);
+    let verifier = client_verifier(&identity.policy.client_auth, Arc::clone(&provider))?;
+    let mut config = ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(match versions {
             barbican_config::TlsVersions::V12 => &v12,
             barbican_config::TlsVersions::V13 => &v13,
             barbican_config::TlsVersions::Both => rustls::DEFAULT_VERSIONS,
         })
         .map_err(|_| Error::Invalid(identity.certificate.clone()))?
-        .with_no_client_auth()
+        .with_client_cert_verifier(verifier)
         .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(key)));
-    config.session_storage = zones.storage(&identity.policy)?;
-    if identity.policy.tickets {
-        config.ticketer = Arc::new(tickets::Rotating::new(identity.policy.session_timeout)?);
+    let storage = zones.storage(&identity.policy)?;
+    if identity.policy.client_auth.mode == barbican_config::ClientVerification::Off {
+        config.session_storage = storage;
+        if identity.policy.tickets {
+            config.ticketer = Arc::new(tickets::Rotating::new(identity.policy.session_timeout)?);
+        }
+    } else {
+        // Require a fresh client proof and chain validity check on every connection.
+        config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
     }
     config.ignore_client_order = identity.policy.prefer_server;
     config.alpn_protocols.push(b"http/1.1".to_vec());

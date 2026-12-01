@@ -208,6 +208,12 @@ fn privileged() -> bool {
 const MAX_REQUESTS: usize = 1000;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 
+#[derive(Clone)]
+struct TlsPeer {
+    name: Option<Arc<str>>,
+    verified: bool,
+}
+
 async fn serve_connection(
     mut stream: TcpStream,
     site: Arc<Site>,
@@ -237,11 +243,29 @@ async fn serve_connection(
             result = timeout(HEAD_TIMEOUT, acceptor.accept(stream)) => result,
         };
         if let Ok(Ok(mut session)) = session {
-            serve_requests(&mut session, site, peer, draining, pending, metadata).await;
+            let conn = session.get_ref().1;
+            let tls_peer = TlsPeer {
+                name: conn
+                    .server_name()
+                    .map(|n| Arc::from(n.trim_end_matches('.').to_ascii_lowercase())),
+                verified: conn
+                    .peer_certificates()
+                    .is_some_and(|chain| !chain.is_empty()),
+            };
+            serve_requests(
+                &mut session,
+                site,
+                peer,
+                draining,
+                pending,
+                metadata,
+                Some(tls_peer),
+            )
+            .await;
             let _ = timeout(HEAD_TIMEOUT, session.shutdown()).await;
         }
     } else {
-        serve_requests(&mut stream, site, peer, draining, pending, metadata).await;
+        serve_requests(&mut stream, site, peer, draining, pending, metadata, None).await;
     }
 }
 
@@ -252,6 +276,7 @@ async fn serve_requests(
     mut draining: watch::Receiver<()>,
     mut pending: Vec<u8>,
     metadata: Option<Arc<proxy_protocol::Addresses>>,
+    tls_peer: Option<TlsPeer>,
 ) {
     let mut http = http1::Builder::new();
     http.half_close(true)
@@ -297,6 +322,9 @@ async fn serve_requests(
         let mut sent = access::Sent::default();
         let timing = site.routes.has_proxy.then(exchange::Timing::new);
         let service = service_fn(|mut request: Request<Incoming>| {
+            if let Some(client) = &tls_peer {
+                request.extensions_mut().insert(client.clone());
+            }
             if let Some(value) = &metadata {
                 request.extensions_mut().insert(Arc::clone(value));
             }
@@ -754,6 +782,39 @@ fn request_authority(request: &Request<Incoming>) -> Result<Option<Authority>, S
     Ok(authority)
 }
 
+fn check_client_auth(
+    peer: &TlsPeer,
+    routes: &Routes,
+    authority: Option<&Authority>,
+) -> Result<(), StatusCode> {
+    use barbican_config::ClientVerification;
+    let listener = routes.listener();
+    let host = authority.map(|a| a.host().trim_end_matches('.').to_ascii_lowercase());
+    let index = listener
+        .server_index(host.as_deref())
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let identity = listener
+        .tls
+        .get(index)
+        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+    let mode = identity.policy.client_auth.mode;
+    if mode == ClientVerification::Off {
+        return Ok(());
+    }
+    let negotiated = listener
+        .server_index(peer.name.as_deref())
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if index != negotiated
+        || (peer.name.is_some() && host.is_some() && peer.name.as_deref() != host.as_deref())
+    {
+        return Err(StatusCode::MISDIRECTED_REQUEST);
+    }
+    if mode == ClientVerification::Required && !peer.verified {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(())
+}
+
 fn validate_request(
     request: &Request<Incoming>,
     routes: &Routes,
@@ -762,6 +823,9 @@ fn validate_request(
         return Err(StatusCode::BAD_REQUEST);
     }
     let authority = request_authority(request)?;
+    if let Some(peer) = request.extensions().get::<TlsPeer>() {
+        check_client_auth(peer, routes, authority.as_ref())?;
+    }
     if routes.rewrites == routing::RewriteMode::None
         && !routes.has_proxy
         && !matches!(*request.method(), Method::GET | Method::HEAD)

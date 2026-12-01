@@ -117,7 +117,7 @@ Startup always validates the complete serving configuration.
 | `ssl_certificate` | Supported within the stated scope | One absolute PEM chain per server on a TLS loopback listener; SNI selects the certificate. |
 | `ssl_certificate_key` | Supported within the stated scope | One matching absolute PEM key path in the same server. |
 | `ssl_ciphers` | Supported within the stated scope | Explicit colon-separated TLS 1.2 ECDHE RSA/ECDSA AES-GCM and ChaCha20-Poly1305 suite names, inherited from http or overridden per server. |
-| `ssl_client_certificate` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `ssl_client_certificate` | Supported within the stated scope | Absolute PEM path to client trust anchors advertised during the TLS handshake. |
 | `ssl_dhparam` | Accepted and ignored | One parameter file in http or server. Emits a notice. Barbican uses ECDHE and does not open the finite-field DH file. |
 | `ssl_prefer_server_ciphers` | Supported within the stated scope | Select server or client cipher order on the TLS virtual server. |
 | `ssl_preread` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -127,8 +127,8 @@ Startup always validates the complete serving configuration.
 | `ssl_session_timeout` | Supported within the stated scope | Maximum resumption lifetime, 1 second to 7 days, default 5 minutes. Rotating keys can expire tickets earlier. |
 | `ssl_stapling` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_stapling_verify` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `ssl_trusted_certificate` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `ssl_verify_client` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `ssl_trusted_certificate` | Supported within the stated scope | Absolute PEM path to additional trust anchors for client verification, excluded from the advertised CA list. |
+| `ssl_verify_client` | Supported within the stated scope | off, optional or on. Required sites reject missing client certificates with HTTP 400. Untrusted chains fail during the TLS handshake. |
 | `stream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `stub_status` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `sub_filter` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

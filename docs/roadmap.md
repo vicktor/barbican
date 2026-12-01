@@ -165,6 +165,8 @@ Native account registration now supports HS256 external account binding. A local
 
 Certbot's full nginx installer installed HTTPS and renewed the served certificate against Pebble using the approved portable TLS template. The same generated configuration passed strict Barbican and nginx checks. Adding a DHE-RSA suite still failed Barbican's strict check. A neighbouring virtual host served its original response. [Installer comparison](../tests/acme/certbot_installer.py)
 
+Client authentication now supports required, optional and disabled verification, advertised client CAs and additional trust anchors. Both servers accepted clients from two trusted CAs, returned 400 for a missing required identity and returned 421 for an SNI/Host mismatch targeting a protected site. For an untrusted client certificate Barbican terminates TLS and nginx returns HTTP 400. [mTLS comparison](../tests/compat/tls_clients.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
