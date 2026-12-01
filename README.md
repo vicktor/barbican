@@ -28,6 +28,8 @@ The WordPress template serves PHP through the selected pool, blocks XML-RPC and 
 
 A running Barbican daemon can create any of the seven site types with HTTPS in one command. For example, `barbican site new app.example.test --type php --root /srv/app/public --php-fpm /run/php/php-fpm.sock` provisions HTTP-01, redirects HTTP to the canonical hostname and serves the application over HTTP/2. Use `--dry-run` to preview it offline or `--staging` for Let’s Encrypt staging. A local Pebble comparison verified all 14 primary and alias names, renewal, rollback and recovery after interruption. nginx served the same files. [Create an HTTPS site](docs/administration.md#create-an-https-site) · [Phase 5 acceptance](docs/validation.md#phase-5-acceptance)
 
+Use `allow` and `deny` to restrict HTTP content by client IPv4 or IPv6 address. Barbican matched nginx on 17 access decisions and 32 concurrent requests mixing allowed and denied clients. [Address-based access](docs/configuration.md#allow-or-deny-http-clients-by-address)
+
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
 and keyed `hash` with optional consistent placement. Peer settings include
 `max_conns`, `down` and `backup` for the supported algorithms. With weights 3:1 both daemons chose the same peer for every request,

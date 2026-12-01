@@ -250,6 +250,14 @@ the previous generation. A killed CLI left a recoverable v2 record that restored
 the original site layout after a daemon restart. The two-command workflow and
 v1 history remain supported. [Phase 5 acceptance](validation.md#phase-5-acceptance)
 
+### Phase 6 implementation status
+
+Ordered IPv4 and IPv6 access rules passed the nginx differential for first
+match, scope inheritance, trusted real-IP selection, IPv4-mapped IPv6, rewrite
+returns and mixed traffic. Phase 6 remains open for connection limits,
+authentication, service isolation, security headers and the administration
+commands. [HTTP access test](../tests/compat/http_access.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

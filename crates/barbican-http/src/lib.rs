@@ -430,7 +430,8 @@ impl Reply {
         Self {
             identity: site
                 .routes
-                .has_real_ip
+                .client
+                .real_ip
                 .then(|| real_ip::Identity::new(peer)),
             ..Self::default()
         }
@@ -465,7 +466,7 @@ impl Reply {
     ) -> io::Result<Response<exchange::WireBody>> {
         let peer = address.ip();
         if site.routes.has_gateway
-            || !site.routes.rate_zones.is_empty()
+            || site.routes.client.admission
             || site.routes.rewrites == routing::RewriteMode::ByRequest
         {
             request.extensions_mut().insert(peer);
@@ -886,6 +887,7 @@ fn validate_request(
         check_client_auth(peer, routes, authority.as_ref())?;
     }
     if routes.rewrites == routing::RewriteMode::None
+        && !routes.client.admission
         && !routes.has_gateway
         && !matches!(*request.method(), Method::GET | Method::HEAD)
     {
@@ -914,8 +916,8 @@ async fn serve_file(
     host: String,
 ) -> StaticResponse {
     if !site.routes.has_gateway
-        && site.routes.rate_zones.is_empty()
-        && !site.routes.has_real_ip
+        && !site.routes.client.admission
+        && !site.routes.client.real_ip
         && site.routes.rewrites != routing::RewriteMode::ByRequest
         && parts.method == Method::GET
         && !representation::has_range_or_condition(&parts.headers)

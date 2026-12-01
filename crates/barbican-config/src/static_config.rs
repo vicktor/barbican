@@ -189,6 +189,8 @@ type ErrorPages = Arc<HashMap<http::StatusCode, Arc<crate::ErrorPage>>>;
 /// Effective static settings at a server or location.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StaticFiles {
+    /// Effective address-based admission policy, in configuration order.
+    pub address_access: Option<Arc<crate::AddressAccess>>,
     /// Effective immediate rate limit.
     pub limit_req: Option<crate::LimitReq>,
     /// Precompressed file selection.
@@ -815,6 +817,7 @@ fn compile_locations(
         ));
     }
     files.push(StaticFiles {
+        address_access: effective.address_access.clone(),
         limit_req: effective.limit_req,
         expires: effective.expires.unwrap_or_default(),
         gzip_static: effective.gzip_static.unwrap_or_default(),
@@ -924,12 +927,10 @@ fn settings(
                 b"expires" | b"gzip_static" | b"gzip_vary"
             ) {
                 files.static_policy(node)?;
+            } else if matches!(node.name.value.as_slice(), b"allow" | b"deny") {
+                crate::AddressAccess::add(&mut files.address_access, node)?;
             } else if node.name.value == b"limit_req" {
-                set_once(
-                    &mut files.limit_req,
-                    crate::LimitReq::parse(node, &state.rate_zones)?,
-                    node,
-                )?;
+                files.set_rate_limit(node, state)?;
             } else if node.name.value == b"fastcgi_param" {
                 crate::fastcgi::param(
                     node,
@@ -1037,6 +1038,7 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    address_access: Option<Arc<crate::AddressAccess>>,
     limit_req: Option<crate::LimitReq>,
     expires: Option<crate::Expires>,
     gzip_static: Option<crate::GzipStatic>,
@@ -1150,6 +1152,9 @@ impl FileSettings {
 
     fn inherit(self, parent: &Self) -> Self {
         Self {
+            address_access: self
+                .address_access
+                .or_else(|| parent.address_access.clone()),
             limit_req: self.limit_req.or(parent.limit_req),
             expires: self.expires.or(parent.expires),
             gzip_static: self.gzip_static.or(parent.gzip_static),
@@ -1328,6 +1333,18 @@ impl FileSettings {
             }
             _ => Err(wrong_context(node)),
         }
+    }
+
+    fn set_rate_limit(
+        &mut self,
+        node: &Directive,
+        state: &CompileState,
+    ) -> Result<(), ConfigError> {
+        set_once(
+            &mut self.limit_req,
+            crate::LimitReq::parse(node, &state.rate_zones)?,
+            node,
+        )
     }
 
     fn apply(

@@ -91,7 +91,7 @@ fn incomplete_or_unsupported_settings_cannot_start_even_in_lenient_mode() {
         "root docs; index; listen 127.0.0.1:18081;",
         "root docs; index ../private; listen 127.0.0.1:18081;",
         "root docs; default_type 'text/html\r\nX:yes'; listen 127.0.0.1:18081;",
-        "root docs; listen 127.0.0.1:18081; location /private { deny all; }",
+        "root docs; listen 127.0.0.1:18081; location /private { deny invalid; }",
     ] {
         for lenient in [false, true] {
             let policy = if lenient {

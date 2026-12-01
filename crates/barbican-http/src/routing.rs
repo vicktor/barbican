@@ -7,13 +7,19 @@ use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use super::ServeError;
 
+#[derive(Clone, Copy)]
+pub(super) struct ClientPolicy {
+    pub(super) real_ip: bool,
+    pub(super) admission: bool,
+}
+
 #[derive(Clone)]
 pub(super) struct Routes {
     endpoint: usize,
     pub(super) config: Arc<StaticConfig>,
     files: Arc<[Option<Files>]>,
     pub(super) rewrites: RewriteMode,
-    pub(super) has_real_ip: bool,
+    pub(super) client: ClientPolicy,
     pub(super) has_gateway: bool,
     pub(super) rate_zones: Arc<[Arc<barbican_limits::Zone>]>,
     pub(super) negotiates_gzip: bool,
@@ -251,7 +257,13 @@ impl Routes {
                 .files()
                 .iter()
                 .any(|f| f.gzip_static == barbican_config::GzipStatic::On),
-            has_real_ip: config.files().iter().any(|f| f.real_ip.enabled()),
+            client: ClientPolicy {
+                admission: config
+                    .files()
+                    .iter()
+                    .any(|f| f.address_access.is_some() || f.limit_req.is_some()),
+                real_ip: config.files().iter().any(|f| f.real_ip.enabled()),
+            },
             has_gateway: config
                 .files()
                 .iter()
@@ -409,11 +421,20 @@ impl Routes {
         config: &barbican_config::StaticFiles,
         parts: &mut hyper::http::request::Parts,
     ) -> Result<(), StatusCode> {
-        if self.has_real_ip {
+        if self.client.real_ip {
             super::real_ip::Identity::apply(&config.real_ip, parts);
         }
         if let Some(rule) = config.limit_req {
             self.limit(rule, parts)?;
+        }
+        if let Some(policy) = &config.address_access {
+            let ip = parts
+                .extensions
+                .get::<std::net::IpAddr>()
+                .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+            if !policy.permits(*ip) {
+                return Err(StatusCode::FORBIDDEN);
+            }
         }
         Ok(())
     }

@@ -91,7 +91,7 @@ impl Routes {
             Ok(value) => value,
             Err(status) => return Ok(empty(status)),
         };
-        if self.has_real_ip {
+        if self.client.real_ip {
             super::real_ip::Identity::apply(&self.config.files()[server.files].real_ip, &mut parts);
         }
         let original = parts.uri.clone();

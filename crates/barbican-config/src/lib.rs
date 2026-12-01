@@ -4,6 +4,7 @@
 //! bytes and spans are retained for future marker-scoped administration edits.
 #![forbid(unsafe_code)]
 
+mod access;
 mod alias;
 mod ast;
 mod cidr;
@@ -38,6 +39,7 @@ pub use proxy_pass::{ProxyBuffers, ProxyPass, ProxyRedirect};
 mod rate_limit;
 pub use rate_limit::{LimitReq, RateZone};
 mod real_ip;
+pub use access::AddressAccess;
 pub use real_ip::RealIp;
 mod rewrite;
 pub use rewrite::{Replacement, RewriteFlag, RewriteRule};

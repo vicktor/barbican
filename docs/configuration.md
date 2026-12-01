@@ -979,3 +979,23 @@ and location scopes. They read previously compressed files.
 Negative intervals set no-cache. A location can override an inherited expiry
 with `off`, `epoch` or `max`. The current parser accepts literal access-time
 intervals. [Differential test](../tests/admin/static_site.py)
+
+### Allow or deny HTTP clients by address
+
+Use `allow` and `deny` in HTTP, server or location scope. Each rule accepts
+one IPv4 or IPv6 address, a CIDR prefix or `all`. Rules run in declaration order.
+The first match decides, and an unmatched client can proceed. Any rules in a
+child scope replace the entire inherited list.
+
+```nginx
+location /internal/ {
+    allow 192.0.2.0/24;
+    allow 2001:db8:23::/48;
+    deny all;
+}
+```
+
+The check uses the effective client address after trusted real-IP processing.
+A matching denial returns 403 before content lookup. A rewrite-phase `return`
+finishes earlier, as it does in nginx. This implementation covers TCP HTTP
+listeners. [Differential test](../tests/compat/http_access.py)

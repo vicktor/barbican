@@ -38,7 +38,11 @@ impl Network {
     }
 
     pub(crate) fn contains(&self, ip: IpAddr) -> bool {
-        let shared_bits = match (self.address, ip.to_canonical()) {
+        self.contains_exact(ip.to_canonical())
+    }
+
+    pub(crate) fn contains_exact(&self, ip: IpAddr) -> bool {
+        let shared_bits = match (self.address, ip) {
             (IpAddr::V4(a), IpAddr::V4(b)) => (a.to_bits() ^ b.to_bits()).leading_zeros(),
             (IpAddr::V6(a), IpAddr::V6(b)) => (a.to_bits() ^ b.to_bits()).leading_zeros(),
             _ => return false,
