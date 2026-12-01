@@ -111,6 +111,8 @@ Dedicated TLS loopback listeners now pass the nginx 1.28.0 comparison for certif
 
 Both daemons matched on the peer certificate and response body for all 16 SNI/Host combinations, including a non-first default server and wildcard names.
 
+The symlinked certificate rotation comparison verified successful HUP, delivery of a held 1 MiB TLS response, and retention of the previous certificate and PID after an invalid reload.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

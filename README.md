@@ -81,6 +81,8 @@ the pair. TLS 1.2 and 1.3 negotiate HTTP/1.1 in the [nginx comparison](tests/com
 
 Multiple virtual servers can share a TLS socket. Specify `ssl` on each declaration. SNI selects the certificate, and the HTTP Host selects the content. The [paired comparison](tests/compat/tls_sni.py) checks exact names, wildcards, unknown names and the explicit default.
 
+After renewing a certificate, use `-s reload` to publish the new pair. Both servers finished a 1 MiB download over the old connection, and both retained the last valid certificate when a later reload supplied a mismatched key. [Rotation test](tests/compat/tls_reload.py)
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.
