@@ -371,6 +371,10 @@ def run(args, automatic):
                     c["status"] in ("ok", "warning") for c in certs
                 )
                 key = base / "managed-certificates/static.example.test.key.pem"
+                initial = key.stat()
+                payload = key.read_bytes()
+                assert initial.st_mode & 0o7777 == 0o600 and initial.st_uid == os.geteuid()
+                site_bytes = static_file.read_bytes()
                 try:
                     key.chmod(0o644)
                     bad = subprocess.run(
@@ -380,6 +384,46 @@ def run(args, automatic):
                         c["check"] == "key_permissions" and c["status"] == "error"
                         for c in json.loads(bad.stdout)["checks"]
                     )
+                    site = "static.example.test"
+                    renewal = subprocess.run(
+                        [args.barbican, "cert", "renew", site, "--force", *conf, "--json"],
+                        capture_output=True, timeout=15
+                    )
+                    assert renewal.returncode and b"mode 0600" in renewal.stderr
+                    preview = cli("secure", site, "--only", "fs", "--dry-run")
+                    assert "0644 -> 0600" in preview["diff"] and str(key) in preview["diff"]
+                    assert key.stat().st_mode & 0o7777 == 0o644
+                    secured = cli("secure", site, "--only", "fs", "--yes")
+                    stat = key.stat()
+                    assert (stat.st_ino, stat.st_uid, stat.st_gid) == (
+                        initial.st_ino, initial.st_uid, initial.st_gid
+                    )
+                    assert stat.st_mode & 0o7777 == 0o600 and key.read_bytes() == payload
+                    assert cli("doctor")["healthy"]
+                    assert cli("secure", site, "--only", "fs", "--yes")["action"] == "unchanged"
+                    history = base / "state/history" / secured["id"]
+                    record = json.loads((history / "manifest.json").read_text())
+                    assert record["version"] == 3 and any(
+                        entry.get("kind") == {"managed_acme_key": {"service_uid": initial.st_uid}}
+                        for entry in record["permissions"]
+                    )
+                    assert all(payload not in f.read_bytes() for f in history.iterdir() if f.is_file())
+                    profile = key.parent / (site + ".json")
+                    saved = profile.with_suffix(".saved")
+                    profile.rename(saved)
+                    try:
+                        denied = subprocess.run([args.barbican, "rollback", secured["id"], *conf, "--dry-run"], capture_output=True)
+                        assert denied.returncode and b"custody" in denied.stderr
+                        assert key.stat().st_mode & 0o7777 == 0o600
+                    finally:
+                        saved.rename(profile)
+                    undo = cli("secure", site, "--undo", "fs", "--yes")
+                    assert key.stat().st_mode & 0o7777 == 0o644 and static_file.read_bytes() == site_bytes
+                    cli("rollback", undo["id"])
+                    assert key.stat().st_mode & 0o7777 == 0o600
+                    cli("rollback", secured["id"])
+                    assert key.stat().st_mode & 0o7777 == 0o644 and static_file.read_bytes() == site_bytes
+                    assert key.read_bytes() == payload
                 finally:
                     key.chmod(0o600)
             if automatic:
@@ -414,6 +458,7 @@ def run(args, automatic):
             assert fetch("static.example.test")[0] != old_leaf
             assert renewed["certificates"][0]["action"] == "renewed"
             if automatic:
+                assert key.stat().st_uid == initial.st_uid and key.stat().st_mode & 0o7777 == 0o600
                 assert (
                     cli("secure", "static.example.test", "--undo", "headers", "--yes")["action"]
                     == "undone"

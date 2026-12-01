@@ -476,6 +476,14 @@ impl Journal {
         Ok(Some(manifest.record))
     }
 
+    /// Return the permission targets recorded for rollback custody checks.
+    ///
+    /// # Errors
+    /// Rejects invalid transaction IDs, manifests or configuration roots.
+    pub fn permission_intent(&self, id: &str) -> Result<Vec<crate::PermissionChange>, Error> {
+        Ok(self.load_transaction(id)?.1.permissions)
+    }
+
     /// Read the committed permission intent for one previously managed site.
     ///
     /// # Errors

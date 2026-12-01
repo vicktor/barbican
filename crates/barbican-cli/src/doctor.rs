@@ -72,7 +72,7 @@ fn protected_file(path: &Path, keys: bool) -> Check {
     let acceptable = fs::metadata(path).is_ok_and(|m| {
         m.is_file()
             && m.mode() & (if keys { 0o077 } else { 0o022 }) == 0
-            && (m.uid() == 0 || m.uid() == rustix::process::geteuid().as_raw())
+            && (keys || m.uid() == 0 || m.uid() == rustix::process::geteuid().as_raw())
     });
     Check::new(
         check,
@@ -251,13 +251,27 @@ fn configuration(opts: &Options, req: &Request, checks: &mut Vec<Check>) -> Resu
         }
     }
     content_directories(&config, checks);
-    let keys: BTreeSet<_> = config
+    let identities: BTreeSet<_> = config
         .listeners()
         .iter()
-        .flat_map(|l| l.tls.iter().map(|id| &id.key))
+        .flat_map(|l| l.tls.iter().map(|id| (&id.certificate, &id.key)))
         .collect();
-    for key in keys {
-        checks.push(protected_file(key, true));
+    for (cert, key) in identities {
+        let check = match managed::key_custodian(&opts.prefix, cert, key) {
+            Ok(Some(uid)) => {
+                let good = fs::symlink_metadata(key).is_ok_and(|m| {
+                    m.is_file() && m.nlink() == 1 && m.mode() & 0o7777 == 0o600 && m.uid() == uid
+                });
+                Check::new(
+                    "key_permissions",
+                    if good { "ok" } else { "error" },
+                    format!("{} requires service UID {uid} and mode 0600", key.display()),
+                )
+            }
+            Ok(None) => protected_file(key, true),
+            Err(e) => Check::new("key_permissions", "error", e.to_string()),
+        };
+        checks.push(check);
     }
     if let Err(error) = barbican_http::check_tls(&config) {
         checks.push(Check::new("tls", "error", error.to_string()));

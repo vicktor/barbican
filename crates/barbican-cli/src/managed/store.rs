@@ -36,8 +36,16 @@ impl Stored {
             key: dir.join(format!("{label}.key.pem")),
         })
     }
+    pub(super) fn key_contents(&self) -> Result<Option<(Zeroizing<Vec<u8>>, u32)>> {
+        read_contents(&self.key, true, rustix::process::geteuid().as_raw(), true)
+    }
+
     pub(super) fn load(&self) -> Result<Option<Profile>> {
-        let Some((bytes, _)) = contents(&self.profile, true)? else {
+        self.load_for_owner(rustix::process::geteuid().as_raw())
+    }
+
+    pub(super) fn load_for_owner(&self, owner: u32) -> Result<Option<Profile>> {
+        let Some((bytes, _)) = read_contents(&self.profile, true, owner, false)? else {
             return Ok(None);
         };
         let p: Profile =
@@ -78,6 +86,15 @@ pub(super) fn directory(prefix: &Path, create: bool) -> Result<bool> {
     Ok(true)
 }
 pub(super) fn contents(path: &Path, private: bool) -> Result<Option<(Zeroizing<Vec<u8>>, u32)>> {
+    read_contents(path, private, rustix::process::geteuid().as_raw(), false)
+}
+
+fn read_contents(
+    path: &Path,
+    private: bool,
+    owner: u32,
+    managed_key: bool,
+) -> Result<Option<(Zeroizing<Vec<u8>>, u32)>> {
     let f = match open(
         path,
         OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
@@ -88,10 +105,13 @@ pub(super) fn contents(path: &Path, private: bool) -> Result<Option<(Zeroizing<V
         Err(e) => return Err(e.into()),
     };
     let m = f.metadata()?;
+    if managed_key && (m.uid() != owner || m.mode() & 0o7777 != 0o600) {
+        return Err("managed key requires service ownership and mode 0600; inspect secure --only fs --dry-run before renewal".into());
+    }
     if !m.is_file()
         || m.nlink() != 1
         || m.len() > 4 * 1024 * 1024
-        || (m.uid() != 0 && m.uid() != rustix::process::geteuid().as_raw())
+        || (m.uid() != 0 && m.uid() != owner)
         || m.mode() & 0o022 != 0
         || (private && m.mode() & 0o077 != 0)
     {

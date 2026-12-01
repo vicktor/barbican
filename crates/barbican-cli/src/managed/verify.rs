@@ -13,14 +13,22 @@ pub(crate) fn daemon(
     socket: &Path,
     config: &barbican_config::StaticConfig,
 ) -> Result<rpc::Reply> {
-    let reply = rt.block_on(rpc::call(socket, 1, Operation::Status))?;
+    daemon_with_uid(rt, socket, config).map(|(reply, _)| reply)
+}
+
+pub(crate) fn daemon_with_uid(
+    rt: &Runtime,
+    socket: &Path,
+    config: &barbican_config::StaticConfig,
+) -> Result<(rpc::Reply, u32)> {
+    let (reply, uid) = rt.block_on(rpc::status_with_uid(socket))?;
     let pid = fs::read_to_string(&config.pid_path)?
         .trim()
         .parse::<u32>()?;
     if reply.outcome != Outcome::Success || reply.pid != pid {
         return Err("control socket does not belong to the configured daemon".into());
     }
-    Ok(reply)
+    Ok((reply, uid))
 }
 
 fn process(opts: &Options) -> Result<Process> {

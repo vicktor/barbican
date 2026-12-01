@@ -1,4 +1,4 @@
-//! Plan directory mode changes and associate them with their private journal entry.
+//! Plan permission changes and associate them with their private journal entry.
 use super::{Measure, block_ranges};
 use crate::{
     options::Options,
@@ -6,7 +6,7 @@ use crate::{
 };
 use barbican_admin::{Journal, PermissionChange};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 use zeroize::Zeroizing;
@@ -70,12 +70,19 @@ impl<'a> Transaction<'a> {
                 &owned
             };
             let changes = journal.site_permissions(&id, name)?;
-            let (selected, others) = site_roots(req, opts, path, original, name)?;
-            if applying && !directory_changes(name, selected)?.is_empty() {
-                return Err("site has new directory permissions to manage; undo fs then reapply to review the complete set".into());
+            let objects = site_objects(req, opts, path, original, name)?;
+            for change in &changes {
+                if let Some(uid) = change.service_uid()
+                    && objects.keys.get(change.path()) != Some(&uid)
+                {
+                    return Err("site no longer manages this ACME key".into());
+                }
+            }
+            if applying && !objects.changes(name)?.is_empty() {
+                return Err("site has new permissions to manage; undo fs then reapply to review the complete set".into());
             }
             if !applying {
-                check_neighbors(opts, name, others, &changes)?;
+                check_neighbors(opts, name, objects.neighbors, &changes)?;
                 self.permissions
                     .extend(changes.iter().map(PermissionChange::reversed));
                 for range in ranges.into_iter().rev() {
@@ -83,10 +90,10 @@ impl<'a> Transaction<'a> {
                 }
             }
         } else if applying {
-            let (selected, others) = site_roots(req, opts, path, original, name)?;
-            let changes = directory_changes(name, selected)?;
+            let objects = site_objects(req, opts, path, original, name)?;
+            let changes = objects.changes(name)?;
             if !changes.is_empty() {
-                check_neighbors(opts, name, others, &changes)?;
+                check_neighbors(opts, name, objects.neighbors, &changes)?;
                 self.permissions.extend(changes);
                 // Place the comment outside all server blocks, within the managed site section.
                 bytes.extend(format!("\n# barbican:begin secure fs v1\n# permission history {}\n# barbican:end secure fs\n", self.id).bytes());
@@ -96,40 +103,64 @@ impl<'a> Transaction<'a> {
     }
 }
 
-fn site_roots(
+#[derive(Default)]
+struct SiteObjects {
+    roots: BTreeSet<PathBuf>,
+    keys: BTreeMap<PathBuf, u32>,
+    neighbors: BTreeSet<PathBuf>,
+}
+
+fn site_objects(
     req: &ChangeSite,
     opts: &Options,
     path: &Path,
     original: &[u8],
     name: &str,
-) -> Result<(BTreeSet<PathBuf>, BTreeSet<PathBuf>)> {
+) -> Result<SiteObjects> {
     let link = opts
         .prefix
         .join("sites-enabled")
         .join(format!("{name}.conf"));
     let doc = crate::sites::edit::candidate_document(opts, path, original, &link)?;
     let config = crate::sites::protect_document(&doc, opts, &req.state, None)?;
-    let mut selected = BTreeSet::new();
-    let mut others = BTreeSet::new();
+    let mut objects = SiteObjects::default();
     config.visit_content_roots(|source, root| {
         let roots = if source == path {
-            &mut selected
+            &mut objects.roots
         } else {
-            &mut others
+            &mut objects.neighbors
         };
         roots.insert(root.components().collect::<PathBuf>());
     });
-    Ok((selected, others))
-}
-
-fn directory_changes(name: &str, selected: BTreeSet<PathBuf>) -> Result<Vec<PermissionChange>> {
-    let mut changes = Vec::new();
-    for root in selected {
-        if let Some(change) = PermissionChange::restrict(name, &root, 0o022)? {
-            changes.push(change);
+    let mut pairs = BTreeSet::new();
+    config.visit_tls_identities(|source, id| {
+        if source == path {
+            pairs.insert((id.certificate.clone(), id.key.clone()));
+        } else {
+            objects.neighbors.insert(id.key.clone());
+        }
+    });
+    for (cert, key) in pairs {
+        if let Some(uid) = crate::managed::key_custodian(&opts.prefix, &cert, &key)? {
+            objects.keys.insert(key, uid);
+        } else {
+            objects.neighbors.insert(key);
         }
     }
-    Ok(changes)
+    Ok(objects)
+}
+
+impl SiteObjects {
+    fn changes(&self, name: &str) -> Result<Vec<PermissionChange>> {
+        let mut changes = Vec::new();
+        for root in &self.roots {
+            changes.extend(PermissionChange::restrict(name, root, 0o022)?);
+        }
+        for (key, &owner) in &self.keys {
+            changes.extend(PermissionChange::managed_key(name, key, owner)?);
+        }
+        Ok(changes)
+    }
 }
 
 fn check_neighbors(
@@ -148,6 +179,11 @@ fn check_neighbors(
         let (bytes, _) = barbican_admin::sites::configuration(&opts.prefix, &site.name)?;
         let doc = crate::sites::edit::candidate_document(opts, &source, &bytes, &link)?;
         let cfg = barbican_config::compile_static(&doc.directives, &opts.prefix)?;
+        cfg.visit_tls_identities(|file, id| {
+            if file == source {
+                others.insert(id.key.clone());
+            }
+        });
         cfg.visit_content_roots(|file, root| {
             if file == source {
                 others.insert(root.to_owned());
@@ -165,7 +201,7 @@ fn check_neighbors(
             .any(|other| own.starts_with(other) || other.starts_with(&own))
         {
             return Err(format!(
-                "content directory is shared with another virtual server: {}",
+                "permission target overlaps another configured root or TLS identity: {}",
                 own.display()
             )
             .into());

@@ -170,7 +170,18 @@ pub async fn call(path: &Path, id: u64, operation: Operation) -> io::Result<Repl
             "HTTP-01 requires a held publication stream",
         ));
     }
-    exchange(path, id, operation).await.map(|(reply, _)| reply)
+    exchange(path, id, operation)
+        .await
+        .map(|(reply, _, _)| reply)
+}
+
+/// Read daemon status and the effective UID supplied by the kernel on that same stream.
+///
+/// # Errors
+/// Returns an error for an untrusted endpoint or an invalid status response.
+pub async fn status_with_uid(path: &Path) -> io::Result<(Reply, u32)> {
+    let (reply, _, uid) = exchange(path, 1, Operation::Status).await?;
+    Ok((reply, uid))
 }
 
 /// Keep an authenticated HTTP-01 proof live until the returned stream is dropped.
@@ -185,7 +196,7 @@ pub async fn publish_http(
     token: &str,
     value: &str,
 ) -> io::Result<UnixStream> {
-    let (reply, stream) = exchange(
+    let (reply, stream, _) = exchange(
         path,
         id,
         Operation::PublishHttp {
@@ -201,9 +212,13 @@ pub async fn publish_http(
     Ok(stream)
 }
 
-async fn exchange(path: &Path, id: u64, operation: Operation) -> io::Result<(Reply, UnixStream)> {
+async fn exchange(
+    path: &Path,
+    id: u64,
+    operation: Operation,
+) -> io::Result<(Reply, UnixStream, u32)> {
     tokio::time::timeout(Duration::from_secs(35), async {
-        let (expected, cred_pid, mut stream) = endpoint::connect(path).await?;
+        let (expected, cred_pid, uid, mut stream) = endpoint::connect(path).await?;
         write(
             &mut stream,
             &Request {
@@ -222,7 +237,7 @@ async fn exchange(path: &Path, id: u64, operation: Operation) -> io::Result<(Rep
         {
             return Err(io::Error::other("mismatched daemon control response"));
         }
-        Ok((reply, stream))
+        Ok((reply, stream, uid))
     })
     .await?
 }

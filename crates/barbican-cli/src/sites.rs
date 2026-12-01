@@ -563,7 +563,10 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
         }
         "unchanged"
     } else if let Some(journal) = journal.as_mut() {
-        let peer = verify::daemon(&rt, &req.socket, &config)?;
+        let (peer, uid) = verify::daemon_with_uid(&rt, &req.socket, &config)?;
+        if certificate.is_some() {
+            crate::managed::require_service_account(uid)?;
+        }
         let context = https::Activation {
             rt: &rt,
             opts,

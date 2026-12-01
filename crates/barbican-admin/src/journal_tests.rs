@@ -431,3 +431,63 @@ fn permissions_recover_after_process_exit_and_recheck_identity()
     assert!(history(&state)?[0].status == Status::RolledBack);
     Ok(())
 }
+
+#[test]
+fn managed_key_refuses_links_and_replacements() -> Result<(), Box<dyn std::error::Error>> {
+    let f = Fixture::new()?;
+    let key = f.0.canonicalize()?.join("test.key");
+    fs::write(&key, b"fixture")?;
+    fs::set_permissions(&key, fs::Permissions::from_mode(0o644))?;
+    let uid = fs::metadata(&key)?.uid();
+    let changes = [
+        crate::PermissionChange::managed_key("site.test", &key, uid)?.ok_or("missing change")?,
+    ];
+    let other = key.with_extension("other");
+    fs::hard_link(&key, &other)?;
+    assert!(crate::permissions::pin(&changes, Some(false)).is_err());
+    fs::remove_file(&other)?;
+    symlink(&key, &other)?;
+    assert!(crate::PermissionChange::managed_key("site.test", &other, uid).is_err());
+    fs::remove_file(&other)?;
+    fs::rename(&key, &other)?;
+    fs::write(&key, b"replacement")?;
+    fs::set_permissions(&key, fs::Permissions::from_mode(0o644))?;
+    assert!(crate::permissions::pin(&changes, None).is_err());
+    assert_eq!(fs::metadata(&key)?.mode() & 0o7777, 0o644);
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires root in an isolated Linux test environment"]
+fn recover_managed_key_owner() -> Result<(), Box<dyn std::error::Error>> {
+    use rustix::{fs::fchown, process::Uid};
+    assert!(rustix::process::geteuid().is_root());
+    let f = Fixture::new()?;
+    let key = f.0.canonicalize()?.join("fixture.key");
+    fs::write(&key, b"fixture")?;
+    let fd = fs::File::open(&key)?;
+    fs::set_permissions(&key, fs::Permissions::from_mode(0o640))?;
+    let changes = [
+        crate::PermissionChange::managed_key("site.test", &key, 1001)?.ok_or("missing change")?,
+    ];
+    for pin in crate::permissions::pin(&changes, Some(false))? {
+        pin.install(true)?;
+    }
+    assert_eq!(
+        (fd.metadata()?.uid(), fd.metadata()?.mode() & 0o7777),
+        (1001, 0o600)
+    );
+    // Simulate exit after restoring the old owner, before restoring its previous mode.
+    fchown(&fd, Some(Uid::ROOT), None)?;
+    assert!(crate::permissions::pin(&changes, Some(true)).is_err());
+    for pin in crate::permissions::pin(&changes, None)? {
+        pin.install(false)?;
+    }
+    assert_eq!(
+        (fd.metadata()?.uid(), fd.metadata()?.mode() & 0o7777),
+        (0, 0o640)
+    );
+    assert_eq!(fs::read(key)?, b"fixture");
+    Ok(())
+}

@@ -239,7 +239,7 @@ impl Drop for Endpoint {
     }
 }
 
-pub(super) async fn connect(path: &Path) -> io::Result<(String, Option<u32>, UnixStream)> {
+pub(super) async fn connect(path: &Path) -> io::Result<(String, Option<u32>, u32, UnixStream)> {
     let dir = parent(path)?;
     let owner = fs::metadata(dir)?.uid();
     if path == Path::new(DEFAULT_PATH) {
@@ -271,5 +271,5 @@ pub(super) async fn connect(path: &Path) -> io::Result<(String, Option<u32>, Uni
     {
         return Err(invalid("control endpoint identity changed"));
     }
-    Ok((label.to_owned(), Some(pid), stream))
+    Ok((label.to_owned(), Some(pid), peer.uid(), stream))
 }

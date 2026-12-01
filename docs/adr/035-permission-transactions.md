@@ -29,5 +29,11 @@ Identify the virtual server by its configuration source. Refuse overlapping
 roots with other active virtual servers or disabled managed sites.
 
 The approved TLS key policy assigns managed ACME keys to the service account
-with mode 0600. External keys remain under their existing custodian.
+with mode 0600. The optional v3 permission kind identifies managed keys and
+records the expected service UID. Directory entries retain their original
+encoding. Key repair verifies the renewal profile and the authenticated control
+peer. Only regular single-link keys qualify. Ownership transfers first make
+the file private and preserve its group. Recovery accepts the private mode
+on the same inode with either recorded UID to cover interruption around
+`fchown`. External keys remain under their existing custodian.
 [Journal recovery tests](../../crates/barbican-admin/src/journal_tests.rs) · [CLI verification](../../tests/admin/secure_fs.py)

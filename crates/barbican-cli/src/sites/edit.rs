@@ -197,6 +197,14 @@ fn plan(
     let mut diff = preview(path, &before[range], &new, preceding)?;
     for permission in &txn.permissions[first..] {
         use std::fmt::Write as _;
+        let (old_uid, new_uid) = permission.owners();
+        if old_uid != new_uid {
+            writeln!(
+                diff,
+                "uid {old_uid} -> {new_uid}  {}",
+                permission.path().display()
+            )?;
+        }
         let (before, after) = permission.modes();
         writeln!(
             diff,
@@ -268,7 +276,10 @@ pub(super) fn run(opts: &Options, req: &ChangeSite) -> Result<()> {
         .enable_all()
         .build()?;
     let config = super::protected_config(opts, &req.state, None)?;
-    let peer = verify::daemon(&rt, &req.socket, &config)?;
+    let (peer, uid) = verify::daemon_with_uid(&rt, &req.socket, &config)?;
+    for change in &permissions {
+        crate::managed::check_permission_custody(&opts.prefix, change, Some(uid))?;
+    }
     let changes: Vec<_> = plans
         .iter_mut()
         .map(|p| Change {

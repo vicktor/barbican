@@ -1,6 +1,9 @@
-//! Permission changes on an existing directory, pinned by its filesystem identity.
+//! Permission changes on an existing object, pinned by its filesystem identity.
 use crate::{DIRECTORY, Error};
-use rustix::fs::{Mode, open, openat};
+use rustix::{
+    fs::{Mode, OFlags, fchown, open, openat},
+    process::Uid,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
@@ -24,19 +27,41 @@ struct Metadata {
     mode: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    #[default]
+    Directory,
+    ManagedAcmeKey {
+        service_uid: u32,
+    },
+}
+
+impl Kind {
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde skip_serializing_if takes a reference"
+    )]
+    fn directory(&self) -> bool {
+        *self == Self::Directory
+    }
+}
 impl Metadata {
-    fn read(fd: &File) -> Result<Self, Error> {
+    fn read(fd: &File, kind: Kind) -> Result<Self, Error> {
         let m = fd.metadata()?;
-        if !m.is_dir() {
-            return Err(Error::Invalid("permission target is not a directory"));
+        if match kind {
+            Kind::Directory => !m.is_dir(),
+            Kind::ManagedAcmeKey { .. } => !m.is_file() || m.nlink() != 1,
+        } {
+            return Err(Error::Invalid(
+                "unexpected permission target type or link count",
+            ));
         }
         Ok(Self {
             device: m.dev(),
             inode: m.ino(),
             created: m.created().map_err(|_| {
-                Error::Invalid(
-                    "filesystem must expose directory creation time to distinguish reused inodes",
-                )
+                Error::Invalid("filesystem must expose creation time to distinguish reused inodes")
             })?,
             uid: m.uid(),
             gid: m.gid(),
@@ -49,24 +74,32 @@ impl Metadata {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PermissionChange {
+    #[serde(default, skip_serializing_if = "Kind::directory")]
+    kind: Kind,
     site: String,
     path: Vec<u8>,
     before: Metadata,
     after: Metadata,
 }
 
-fn open_directory(path: &Path) -> Result<File, Error> {
+fn open_target(path: &Path, kind: Kind) -> Result<File, Error> {
     if !path.is_absolute() || path.parent().is_none() || path.as_os_str().len() > 4096 {
         return Err(Error::Invalid(
-            "expected an absolute, non-root content directory",
+            "expected an absolute, non-root permission target",
         ));
     }
     let mut fd = File::from(open("/", DIRECTORY, Mode::empty())?);
-    for part in path.components().skip(1) {
+    let mut parts = path.components().skip(1).peekable();
+    while let Some(part) = parts.next() {
         let Component::Normal(name) = part else {
             return Err(Error::Invalid("invalid content directory component"));
         };
-        fd = File::from(openat(&fd, name, DIRECTORY, Mode::empty())?);
+        let flags = if parts.peek().is_none() && !kind.directory() {
+            crate::image::FILE | OFlags::RDONLY
+        } else {
+            DIRECTORY
+        };
+        fd = File::from(openat(&fd, name, flags, Mode::empty())?);
     }
     Ok(fd)
 }
@@ -81,11 +114,12 @@ impl PermissionChange {
             return Err(Error::Invalid("expected only write permission bits"));
         }
         let site = crate::sites::name(site)?;
-        let fd = open_directory(path)?;
-        let before = Metadata::read(&fd)?;
+        let fd = open_target(path, Kind::Directory)?;
+        let before = Metadata::read(&fd, Kind::Directory)?;
         let mut after = before.clone();
         after.mode &= !write_bits;
         Ok((before != after).then(|| Self {
+            kind: Kind::Directory,
             site,
             path: path.as_os_str().as_bytes().to_vec(),
             before,
@@ -93,7 +127,47 @@ impl PermissionChange {
         }))
     }
 
-    /// Site that authorized this directory operation.
+    /// Plan mode 0600 and service ownership for a verified native ACME key.
+    /// The caller must establish custody from the native renewal profile.
+    ///
+    /// # Errors
+    /// Refuses links, special files, privileged mode bits or uninspectable metadata.
+    pub fn managed_key(site: &str, path: &Path, service_uid: u32) -> Result<Option<Self>, Error> {
+        let kind = Kind::ManagedAcmeKey { service_uid };
+        let site = crate::sites::name(site)?;
+        let fd = open_target(path, kind)?;
+        let before = Metadata::read(&fd, kind)?;
+        if before.mode > 0o777 || service_uid == u32::MAX {
+            return Err(Error::Invalid("invalid managed key mode or service owner"));
+        }
+        let mut after = before.clone();
+        after.uid = service_uid;
+        after.mode = 0o600;
+        Ok((before != after).then(|| Self {
+            kind,
+            site,
+            path: path.as_os_str().as_bytes().to_vec(),
+            before,
+            after,
+        }))
+    }
+
+    /// Expected authenticated daemon UID for native-key operations.
+    #[must_use]
+    pub fn service_uid(&self) -> Option<u32> {
+        match self.kind {
+            Kind::Directory => None,
+            Kind::ManagedAcmeKey { service_uid } => Some(service_uid),
+        }
+    }
+
+    /// Original and proposed owner IDs.
+    #[must_use]
+    pub fn owners(&self) -> (u32, u32) {
+        (self.before.uid, self.after.uid)
+    }
+
+    /// Site that authorized this permission change.
     #[must_use]
     pub fn site(&self) -> &str {
         &self.site
@@ -115,6 +189,7 @@ impl PermissionChange {
     #[must_use]
     pub fn reversed(&self) -> Self {
         Self {
+            kind: self.kind,
             site: self.site.clone(),
             path: self.path.clone(),
             before: self.after.clone(),
@@ -125,13 +200,24 @@ impl PermissionChange {
     fn validate(&self) -> Result<(), Error> {
         let mut expected = self.before.clone();
         expected.mode = self.after.mode;
-        if expected != self.after
+        let allowed = match self.kind {
+            Kind::Directory => (self.before.mode ^ self.after.mode) & !0o222 == 0,
+            Kind::ManagedAcmeKey { service_uid } => {
+                expected.uid = self.after.uid;
+                service_uid != u32::MAX
+                    && self.before.mode.max(self.after.mode) <= 0o777
+                    && [&self.before, &self.after]
+                        .iter()
+                        .any(|m| m.mode == 0o600 && m.uid == service_uid)
+            }
+        };
+        if !allowed
+            || expected != self.after
             || self.before.mode.max(self.after.mode) > 0o7777
             || self.before == self.after
-            || (self.before.mode ^ self.after.mode) & !0o222 != 0
             || crate::sites::name(&self.site)? != self.site
         {
-            return Err(Error::Invalid("invalid directory permission record"));
+            return Err(Error::Invalid("invalid permission record"));
         }
         Ok(())
     }
@@ -151,14 +237,24 @@ pub(super) fn pin(
     let mut pins = Vec::new();
     for change in changes {
         change.validate()?;
-        let fd = open_directory(change.path())?;
-        let observed = Metadata::read(&fd)?;
+        let fd = open_target(change.path(), change.kind)?;
+        let observed = Metadata::read(&fd, change.kind)?;
+        // An ownership change first makes the key private. A crash may leave this exact intermediate image.
+        let mut intermediate = change.before.clone();
+        intermediate.mode = 0o600;
+        let mut reverse = change.after.clone();
+        reverse.mode = 0o600;
+        let in_transition = expected_after.is_none()
+            && !change.kind.directory()
+            && change.before.uid != change.after.uid
+            && (observed == intermediate || observed == reverse);
         if !identities.insert((observed.device, observed.inode))
             || !(expected_after != Some(true) && observed == change.before
-                || expected_after != Some(false) && observed == change.after)
+                || expected_after != Some(false) && observed == change.after
+                || in_transition)
         {
             return Err(Error::Invalid(
-                "directory identity, ownership or mode differs from the transaction",
+                "permission target identity, ownership or mode differs from the transaction",
             ));
         }
         pins.push(Pinned {
@@ -177,17 +273,28 @@ impl Pinned<'_> {
         } else {
             &self.change.before
         };
-        if Metadata::read(&self.fd)? != self.observed
-            || Metadata::read(&open_directory(self.change.path())?)? != self.observed
+        if Metadata::read(&self.fd, self.change.kind)? != self.observed
+            || Metadata::read(
+                &open_target(self.change.path(), self.change.kind)?,
+                self.change.kind,
+            )? != self.observed
         {
             return Err(Error::Invalid("permission target changed before update"));
         }
         if &self.observed != desired {
+            if self.observed.uid != desired.uid {
+                self.fd.set_permissions(Permissions::from_mode(0o600))?;
+                fchown(&self.fd, Some(Uid::from_raw(desired.uid)), None)?;
+            }
             self.fd
                 .set_permissions(Permissions::from_mode(desired.mode))?;
             self.fd.sync_all()?;
         }
-        if Metadata::read(&open_directory(self.change.path())?)? != *desired {
+        if Metadata::read(
+            &open_target(self.change.path(), self.change.kind)?,
+            self.change.kind,
+        )? != *desired
+        {
             return Err(Error::Invalid("permission target changed during update"));
         }
         Ok(())

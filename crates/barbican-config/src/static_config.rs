@@ -136,6 +136,20 @@ impl StaticConfig {
         }
     }
 
+    /// Visit each configured chain and key with its server's configuration source.
+    pub fn visit_tls_identities(&self, mut visit: impl FnMut(&Path, &TlsIdentity)) {
+        for listener in self.listeners() {
+            for (server, id) in listener.servers.iter().zip(&listener.tls) {
+                let index = self
+                    .server_sources
+                    .partition_point(|(range, _)| range.end <= server.files);
+                if let Some((_, source)) = self.server_sources.get(index) {
+                    visit(source, id);
+                }
+            }
+        }
+    }
+
     /// Located warnings for accepted declarations.
     #[must_use]
     pub fn warnings(&self) -> &[Diagnostic] {

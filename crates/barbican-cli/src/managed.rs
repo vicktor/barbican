@@ -40,7 +40,7 @@ pub(crate) fn site_profile(prefix: &Path, cmd: &Command, existing: bool) -> Resu
         let mut expected = profile;
         expected.native = true;
         if installed.as_ref() != Some(&expected)
-            || store::contents(&files.key, true)?.is_none()
+            || files.key_contents()?.is_none()
             || store::contents(&files.cert, false)?.is_none()
         {
             return Err(
@@ -49,7 +49,7 @@ pub(crate) fn site_profile(prefix: &Path, cmd: &Command, existing: bool) -> Resu
             );
         }
     } else if installed.is_some()
-        || store::contents(&files.key, true)?.is_some()
+        || files.key_contents()?.is_some()
         || store::contents(&files.cert, false)?.is_some()
     {
         return Err("new site requires unused managed certificate paths".into());
@@ -186,15 +186,67 @@ pub(crate) fn inventory_policy(prefix: &Path, certificate: &Path) -> Result<Opti
     Stored::for_name(prefix, label)?.load()
 }
 
+/// Identify an exact native chain/key pair and the account that owns its private store.
+pub(crate) fn key_custodian(prefix: &Path, certificate: &Path, key: &Path) -> Result<Option<u32>> {
+    use std::os::unix::fs::MetadataExt;
+    let folder = prefix.join(FOLDER);
+    if certificate.parent() != Some(&folder) {
+        return Ok(None);
+    }
+    let Some(label) = certificate
+        .file_name()
+        .and_then(|v| v.to_str())
+        .and_then(|v| v.strip_suffix(".fullchain.pem"))
+    else {
+        return Ok(None);
+    };
+    let files = Stored::for_name(prefix, label)?;
+    if files.key != key || files.cert != certificate {
+        return Ok(None);
+    }
+    let m = fs::symlink_metadata(&folder)?;
+    if !m.is_dir() || m.mode() & 0o7777 != 0o700 {
+        return Err("native certificate custody requires a private store directory".into());
+    }
+    Ok(files.load_for_owner(m.uid())?.map(|_| m.uid()))
+}
+
+pub(crate) fn check_permission_custody(
+    prefix: &Path,
+    change: &barbican_admin::PermissionChange,
+    daemon_uid: Option<u32>,
+) -> Result<()> {
+    let Some(expected) = change.service_uid() else {
+        return Ok(());
+    };
+    let label = change
+        .path()
+        .file_name()
+        .and_then(|v| v.to_str())
+        .and_then(|v| v.strip_suffix(".key.pem"))
+        .ok_or("invalid managed key path in permission history")?;
+    let files = Stored::for_name(prefix, label)?;
+    if daemon_uid.is_some_and(|uid| uid != expected)
+        || key_custodian(prefix, &files.cert, change.path())? != Some(expected)
+    {
+        return Err("managed key custody differs from the permission transaction".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn require_service_account(uid: u32) -> Result<()> {
+    if rustix::process::geteuid().as_raw() != uid {
+        return Err("run certificate deployment as the daemon's service account".into());
+    }
+    Ok(())
+}
+
 fn prior_files(files: &Stored) -> Result<Prior> {
     let mut previous = Prior::new();
-    for (path, private) in [
-        (&files.cert, false),
-        (&files.key, true),
-        (&files.profile, true),
-    ] {
+    for (path, private) in [(&files.cert, false), (&files.profile, true)] {
         previous.insert(path.to_owned(), store::contents(path, private)?);
     }
+    previous.insert(files.key.clone(), files.key_contents()?);
     Ok(previous)
 }
 
@@ -208,6 +260,9 @@ fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>
         && cmd.op == Op::Issue
         && matches!(fs::symlink_metadata(&cmd.socket), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
     {
+        if rustix::process::geteuid().is_root() {
+            return Err("run offline certificate issuance as the service account".into());
+        }
         Some(barbican_control::lock_inactive(&config.pid_path)?)
     } else {
         None
@@ -215,7 +270,8 @@ fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>
     let instance = if cmd.dry || offline.is_some() {
         None
     } else {
-        let live = verify::daemon(rt, &cmd.socket, &config)?;
+        let (live, uid) = verify::daemon_with_uid(rt, &cmd.socket, &config)?;
+        require_service_account(uid)?;
         if !owns_schedule(cmd.trigger, &live) {
             return Ok(vec![
                 json!({"action":"other_scheduler","name":cmd.names.first()}),
@@ -452,8 +508,7 @@ fn prepare(
     existing: Option<&Profile>,
 ) -> Result<()> {
     if existing.is_none()
-        && (store::contents(&w.files.key, true)?.is_some()
-            || store::contents(&w.files.cert, false)?.is_some())
+        && (w.files.key_contents()?.is_some() || store::contents(&w.files.cert, false)?.is_some())
     {
         return Err("unmanaged certificate files already exist at the destination".into());
     }
@@ -475,7 +530,7 @@ fn prepare(
             {
                 return Err("import source changed since the previous import".into());
             }
-            store::contents(&w.files.key, true)?.ok_or("missing managed key")?;
+            w.files.key_contents()?.ok_or("missing managed key")?;
             w.cert = None;
             return Ok(());
         }

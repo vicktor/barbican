@@ -337,6 +337,12 @@ transaction rollback passed on local fixtures. Both macOS and Debian 13 ARM64
 recovered a prepared transaction after process exit and refused a replacement
 directory. [Permission transaction](adr/035-permission-transactions.md)
 
+Managed ACME key repair now uses the authenticated service UID and mode
+`0600`. Local tests cover issuance, drift detection, selective undo, full
+rollback and renewal with Pebble. An external TLS key retained its bytes,
+owner, group and mode throughout the nginx differential.
+[ACME lifecycle](../tests/acme/site_templates.py) · [External custody](../tests/admin/secure_hsts.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

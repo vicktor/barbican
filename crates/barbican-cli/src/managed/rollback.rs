@@ -110,6 +110,23 @@ fn check_site(
     }
 }
 
+fn rollback_peer(
+    opts: &Options,
+    req: &Request,
+    rt: &tokio::runtime::Runtime,
+    status: Status,
+) -> Result<(rpc::Reply, u32)> {
+    if status == Status::Committed {
+        return verify::daemon_with_uid(rt, &req.socket, &crate::load_static(opts)?);
+    }
+    // A prepared install may lack a parseable configuration. Verify the restored PID on reload.
+    let (reply, uid) = rt.block_on(rpc::status_with_uid(&req.socket))?;
+    if reply.outcome != rpc::Outcome::Success {
+        return Err("daemon status check failed".into());
+    }
+    Ok((reply, uid))
+}
+
 pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
     let mut journal = Journal::open_existing(&req.state, &opts.prefix)?;
     let mut profiles = BTreeMap::new();
@@ -150,6 +167,14 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
             slot.insert(crate::sites::Endpoint::snapshot(&path, &bytes)?);
         }
     }
+    let intent = if record.version == 3 && record.status != Status::RolledBack {
+        journal.permission_intent(&req.id)?
+    } else {
+        Vec::new()
+    };
+    for change in &intent {
+        super::check_permission_custody(&opts.prefix, change, None)?;
+    }
     let status = if record.status == Status::RolledBack {
         "unchanged"
     } else if req.dry {
@@ -162,17 +187,10 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
-        let peer = if record.status == Status::Committed {
-            verify::daemon(&rt, &req.socket, &crate::load_static(opts)?)?
-        } else {
-            // An interrupted install may temporarily lack a parseable configuration.
-            // Verify the PID and generation again from the restored configuration.
-            let reply = rt.block_on(rpc::call(&req.socket, 1, rpc::Operation::Status))?;
-            if reply.outcome != rpc::Outcome::Success {
-                return Err("daemon status check failed".into());
-            }
-            reply
-        };
+        let (peer, uid) = rollback_peer(opts, req, &rt, record.status)?;
+        for change in &intent {
+            super::check_permission_custody(&opts.prefix, change, Some(uid))?;
+        }
         let affected: Vec<_> = profiles.into_values().collect();
         if affected.is_empty() && sites.is_empty() {
             return Err("no managed certificate endpoint for the rollback health check".into());

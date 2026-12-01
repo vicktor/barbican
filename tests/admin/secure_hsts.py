@@ -29,7 +29,12 @@ def run(args):
              "-addext", "basicConstraints=critical,CA:FALSE", "-keyout", key, "-out", cert],
             check=True, capture_output=True,
         )
-        key.chmod(0o600)
+        key.chmod(0o640)
+        def external_key():
+            st = key.stat()
+            return st.st_ino, st.st_uid, st.st_gid, st.st_mode, key.read_bytes()
+
+        external = external_key()
         trust = ssl.create_default_context(cafile=str(cert))
         conf = base / "main.conf"
         conf.write_text(f"""events {{}} pid logs/daemon.pid; error_log stderr; http {{
@@ -105,6 +110,8 @@ def run(args):
         assert trial in secure(*hsts, "--dry-run")["diff"]
         assert not state.exists()
         with process([args.barbican, *config], http, base / "server.log", env):
+            assert secure("--only", "fs", "--yes")["action"] == "unchanged"
+            assert external_key() == external
             changed = secure(*hsts, "--yes")
             assert json.loads((state / "history" / changed["id"] / "manifest.json").read_text())["version"] == 1
             snapshot(False, trial)
@@ -172,6 +179,7 @@ def run(args):
             site.write_bytes(data)
             with process([args.nginx, *config, "-g", "daemon off;"], http, base / "nginx.log"):
                 verify(browser, transport)
+        assert external_key() == external
         print(f"Matched nginx on {len(snapshots)} HSTS/browser policies, including both undo orders and v1 migration.")
 
 

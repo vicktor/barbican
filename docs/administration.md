@@ -411,6 +411,19 @@ including writable upload directories. A shared content root requires
 coordination with its other sites. Owner write access and ACLs require separate
 review.
 
+For a key in `managed-certificates/`, Barbican checks the configured chain and
+key paths against the same validated renewal profile. The private store owner
+must match the daemon UID authenticated by the control socket. A preview
+shows the proposed mode and any UID change. Applying the change sets the
+key to mode `0600` and preserves its group. An ownership transfer requires
+OS permission to change the UID. Permission history records metadata only.
+External keys, including the original Certbot lineage, retain their custody.
+
+Run native certificate issuance, import and renewal under the service account.
+If a managed key has drifted, renewal stops before placing an order.
+Review the permissions preview before repairing it. Renewal replaces the key
+file, so an earlier permissions rollback cannot change its successor.
+
 Use `secure DOMAIN --undo fs --yes` for selective removal or `rollback ID` to
 restore the whole transaction. Both require the recorded filesystem identity,
 owner, group and mode. A changed inode, symlink or unexpected mode stops the
@@ -432,8 +445,7 @@ for named profiles (`modern`, `intermediate` and `strict`) and additional measur
 - limits: body/time/request/connection limits, including login endpoints.
 - realip: official HTTPS-fetched Cloudflare ranges, cached and updated through
   --update-cloudflare-ips, CF-Connecting-IP; optional direct-access rejection.
-- fs: protect managed ACME keys (0600, service account), preserve external key custody and protect configs and site roots; only declared writable
-  directories may be writable by www-data.
+- fs: protect configuration modes and restrict service writes to declared writable directories.
 
 Show changes and risks before applying. Measures that may make a site inaccessible
 require --yes or interactive confirmation. Undo must restore original bytes.
