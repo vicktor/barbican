@@ -39,6 +39,23 @@ jobs:
       - run: cargo audit --deny warnings
       - run: cargo deny --manifest-path fuzz/Cargo.toml --config fuzz/deny.toml check
       - run: cargo audit --file fuzz/Cargo.lock --deny warnings
+  acme-local:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/routing-pcre2
+      - run: cargo build --locked --bin barbican
+      - name: Install local ACME test tools
+        run: |
+          GOBIN="$RUNNER_TEMP/acme-bin" go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3 github.com/letsencrypt/pebble/v2/cmd/pebble-challtestsrv@v2.10.3
+          python3 -m venv "$RUNNER_TEMP/acme-venv"
+          "$RUNNER_TEMP/acme-venv/bin/pip" install 'certbot==5.10.0'
+      - name: Issue, renew and revoke in a loopback-only network namespace
+        run: |
+          sudo unshare --net -- sh -ec '
+            ip link set lo up
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/certbot_webroot.py --barbican "$3" --certbot "$4" --pebble "$5/pebble" --challtestsrv "$5/pebble-challtestsrv"
+          ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug/barbican" "$RUNNER_TEMP/acme-venv/bin/certbot" "$RUNNER_TEMP/acme-bin"
   config-differential:
     runs-on: ubuntu-24.04
     steps:

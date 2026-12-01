@@ -115,6 +115,8 @@ The symlinked certificate rotation comparison verified successful HUP, delivery 
 
 The `ssl_protocols` comparison passed 18 handshakes across HTTP-level inheritance and default-server overrides. Older TLS versions are rejected by Barbican at config-test time.
 
+Certbot 5.10.0 completed issuance, forced renewal and revocation against Pebble 2.10.3, with two distinct HTTP-01 challenges served by Barbican and a real symlinked Certbot lineage. The native ACME CLI and live staging gate remain open.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
