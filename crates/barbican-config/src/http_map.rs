@@ -112,6 +112,17 @@ impl HttpMaps {
         self.names.get(&name.to_ascii_lowercase()).copied()
     }
 
+    pub(crate) fn proxy_value(
+        &self,
+        node: &Directive,
+        word: &[u8],
+    ) -> Result<ProxyHeaderValue, ConfigError> {
+        match self.variable(word) {
+            Some(i) => Ok(ProxyHeaderValue::Map(i)),
+            None => ProxyHeaderValue::compile(node, word),
+        }
+    }
+
     fn expression(
         &self,
         node: &Directive,

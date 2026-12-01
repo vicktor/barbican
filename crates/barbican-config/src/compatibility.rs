@@ -333,11 +333,11 @@ pub fn markdown() -> String {
 const STATIC_RULES: &[(&str, &str)] = &[
     (
         "map",
-        "HTTP maps read by proxy_set_header: composite source, exact keys, hostname masks, ordered PCRE2 expressions with row-local captures, default and chained variables.",
+        "HTTP maps read by proxy_set_header and upstream hash: composite source, exact keys, hostname masks, ordered PCRE2 expressions with row-local captures, default and chained variables.",
     ),
     (
         "hash",
-        "Weighted key hashing or consistent hashing in a named HTTP upstream. Keys combine literals and supported request variables. Empty keys use weighted round robin.",
+        "Weighted key hashing or consistent hashing in a named HTTP upstream. Keys combine literals, HTTP maps and supported request variables. Empty keys use weighted round robin.",
     ),
     (
         "ip_hash",

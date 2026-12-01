@@ -270,7 +270,7 @@ pub(crate) fn compile_optional(
     };
     let children = block(http)?;
     state.maps = crate::HttpMaps::compile(children)?;
-    state.groups = crate::upstream::groups(children)?;
+    state.groups = crate::upstream::groups(children, &state.maps)?;
     let mut http_files = settings(
         children,
         prefix,

@@ -66,7 +66,7 @@ pub struct Peer {
 
 pub(crate) type Groups = HashMap<String, Arc<UpstreamGroup>>;
 
-pub(crate) fn groups(nodes: &[Directive]) -> Result<Groups, ConfigError> {
+pub(crate) fn groups(nodes: &[Directive], maps: &crate::HttpMaps) -> Result<Groups, ConfigError> {
     let mut groups = Groups::new();
     let mut ring_weights = 4096_u32;
     for node in nodes.iter().filter(|n| n.name.value == b"upstream") {
@@ -106,7 +106,7 @@ pub(crate) fn groups(nodes: &[Directive]) -> Result<Groups, ConfigError> {
                     Balance::IpHash
                 };
             } else if child.name.value == b"hash" {
-                balance = hash(child)?;
+                balance = hash(child, maps)?;
             } else {
                 if peers.len() >= 64 {
                     return Err(error(child, "use at most 64 servers per upstream"));
@@ -211,7 +211,7 @@ fn peer(node: &Directive) -> Result<Peer, ConfigError> {
     Ok(peer)
 }
 
-fn hash(node: &Directive) -> Result<Balance, ConfigError> {
+fn hash(node: &Directive, maps: &crate::HttpMaps) -> Result<Balance, ConfigError> {
     let invalid = || {
         error(
             node,
@@ -229,7 +229,7 @@ fn hash(node: &Directive) -> Result<Balance, ConfigError> {
     };
     let key = crate::http_map::fragments(node, &word.value)?
         .into_iter()
-        .map(|part| crate::ProxyHeaderValue::compile(node, part))
+        .map(|part| maps.proxy_value(node, part))
         .collect::<Result<_, _>>()?;
     Ok(Balance::Hash { key, consistent })
 }

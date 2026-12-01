@@ -47,7 +47,7 @@ pub(crate) fn add(
     let name = HeaderName::from_bytes(&key.value)
         .map_err(|_| error(node, "use a literal HTTP request field name"))?;
     let bytes = word.value.as_slice();
-    let mapped = maps.variable(bytes);
+    let value = maps.proxy_value(node, bytes);
     if matches!(
         name.as_str(),
         "content-length"
@@ -61,7 +61,7 @@ pub(crate) fn add(
         && !(bytes.is_empty()
             || bytes.eq_ignore_ascii_case(b"close")
             || bytes.eq_ignore_ascii_case(b"upgrade")
-            || mapped.is_some()))
+            || matches!(value, Ok(ProxyHeaderValue::Map(_)))))
         || (name.as_str() == "upgrade"
             && !(bytes.is_empty()
                 || bytes.eq_ignore_ascii_case(b"websocket")
@@ -74,10 +74,7 @@ pub(crate) fn add(
     }
     HeaderValue::from_bytes(bytes)
         .map_err(|_| error(node, "use a valid single-line header value"))?;
-    let value = match mapped {
-        Some(i) => ProxyHeaderValue::Map(i),
-        None => ProxyHeaderValue::compile(node, bytes)?,
-    };
+    let value = value?;
     let fields = Arc::make_mut(list.get_or_insert_with(Arc::default));
     if fields.len() >= 64 {
         return Err(error(

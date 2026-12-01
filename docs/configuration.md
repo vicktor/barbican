@@ -498,7 +498,7 @@ least connections.
 
 Use `hash KEY;` to assign a request key to a weighted origin. Add
 `consistent` to use a ketama ring that limits redistribution when peers
-change. Keys can combine literal bytes with request variables, for example
+change. Keys can combine literal bytes with HTTP map results and request variables, for example
 `hash "$http_x_class:$host/$arg_tenant" consistent;`. A missing variable
 expands to empty. An empty key selects by weighted round robin. Each ring
 uses 160 points per unit of weight, with a combined configuration limit of

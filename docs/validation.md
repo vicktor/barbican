@@ -785,9 +785,10 @@ changing the last IPv4 octet retained the assignment within the same /24.
 ### Key-based upstream placement
 
 The differential runs nginx and Barbican on the same frontend port with the
-same live origins. It checks all 656 individual selections per daemon. The
+same live origins. It checks all 912 individual selections per daemon. The
 64 keys combine a request header, hostname and query argument. Reversing
-request order retained every assignment. Both hash modes selected alternate
+request order retained every assignment. A map that builds the same key prefix
+retained every assignment in both ordinary and consistent hash groups. Both hash modes selected alternate
 peers for disabled entries and used weighted round robin for empty keys.
 Adding a third consistent-hash peer moved keys only to the new peer.
 Run `python3 tests/compat/upstream_hash.py --nginx /path/to/nginx --barbican /path/to/barbican`.

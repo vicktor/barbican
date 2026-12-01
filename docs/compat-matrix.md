@@ -44,7 +44,7 @@ Startup always validates the complete serving configuration.
 | `fastcgi_split_path_info` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `geo` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `gzip*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `hash` | Supported within the stated scope | Weighted key hashing or consistent hashing in a named HTTP upstream. Keys combine literals and supported request variables. Empty keys use weighted round robin. |
+| `hash` | Supported within the stated scope | Weighted key hashing or consistent hashing in a named HTTP upstream. Keys combine literals, HTTP maps and supported request variables. Empty keys use weighted round robin. |
 | `http` | Supported within the stated scope | One top-level HTTP block containing static virtual servers. |
 | `http3` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `if` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -68,7 +68,7 @@ Startup always validates the complete serving configuration.
 | `log_format` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `lua_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `mail` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `map` | Supported within the stated scope | HTTP maps read by proxy_set_header: composite source, exact keys, hostname masks, ordered PCRE2 expressions with row-local captures, default and chained variables. |
+| `map` | Supported within the stated scope | HTTP maps read by proxy_set_header and upstream hash: composite source, exact keys, hostname masks, ordered PCRE2 expressions with row-local captures, default and chained variables. |
 | `master_process` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `mirror` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `open_file_cache` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
