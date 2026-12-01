@@ -93,7 +93,9 @@ configuration and early successor exit in the [nginx comparison](docs/validation
 Linux service supervision uses systemd readiness and reload notifications.
 The hardened unit runs as an unprivileged dynamic user and supports optional
 socket activation. Linux root startup also supports `user www-data;`: it binds
-the listener and permanently drops credentials before opening content or logs.
+the sockets and permanently drops credentials before opening content or logs.
+After SIGUSR2, the successor retains the service identity and can accept on the
+original low ports.
 See the [service setup](packaging/README.md). The [roadmap](docs/roadmap.md) tracks the release gates.
 
 ## Build and verify

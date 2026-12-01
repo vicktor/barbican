@@ -26,6 +26,30 @@ def http(port, path):
         conn.close()
 
 
+def verify_account(pid, name, account):
+    worker = pid
+    if name == "nginx":
+        for entry in Path("/proc").glob("[0-9]*/status"):
+            try:
+                child = fields(entry.parent.name)
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
+                continue
+            if int(child["PPid"]) == pid:
+                worker = int(child["Pid"])
+                break
+        assert worker != pid
+    state = fields(worker)
+    assert set(map(int, state["Uid"].split())) == {account.pw_uid}
+    assert set(map(int, state["Gid"].split())) == {account.pw_gid}
+    if name == "barbican":
+        assert int(state["NoNewPrivs"]) == 1
+        assert 0 not in map(int, state["Groups"].split())
+        # Linux gives sensitive proc entries to root when a non-root task disables dumps.
+        assert Path(f"/proc/{worker}/environ").stat().st_uid == 0
+        for field in ("CapEff", "CapPrm", "CapInh", "CapAmb"):
+            assert int(state[field], 16) == 0
+
+
 def compare(nginx, barbican):
     assert os.geteuid() == 0
     with tempfile.TemporaryDirectory(prefix="barbican-credentials-") as tmp:
@@ -73,26 +97,9 @@ def compare(nginx, barbican):
                             if time.monotonic() >= deadline:
                                 raise AssertionError(f"{name} did not serve")
                             time.sleep(.02)
-                        worker = daemon.pid
-                        if name == "nginx":
-                            for entry in Path("/proc").glob("[0-9]*/status"):
-                                try:
-                                    child = fields(entry.parent.name)
-                                except (FileNotFoundError, ProcessLookupError, PermissionError):
-                                    continue
-                                if int(child["PPid"]) == daemon.pid:
-                                    worker = int(child["Pid"])
-                                    break
-                            assert worker != daemon.pid
-                        state = fields(worker)
-                        assert set(map(int, state["Uid"].split())) == {account.pw_uid}
-                        assert set(map(int, state["Gid"].split())) == {account.pw_gid}
+                        verify_account(daemon.pid, name, account)
                         assert http(second, "/") == (200, b"public")
                         assert http(second, "/root-only")[0] == http(port, "/root-only")[0] == 403
-                        if name == "barbican":
-                            assert int(state["NoNewPrivs"]) == 1
-                            for field in ("CapEff", "CapPrm", "CapInh", "CapAmb"):
-                                assert int(state[field], 16) == 0
                         subprocess.run(args + ["-s", "quit"], check=True, capture_output=True, timeout=3)
                         assert daemon.wait(timeout=4) == 0
                     finally:

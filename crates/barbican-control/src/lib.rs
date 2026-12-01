@@ -3,6 +3,9 @@
 
 pub mod sockets;
 
+/// Internal exec marker requiring the successor to verify its inherited Linux credentials.
+pub const DROPPED_CREDENTIALS: &str = "BARBICAN_UPGRADE_DROPPED_CREDENTIALS";
+
 use rustix::{
     fs::{CWD, Mode, OFlags, RenameFlags, open, renameat_with},
     process::{Pid, Signal, geteuid, test_kill_process},

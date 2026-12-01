@@ -23,12 +23,14 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) struct Binary {
     executable: PathBuf,
     args: Vec<CString>,
+    dropped_credentials: bool,
 }
 
 impl Binary {
-    pub(super) fn current() -> io::Result<Self> {
+    pub(super) fn current(dropped_credentials: bool) -> io::Result<Self> {
         Ok(Self {
             executable: env::current_exe()?,
+            dropped_credentials,
             args: env::args_os()
                 .map(|arg| Ok(CString::new(arg.as_bytes())?))
                 .collect::<io::Result<_>>()?,
@@ -39,8 +41,13 @@ impl Binary {
         let mut actions = PosixSpawnFileActions::init()?;
         actions.add_dup2(input.as_raw_fd(), 0)?;
         let mut vars = Vec::new();
+        let dropped = OsStr::new(barbican_control::DROPPED_CREDENTIALS);
         for (mut key, value) in env::vars_os()
-            .filter(|(key, _)| key != OsStr::new(HANDOFF))
+            .filter(|(key, _)| key != OsStr::new(HANDOFF) && key != dropped)
+            .chain(
+                self.dropped_credentials
+                    .then(|| (dropped.to_owned(), OsString::from("1"))),
+            )
             .chain(std::iter::once((
                 OsString::from(HANDOFF),
                 primary.as_os_str().to_owned(),

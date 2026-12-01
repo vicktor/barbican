@@ -599,3 +599,15 @@ Debian arm64. After exec, the receiver verifies close-on-exec on both received
 descriptors, acknowledges readiness and serves distinct bytes on each port
 after the sender closes its copies. The malformed-record tests cover a missing
 descriptor, a truncated marker, a datagram socket and an invalid acknowledgement.
+
+### Binary upgrade after Linux root startup
+
+Debian 13 arm64 ran the binary upgrade differential with
+`net.ipv4.ip_unprivileged_port_start=1024` and two loopback ports below 1024.
+nginx workers and both Barbican generations served as www-data. The old
+generation finished the 1 MiB download and the successor denied access to
+a root-only file on both ports. Barbican retained empty capability sets,
+no_new_privs, reduced real/effective/saved IDs and disabled dumps. A replacement
+configured for a different account failed and returned the PID to the original.
+The successor also rejected a subsequent account change on reload.
+Run `sudo python3 tests/compat/binary_upgrade.py --root-start --nginx /path/to/nginx`.

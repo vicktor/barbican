@@ -70,3 +70,5 @@ Run `python3 tests/compat/binary_upgrade.py --nginx /path/to/nginx` for the
 SIGUSR2 differential. It starts private copies of nginx and Barbican on two
 ports, replaces each executable and checks failed upgrades, successor exit and
 takeover while a download is in progress. Use `--barbican` to choose another build.
+On Linux, `--root-start` compares service credentials, two low ports and denial
+of a root-only file during the same upgrade scenarios. Run this mode as root.

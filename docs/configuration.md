@@ -384,6 +384,11 @@ original is running, quit the successor and wait for the primary PID to revert.
 A failed exec, failed configuration or five-second handoff timeout leaves the
 original generation serving. A subsequent SIGUSR2 can retry the upgrade.
 
-Systemd-supervised and root-started instances currently report an error on
-SIGUSR2 and continue serving. Use the service manager for binary changes in
-those modes. PID and log destinations must be distinct, including `.oldbin`.
+On Linux, a server initially started as root passes its low listening sockets
+to an unprivileged successor. The successor checks the configured service
+account against its inherited UID and GID, verifies its capability sets and
+no_new_privs, and disables process dumps before loading the configuration.
+Changing or removing that account requires a restart.
+
+Systemd-supervised instances currently report an error on SIGUSR2 and continue
+serving. Use the service manager for binary changes in that mode. PID and log destinations must be distinct, including `.oldbin`.

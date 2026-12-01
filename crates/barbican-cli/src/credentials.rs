@@ -7,6 +7,20 @@ pub(crate) struct Startup {
     pub dropped: bool,
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) fn protect_successor() -> io::Result<()> {
+    if std::env::var_os(barbican_control::DROPPED_CREDENTIALS).is_some() {
+        use nix::{sys::prctl, unistd::geteuid};
+        prctl::set_dumpable(false)?;
+        if geteuid().is_root() || !prctl::get_no_new_privs()? {
+            return Err(io::Error::other(
+                "expected an unprivileged successor with no_new_privs",
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn prepare(config: &StaticConfig, serving: bool) -> io::Result<Startup> {
     #[cfg(target_os = "linux")]
     {
@@ -21,6 +35,16 @@ pub(crate) fn prepare(config: &StaticConfig, serving: bool) -> io::Result<Startu
             return Err(io::Error::other(
                 "set-user-ID and set-group-ID execution are unsupported",
             ));
+        }
+        if serving && std::env::var_os(barbican_control::DROPPED_CREDENTIALS).is_some() {
+            let (user, group) = config.user.as_ref().ok_or_else(|| {
+                io::Error::other("keep the configured service account during binary replacement")
+            })?;
+            linux::verify(&linux::resolve(user, group)?)?;
+            return Ok(Startup {
+                listeners: Vec::new(),
+                dropped: true,
+            });
         }
         if user.effective.is_root() {
             if let Some((user, group)) = &config.user {
@@ -102,18 +126,28 @@ mod linux {
         prctl::set_no_new_privs()?;
         prctl::set_keepcaps(false)?;
         unistd::initgroups(name, *gid)?;
-        if unistd::getgroups()?.iter().any(|id| id.as_raw() == 0) {
-            return Err(io::Error::other("service user belongs to the root group"));
-        }
         unistd::setresgid(*gid, *gid, *gid)?;
         unistd::setresuid(*uid, *uid, *uid)?;
         prctl::set_dumpable(false)?;
+        verify(identity)
+    }
+
+    pub(super) fn verify(identity: &Identity) -> io::Result<()> {
+        let Identity { uid, gid, .. } = identity;
+        if unistd::getgroups()?.iter().any(|id| id.as_raw() == 0) {
+            return Err(io::Error::other("service user belongs to the root group"));
+        }
+        if !prctl::get_no_new_privs()? || prctl::get_dumpable()? {
+            return Err(io::Error::other("incomplete service process protections"));
+        }
         let users = unistd::getresuid()?;
         let groups = unistd::getresgid()?;
         if [users.real, users.effective, users.saved] != [*uid; 3]
             || [groups.real, groups.effective, groups.saved] != [*gid; 3]
         {
-            return Err(io::Error::other("incomplete service credential transition"));
+            return Err(io::Error::other(
+                "process credentials do not match the configured service account",
+            ));
         }
         // Also refuse environments configured to retain capabilities across a UID change.
         let status = std::fs::read_to_string("/proc/thread-self/status")?;

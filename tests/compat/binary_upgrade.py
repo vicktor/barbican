@@ -1,5 +1,6 @@
 """Compare binary replacement, rollback and old-generation draining."""
 import argparse
+import errno
 from contextlib import closing
 import os
 from pathlib import Path
@@ -26,13 +27,40 @@ def recorded(path):
     return pid
 
 
-def exercise(binary, name):
+def bind_port(sock, low):
+    if low:
+        for port in range(800, 1024):
+            try:
+                sock.bind(("127.0.0.1", port))
+                return
+            except OSError as error:
+                if error.errno != errno.EADDRINUSE:
+                    raise
+        raise RuntimeError("no available low port")
+    sock.bind(("127.0.0.1", 0))
+
+
+def exercise(binary, name, root_start=False):
     with tempfile.TemporaryDirectory(prefix="barbican-upgrade-") as tmp:
         prefix = Path(tmp)
         (prefix / "logs").mkdir()
+        account = None
+        if root_start:
+            import pwd
+            import sys
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            from service.credentials import http, verify_account
+            assert os.geteuid() == 0
+            account = pwd.getpwnam("www-data")
+            prefix.chmod(0o755)
+            os.chown(prefix / "logs", account.pw_uid, account.pw_gid)
         for root in ("first", "second"):
             (prefix / root).mkdir()
             (prefix / root / "index.html").write_bytes(root.encode())
+            if root_start:
+                secret = prefix / root / "root-only"
+                secret.write_bytes(b"private credential test fixture")
+                secret.chmod(0o600)
         (prefix / "first/download").write_bytes(BODY)
         executable = prefix / "daemon"
         shutil.copy2(binary, executable)
@@ -41,13 +69,14 @@ def exercise(binary, name):
         log = prefix / "logs/error.log"
         config = prefix / "site.conf"
         with socket.socket() as reserve, socket.socket() as other:
-            reserve.bind(("127.0.0.1", 0))
-            other.bind(("127.0.0.1", 0))
+            bind_port(reserve, root_start)
+            bind_port(other, root_start)
             port = reserve.getsockname()[1]
             second_port = other.getsockname()[1]
 
         def configure(root):
-            config.write_text(f"error_log logs/error.log notice; events {{}} http {{ server {{"
+            user = "user www-data; " if root_start else ""
+            config.write_text(f"{user}error_log logs/error.log notice; events {{}} http {{ server {{"
                               f" listen 127.0.0.1:{port} sndbuf=32k; listen 127.0.0.1:{second_port}; root {root}; }} }}")
 
         configure("first")
@@ -69,6 +98,10 @@ def exercise(binary, name):
             old = recorded(main)
             until(lambda: fetch(port) == b"first", "original generation did not serve")
 
+            if root_start:
+                verify_account(old, name, account)
+                assert http(port, "/root-only")[0] == 403
+
             def restored():
                 return recorded(main) == old and not previous.exists()
 
@@ -78,7 +111,10 @@ def exercise(binary, name):
                       "new generation did not publish its PID")
                 until(lambda: fetch(port) == b"second", "new generation did not serve")
                 until(lambda: fetch(second_port) == b"second", "second port did not transfer")
-                return recorded(main)
+                child = recorded(main)
+                if root_start:
+                    verify_account(child, name, account)
+                return child
 
             executable.rename(prefix / "original")
             os.kill(old, signal.SIGUSR2)
@@ -99,7 +135,7 @@ def exercise(binary, name):
                 # Preserve the executable used by the live process, then install a stand-in.
                 executable.rename(prefix / "replacement")
                 executable.write_text("#!/bin/sh\nexec /bin/sleep 30\n")
-                executable.chmod(0o700)
+                executable.chmod(0o755)
                 offset = log.stat().st_size
                 start = time.monotonic()
                 os.kill(old, signal.SIGUSR2)
@@ -114,6 +150,14 @@ def exercise(binary, name):
                 os.kill(old, signal.SIGUSR2)
                 until(lambda: diagnostic("listen backlogs"), "missing changed backlog diagnostic")
                 until(restored, "failed backlog check did not restore original PID")
+                assert fetch(port) == fetch(second_port) == b"first"
+
+            if root_start and name == "barbican":
+                configure("second")
+                config.write_text(config.read_text().replace("user www-data;", "user nobody nogroup;"))
+                os.kill(old, signal.SIGUSR2)
+                until(lambda: diagnostic("configured service account"), "missing account mismatch")
+                until(restored, "changed account did not restore original PID")
                 assert fetch(port) == fetch(second_port) == b"first"
 
             configure("second")
@@ -139,6 +183,14 @@ def exercise(binary, name):
                 assert response.read() == BODY[1:]
             until(lambda: not previous.exists(), "drained generation retained its PID file")
             assert recorded(main) == child and fetch(port) == fetch(second_port) == b"second"
+            if root_start:
+                for endpoint in (port, second_port):
+                    assert http(endpoint, "/root-only")[0] == 403
+                if name == "barbican":
+                    config.write_text(config.read_text().replace("user www-data;", "user nobody nogroup;"))
+                    os.kill(child, signal.SIGHUP)
+                    until(lambda: diagnostic("changing the service account"), "successor lost reload policy")
+                    verify_account(child, name, account)
         finally:
             for path in (previous, main):
                 if pid := recorded(path):
@@ -158,6 +210,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nginx", required=True, type=Path)
     parser.add_argument("--barbican", type=Path, default=Path("target/debug/barbican"))
+    parser.add_argument("--root-start", action="store_true", help="check service credentials on two low Linux ports")
     args = parser.parse_args()
     for executable, name in [(args.nginx, "nginx"), (args.barbican, "barbican")]:
-        exercise(executable, name)
+        exercise(executable, name, args.root_start)

@@ -131,10 +131,8 @@ pub fn serve_cli(
     dropped: bool,
     load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
 ) -> Result<(), ServeError> {
-    let binary = (!dropped)
-        .then(super::upgrade::Binary::current)
-        .transpose()?;
-    serve_process(config, listeners, load, binary)
+    let binary = super::upgrade::Binary::current(dropped)?;
+    serve_process(config, listeners, load, Some(binary))
 }
 
 fn serve_process(
