@@ -74,7 +74,7 @@ matched nginx, including paths received by proxied origins after `break` and
 `last`. [Rewrite comparison](docs/validation.md#uri-rewrite-flags)
 
 Phase 4 is underway. The owner has approved the on-disk formats for
-configuration history and ACME accounts. [Phase 4 progress](docs/roadmap.md#phase-4-implementation-status)
+configuration history and ACME accounts. The first [TLS reference test](tests/compat/tls_http.py) exercises nginx with fresh local certificates. [Phase 4 progress](docs/roadmap.md#phase-4-implementation-status)
 
 ## Try it locally
 

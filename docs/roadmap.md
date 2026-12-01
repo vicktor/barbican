@@ -107,6 +107,8 @@ The owner approved both persistent formats for history and ACME accounts.
 [Storage decision](adr/022-persistent-administration-formats.md) · [Administration contract](administration.md#phase-4-storage-and-control-review)
 
 
+The first TLS reference checks certificate/key pairing, TLS 1.2 and 1.3, ALPN and persistent HTTP/1 requests against nginx 1.28.0.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
