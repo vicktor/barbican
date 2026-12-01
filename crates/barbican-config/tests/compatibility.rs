@@ -143,6 +143,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "proxy_hide_header",
             "proxy_http_version",
             "proxy_intercept_errors",
+            "proxy_next_upstream",
             "proxy_next_upstream_tries",
             "proxy_pass",
             "proxy_pass_header",

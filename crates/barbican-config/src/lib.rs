@@ -17,6 +17,8 @@ mod parser;
 pub use error_page::{ErrorPage, ErrorStatus};
 mod proxy_header;
 pub use proxy_header::{ProxyHeader, ProxyHeaderValue};
+mod proxy_retry;
+pub use proxy_retry::{RetryCondition, RetryPolicy};
 mod proxy_pass;
 pub use proxy_pass::{ProxyPass, ProxyRedirect};
 mod return_rule;

@@ -16,6 +16,8 @@ pub struct ProxyRedirect {
 /// Destination and optional prefix replacement for one proxy location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyPass {
+    /// Effective upstream retry conditions.
+    pub retry: crate::RetryPolicy,
     /// Maximum number of origin attempts per request, including the first. Zero is unlimited.
     pub next_upstream_tries: u64,
     /// Ordered redirect response rewrite rules.
@@ -123,6 +125,7 @@ impl ProxyPass {
             }]),
             intercept_errors: false,
             next_upstream_tries: 0,
+            retry: crate::RetryPolicy::default(),
             http11: false,
             request_headers: Arc::default(),
             hide_headers: Arc::default(),

@@ -63,7 +63,9 @@ matches nginx over IPv4 and IPv6, including fallback from a capped peer.
 Key hashing and consistent placement matched the backend selected by nginx
 for every request in the same-port comparison. Passive failure tracking has
 paired refusal, restart and timed readmission tests for single and multi-peer groups. The per-request
-attempt limit matched nginx across 30 primary and backup routes.
+attempt limit matched nginx across 30 primary and backup routes. Retry policies
+have paired origin traces for six methods, seven HTTP statuses, upstream
+disconnects, invalid response headers and a primary that withholds its body.
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements

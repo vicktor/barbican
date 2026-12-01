@@ -22,6 +22,9 @@ and the backup served the next request when the primary stopped listening.
 On restoring the primary, both servers resumed traffic according to its
 `max_fails` threshold and `fail_timeout` interval. Locations can cap attempts per request
 with `proxy_next_upstream_tries`, including attempts to reach a backup.
+`proxy_next_upstream` selects which failures and HTTP statuses trigger another
+attempt. A POST, PATCH or LOCK already sent requires explicit `non_idempotent`
+before Barbican can replay it.
 [Upstream verification](docs/validation.md#named-upstream-reference)
 
 ## Try it locally

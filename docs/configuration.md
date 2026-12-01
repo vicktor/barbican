@@ -517,3 +517,18 @@ Specify the timeout in whole seconds or descending time units such as `1m30s`.
 request, counting the first primary and any backups. A value of one allows
 only the initial attempt. Zero (the default) permits all eligible peers.
 Set the limit in `http`, `server` or `location`. The nearest setting wins.
+
+`proxy_next_upstream` selects conditions for another attempt. The default is
+`error timeout`. Other supported conditions are `invalid_header`,
+`http_403`, `http_404`, `http_429`, `http_500`, `http_502`, `http_503` and
+`http_504`. A status is evaluated as soon as the origin sends the response
+headers. A final origin response retains its body. A retried 403 or 404
+leaves the peer eligible for subsequent requests. Other retried statuses
+count toward its failure threshold.
+
+A POST, LOCK or PATCH that has already been sent requires `non_idempotent`
+as well as the matching retry condition. A refused TCP connection occurs
+before sending the request. Repeated declarations at one scope combine.
+A declaration at a nearer scope replaces inherited conditions. `off`
+disables retries even when combined with other options. The cache-specific
+`updating` value is unsupported.

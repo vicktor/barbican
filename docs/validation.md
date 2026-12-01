@@ -812,3 +812,15 @@ third, behind zero, one or two refused connections. In both daemons each
 request reached the live origin exactly when its position fit the configured
 budget, including a standby in the final position. The fixture checks limits
 of zero through three and inheritance at HTTP, server and location scope.
+
+### Upstream retry decisions
+
+Run `python3 tests/compat/proxy_retries.py --nginx /path/to/nginx --barbican /path/to/barbican`.
+The two local origins record the method and complete body for each attempt.
+The 41 cases cover all seven supported HTTP status conditions, an origin
+disconnect before headers, an invalid response header, explicit disabling,
+combined policy declarations and a limit of one attempt. Replays of POST,
+PATCH and LOCK preserved their binary bodies and required an explicit opt-in
+after the first origin received the request. A primary held its 503 response
+body until the backup received the next request. Seven follow-up probes also
+matched the expected effect of the first status on passive failure tracking.

@@ -1,6 +1,6 @@
 //! Prepare a configured origin request after location selection and internal redirects.
 use crate::{StaticResponse, returned::special, routing::RouteState};
-use barbican_config::ProxyPass;
+use barbican_config::{ProxyPass, RetryCondition};
 use barbican_proxy::{Origin, ProxyError};
 use hyper::{
     Method, StatusCode, Version,
@@ -36,7 +36,9 @@ impl Upstream {
             Ok(response) => response,
             Err(error) => {
                 let status = match error {
-                    ProxyError::Timeout => StatusCode::GATEWAY_TIMEOUT,
+                    ProxyError::Timeout | ProxyError::ConnectTimeout | ProxyError::BodyTimeout => {
+                        StatusCode::GATEWAY_TIMEOUT
+                    }
                     ProxyError::RequestSize => StatusCode::PAYLOAD_TOO_LARGE,
                     ProxyError::RequestTarget => StatusCode::METHOD_NOT_ALLOWED,
                     _ => StatusCode::BAD_GATEWAY,
@@ -96,30 +98,50 @@ impl Upstream {
             .get::<std::net::IpAddr>()
             .copied()
             .ok_or_else(unavailable)?;
-        let mut attempts = pool.attempts(client, &self.hash_key);
+        let policy = &self.pass.retry;
+        let may_replay = !matches!(method.as_str(), "POST" | "PATCH" | "LOCK")
+            || policy.allows(RetryCondition::NonIdempotent);
+        let mut attempts = pool.attempts(client, &self.hash_key, self.pass.next_upstream_tries);
         while let Some(mut peer) = pool.select(&mut attempts) {
             let mut origin = self.origin(peer.address());
             origin.set_headers(self.overrides.clone());
             let response = origin
-                .exchange(
+                .exchange_with_retry(
                     method.clone(),
                     self.path.clone(),
                     self.parts.headers.clone(),
                     body.clone(),
+                    |status| {
+                        attempts.can_retry()
+                            && may_replay
+                            && policy.allows(RetryCondition::Status(status))
+                    },
                 )
                 .await;
-            if matches!(response, Err(ProxyError::Socket(_))) {
-                // Socket errors are produced only by connect, before request bytes are written.
-                peer.completed(false);
-                if attempts.at_limit(self.pass.next_upstream_tries) {
+            let (condition, sent) = match &response {
+                Err(ProxyError::Socket(_)) => (RetryCondition::Error, false),
+                Err(ProxyError::ConnectTimeout) => (RetryCondition::Timeout, false),
+                Err(ProxyError::Timeout) => (RetryCondition::Timeout, true),
+                Err(ProxyError::Http(error)) if error.is_parse() => {
+                    (RetryCondition::InvalidHeader, true)
+                }
+                Err(ProxyError::Http(_)) => (RetryCondition::Error, true),
+                Err(ProxyError::RetryStatus(status)) => {
+                    peer.completed(matches!(
+                        *status,
+                        StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+                    ));
+                    continue;
+                }
+                _ => {
+                    if response.is_ok() {
+                        peer.completed(true);
+                    }
                     return response;
                 }
-            } else {
-                if response.is_ok() {
-                    peer.completed(true);
-                } else if matches!(response, Err(ProxyError::Timeout | ProxyError::Http(_))) {
-                    peer.completed(false);
-                }
+            };
+            peer.completed(false);
+            if !attempts.can_retry() || (sent && !may_replay) || !policy.allows(condition) {
                 return response;
             }
         }

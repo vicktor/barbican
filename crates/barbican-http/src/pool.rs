@@ -10,6 +10,7 @@ use std::{
 pub(super) struct Pool {
     group: Arc<UpstreamGroup>,
     total_weight: u32,
+    enabled_peers: u32,
     started: Instant,
     ring: Option<crate::hash_ring::Ring>,
     state: Mutex<Vec<PeerState>>,
@@ -45,6 +46,7 @@ impl Pool {
         )
         .then(|| crate::hash_ring::Ring::new(&group.peers));
         Self {
+            enabled_peers: group.peers.iter().map(|p| u32::from(!p.down)).sum(),
             group,
             total_weight,
             started: Instant::now(),
@@ -53,10 +55,15 @@ impl Pool {
         }
     }
 
-    pub(super) fn attempts<'a>(&self, client: IpAddr, key: &'a [u8]) -> Attempts<'a> {
+    pub(super) fn attempts<'a>(&self, client: IpAddr, key: &'a [u8], limit: u64) -> Attempts<'a> {
         Attempts {
             client,
             tried: 0,
+            limit: if limit == 0 {
+                u64::from(self.enabled_peers)
+            } else {
+                limit.min(u64::from(self.enabled_peers))
+            },
             hash: if self.group.balance == Balance::IpHash {
                 89
             } else {
@@ -231,6 +238,7 @@ impl Pool {
 pub(super) struct Attempts<'a> {
     client: IpAddr,
     tried: u64,
+    limit: u64,
     hash: u32,
     skipped: u8,
     first_crc: u32,
@@ -240,8 +248,8 @@ pub(super) struct Attempts<'a> {
 }
 
 impl Attempts<'_> {
-    pub(super) fn at_limit(&self, limit: u64) -> bool {
-        limit != 0 && u64::from(self.tried.count_ones()) >= limit
+    pub(super) fn can_retry(&self) -> bool {
+        u64::from(self.tried.count_ones()) < self.limit
     }
 }
 

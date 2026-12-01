@@ -11,7 +11,10 @@ use hyper::{
 };
 use hyper_util::rt::TokioIo;
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
-use tokio::{net::TcpStream, time::timeout};
+use tokio::{
+    net::TcpStream,
+    time::{Instant, timeout_at},
+};
 
 /// Maximum buffered request or response body in the initial HTTP transport.
 pub const MAX_BODY: usize = 1024 * 1024;
@@ -72,8 +75,25 @@ impl Origin {
         &self,
         method: Method,
         path: PathAndQuery,
+        headers: HeaderMap,
+        body: Bytes,
+    ) -> Result<Response<Full<Bytes>>, ProxyError> {
+        self.exchange_with_retry(method, path, headers, body, |_| false)
+            .await
+    }
+
+    /// Issue an exchange and discard a retryable status as soon as its headers arrive.
+    ///
+    /// # Errors
+    /// Returns the same transport errors as `exchange`, or `RetryStatus` when the caller
+    /// selects a response for retry.
+    pub async fn exchange_with_retry(
+        &self,
+        method: Method,
+        path: PathAndQuery,
         mut headers: HeaderMap,
         body: Bytes,
+        retry: impl Fn(StatusCode) -> bool,
     ) -> Result<Response<Full<Bytes>>, ProxyError> {
         if body.len() > MAX_BODY {
             return Err(ProxyError::RequestSize);
@@ -116,21 +136,32 @@ impl Origin {
         *req.uri_mut() = path.into();
         *req.headers_mut() = headers;
         *req.version_mut() = self.version;
-        timeout(DEADLINE, self.send(req))
-            .await
-            .map_err(|_| ProxyError::Timeout)?
+        self.send(req, retry).await
     }
 
-    async fn send(&self, req: Request<Full<Bytes>>) -> Result<Response<Full<Bytes>>, ProxyError> {
-        let stream = TcpStream::connect(self.address).await?;
+    async fn send(
+        &self,
+        req: Request<Full<Bytes>>,
+        retry: impl Fn(StatusCode) -> bool,
+    ) -> Result<Response<Full<Bytes>>, ProxyError> {
+        let deadline = Instant::now() + DEADLINE;
+        let stream = timeout_at(deadline, TcpStream::connect(self.address))
+            .await
+            .map_err(|_| ProxyError::ConnectTimeout)??;
         let (mut client, connection) = http1::Builder::new()
             .max_buf_size(8192)
             .max_headers(64)
             .handshake(TokioIo::new(stream))
             .await?;
         let recv = async move {
-            let (mut parts, incoming) = client.send_request(req).await?.into_parts();
+            let (mut parts, incoming) = timeout_at(deadline, client.send_request(req))
+                .await
+                .map_err(|_| ProxyError::Timeout)??
+                .into_parts();
             drop(client);
+            if retry(parts.status) {
+                return Err(ProxyError::RetryStatus(parts.status));
+            }
             if parts.status == StatusCode::SWITCHING_PROTOCOLS
                 || parts.headers.contains_key("x-accel-redirect")
             {
@@ -146,9 +177,9 @@ impl Origin {
                     parts.headers.remove(header);
                 }
             }
-            let bytes = Limited::new(incoming, MAX_BODY)
-                .collect()
+            let bytes = timeout_at(deadline, Limited::new(incoming, MAX_BODY).collect())
                 .await
+                .map_err(|_| ProxyError::BodyTimeout)?
                 .map_err(ProxyError::Body)?
                 .to_bytes();
             Ok(Response::from_parts(parts, Full::new(bytes)))
@@ -156,7 +187,8 @@ impl Origin {
         tokio::pin!(recv);
         tokio::select! {
             result = &mut recv => result,
-            result = connection => { result?; recv.await }
+            // The request and body channels preserve which stage failed.
+            _ = connection => recv.await,
         }
     }
 }
@@ -220,7 +252,16 @@ pub enum ProxyError {
     /// The origin returned an unsupported protocol switch or internal redirect.
     #[error("unsupported upstream response")]
     UnsupportedResponse,
-    /// The total upstream exchange deadline elapsed.
+    /// A status selected for retry before consuming its body.
+    #[error("retryable upstream status: {0}")]
+    RetryStatus(StatusCode),
+    /// The deadline elapsed before connecting or writing a request.
+    #[error("upstream connect timed out")]
+    ConnectTimeout,
+    /// The deadline elapsed while collecting a response body.
+    #[error("upstream body timed out")]
+    BodyTimeout,
+    /// The deadline elapsed waiting for upstream response headers.
     #[error("upstream timed out")]
     Timeout,
     /// Connecting to the configured endpoint failed.

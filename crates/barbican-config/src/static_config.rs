@@ -770,6 +770,7 @@ struct FileSettings {
     proxy_redirects: Option<Arc<Vec<crate::ProxyRedirect>>>,
     proxy_intercept: Option<bool>,
     proxy_tries: Option<u64>,
+    proxy_retry: Option<crate::RetryPolicy>,
     proxy_http11: Option<bool>,
     proxy_hide: Option<Arc<Vec<http::HeaderName>>>,
     proxy_allow: Option<Arc<Vec<http::HeaderName>>>,
@@ -791,6 +792,7 @@ impl FileSettings {
             pass.redirects = Arc::clone(rules);
         }
         pass.intercept_errors = self.proxy_intercept.unwrap_or(false);
+        pass.retry = self.proxy_retry.clone().unwrap_or_default();
         pass.next_upstream_tries = self.proxy_tries.unwrap_or(0);
         pass.http11 = self.proxy_http11.unwrap_or(false);
         pass.hide_headers = self
@@ -815,6 +817,7 @@ impl FileSettings {
             proxy_pass: self.proxy_pass,
             proxy_set: self.proxy_set.or_else(|| parent.proxy_set.clone()),
             proxy_intercept: self.proxy_intercept.or(parent.proxy_intercept),
+            proxy_retry: self.proxy_retry.or_else(|| parent.proxy_retry.clone()),
             proxy_tries: self.proxy_tries.or(parent.proxy_tries),
             proxy_http11: self.proxy_http11.or(parent.proxy_http11),
             proxy_hide: self.proxy_hide.or_else(|| parent.proxy_hide.clone()),
@@ -892,6 +895,7 @@ impl FileSettings {
                 };
                 set_once(&mut self.proxy_intercept, enabled, node)
             }
+            b"proxy_next_upstream" => crate::RetryPolicy::add(&mut self.proxy_retry, node),
             b"proxy_next_upstream_tries" => {
                 let tries = crate::upstream::count(argument(node)?).ok_or_else(|| {
                     error(node, "specify a nonnegative number of upstream attempts")
