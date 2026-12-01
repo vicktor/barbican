@@ -1,0 +1,114 @@
+"""Observe a real HTTP origin behind nginx or Barbican with identical proxy_pass locations."""
+import argparse
+from contextlib import closing
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import queue
+import socket
+import subprocess
+import tempfile
+import threading
+from pathlib import Path
+
+from static_http import running
+
+BODY = b"from origin\x00\xff"
+COOKIES = ["a=1; Path=/", "b=2; Path=/"]
+
+
+class Origin(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def respond(self):
+        length = int(self.headers.get("Content-Length", 0))
+        data = self.rfile.read(length)
+        self.server.requests.put((self.command, self.path, self.request_version,
+                                  self.headers.get("Host"), self.headers.get("Connection"),
+                                  self.headers.get("X-Example"), data))
+        self.send_response(404 if self.path.startswith("/service/missing") else 201)
+        self.send_header("Content-Length", str(len(BODY)))
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("X-Origin", "backend")
+        for value in COOKIES:
+            self.send_header("Set-Cookie", value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(BODY)
+
+    do_GET = do_POST = do_HEAD = respond
+
+    def log_message(self, *_):
+        pass
+
+
+def exercise(binary, name):
+    with tempfile.TemporaryDirectory(prefix="barbican-proxy-") as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Origin) as backend:
+        base = Path(tmp)
+        (base / "logs").mkdir()
+        (base / "html").mkdir()
+        (base / "html/index.html").write_bytes(b"ready")
+        backend.requests = queue.Queue()
+        server = threading.Thread(target=backend.serve_forever)
+        server.start()
+        try:
+            with socket.socket() as reserve:
+                reserve.bind(("127.0.0.1", 0))
+                port = reserve.getsockname()[1]
+            authority = f"127.0.0.1:{backend.server_port}"
+            (base / "site.conf").write_text(f"""
+events {{}}
+http {{
+    server {{
+        listen 127.0.0.1:{port};
+        root html;
+        location /plain/ {{ proxy_pass http://{authority}; }}
+        location /mapped/ {{ proxy_pass http://{authority}/service/; }}
+    }}
+}}
+""")
+            args = [binary, "-p", str(base) + "/", "-c", "site.conf"]
+            subprocess.run([*args, "-t"], check=True, capture_output=True, timeout=5)
+            options = ["-g", "daemon off;"] if name == "nginx" else []
+            with running(args + options, port, name), closing(HTTPConnection("127.0.0.1", port, timeout=4)) as client:
+                client.connect()
+                peer = client.sock
+                cases = [
+                    ("GET", "/plain/raw%20item?q=%2f", "/plain/raw%20item?q=%2f", None, 201),
+                    ("GET", "/mapped/two%20words?A=%2F", "/service/two%20words?A=%2F", None, 201),
+                    ("GET", "/mapped/sub/../leaf?one=1&one=2", "/service/leaf?one=1&one=2", None, 201),
+                    ("HEAD", "/mapped/info", "/service/info", None, 201),
+                    ("POST", "/mapped/form", "/service/form", b"a=1\x00\xff", 201),
+                    ("GET", "/mapped/missing", "/service/missing", None, 404),
+                ]
+                for method, path, expected, body, status in cases:
+                    client.request(method, path, body=body, headers={"Host": "frontend.test", "X-Example": "observed"})
+                    reply = client.getresponse()
+                    assert reply.status == status and reply.getheader("X-Origin") == "backend"
+                    assert reply.getheader("Content-Type") == "application/octet-stream"
+                    assert int(reply.getheader("Content-Length")) == len(BODY)
+                    assert reply.headers.get_all("Set-Cookie") == COOKIES
+                    assert reply.read() == (b"" if method == "HEAD" else BODY)
+                    assert client.sock is peer
+                    expected_request = (method, expected, "HTTP/1.0", authority, "close", "observed", body or b"")
+                    actual = backend.requests.get(timeout=3)
+                    assert actual == expected_request, (name, path, expected_request, actual)
+                backend.shutdown()
+                backend.server_close()
+                client.request("GET", "/mapped/down")
+                reply = client.getresponse()
+                assert reply.status == 502 and reply.getheader("X-Origin") is None
+                reply.read()
+        finally:
+            backend.shutdown()
+            server.join(timeout=3)
+    print(f"{name}: verified six origin requests, frontend connection reuse and refused upstream -> 502.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--nginx", required=True, type=Path)
+    parser.add_argument("--barbican", type=Path)
+    args = parser.parse_args()
+    exercise(args.nginx, "nginx")
+    if args.barbican is not None:
+        exercise(args.barbican, "barbican")

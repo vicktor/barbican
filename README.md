@@ -10,6 +10,11 @@ Debian 13 (x86_64/aarch64), with macOS supported for development.
 **Pre-alpha.** Barbican serves static HTML over HTTP/1 on configurable loopback
 listeners. The minimum static HTTP phase has passed its compatibility checks. The server runs unprivileged on macOS and Linux.
 
+Phase 3 has started with a real HTTP origin behind nginx. The reference
+covers URI mapping, request bodies, response headers, keep-alive and upstream
+failure. Barbican still rejects `proxy_pass` in strict configurations.
+[Proxy verification](docs/validation.md#http-reverse-proxy-reference)
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.

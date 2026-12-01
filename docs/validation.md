@@ -682,3 +682,17 @@ forms listed above. The release-wide 90% throughput requirement remains open.
 [amd64 raw trials](../benches/results/2026-12-01-debian13-phase2-amd64.json) ·
 [arm64 raw trials](../benches/results/2026-12-01-debian13-phase2-arm64.json) ·
 [Compatibility and Rust CI](https://github.com/vicktor/barbican/actions/runs/46543484055)
+
+## HTTP reverse proxy reference
+
+On macOS and Debian 13 arm64, nginx 1.28.0 served six requests through the same
+client connection. A local HTTP server observed the escaped original URI when
+`proxy_pass` had no URI, and normalized prefix replacement when it did. Both
+forms retained the query bytes. The origin received HTTP/1.0, its configured
+authority in Host, Connection: close, and the original binary POST body. The
+client received the origin status (201 or 404), both Set-Cookie fields and the
+body, with HEAD preserving Content-Length and sending zero bytes. After the
+origin stopped listening the same client received 502.
+
+Run `python3 tests/compat/proxy_http.py --nginx /path/to/nginx`. The optional
+`--barbican /path/to/barbican` runs the same assertions against Barbican.

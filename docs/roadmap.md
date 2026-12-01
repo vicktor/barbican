@@ -42,6 +42,12 @@ Ordered literal index lists, inheritance and index redirects have nginx
 comparisons. Per-socket Host selection, listener-set reload and bind-failure
 rollback passed the macOS and Debian comparisons. Unprivileged standalone SIGUSR2 replacement passed the nginx comparison on two ports, including PID recovery and draining the original process. The Debian root-start comparison also passed with two privileged ports and permanent credential reduction across exec. The packaged systemd unit passed takeover, rollback and successor reload with both direct and activated listeners.
 
+### Phase 3 implementation status
+
+The nginx reference for literal HTTP `proxy_pass` now runs in CI. It checks
+what the origin receives and what the client receives from nginx. Compiling
+and serving these locations in Barbican is the next milestone.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
