@@ -120,7 +120,7 @@ Startup always validates the complete serving configuration.
 | `ssl_dhparam` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_prefer_server_ciphers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_preread` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `ssl_protocols` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `ssl_protocols` | Supported within the stated scope | TLSv1.2 and TLSv1.3 at http or server scope. The socket default server controls version negotiation. |
 | `ssl_session_cache` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_session_tickets` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_session_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

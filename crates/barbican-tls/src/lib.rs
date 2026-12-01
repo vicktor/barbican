@@ -105,10 +105,16 @@ pub fn listener(endpoint: &barbican_config::StaticListener) -> Result<Option<Tls
         names: endpoint.clone(),
         keys,
     };
+    let v12 = [&rustls::version::TLS12];
+    let v13 = [&rustls::version::TLS13];
     let mut config = ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::aws_lc_rs::default_provider(),
     ))
-    .with_safe_default_protocol_versions()
+    .with_protocol_versions(match endpoint.tls_versions {
+        barbican_config::TlsVersions::V12 => &v12,
+        barbican_config::TlsVersions::V13 => &v13,
+        barbican_config::TlsVersions::Both => rustls::DEFAULT_VERSIONS,
+    })
     .map_err(|_| Error::Invalid(first.clone()))?
     .with_no_client_auth()
     .with_cert_resolver(Arc::new(resolver));

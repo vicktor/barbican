@@ -113,6 +113,8 @@ Both daemons matched on the peer certificate and response body for all 16 SNI/Ho
 
 The symlinked certificate rotation comparison verified successful HUP, delivery of a held 1 MiB TLS response, and retention of the previous certificate and PID after an invalid reload.
 
+The `ssl_protocols` comparison passed 18 handshakes across HTTP-level inheritance and default-server overrides. Older TLS versions are rejected by Barbican at config-test time.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

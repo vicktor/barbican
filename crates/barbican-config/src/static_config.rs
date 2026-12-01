@@ -1,3 +1,4 @@
+mod tls;
 use crate::StaticAlias;
 use http::HeaderValue;
 use std::{
@@ -6,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+pub use tls::TlsVersions;
 
 use crate::compatibility::{Diagnostic, Severity};
 use crate::routing::{Matcher, Names, StaticServer};
@@ -37,6 +39,8 @@ pub struct StaticListener {
     pub tls: Vec<(PathBuf, PathBuf)>,
     /// Require a PROXY protocol preamble on every connection.
     pub proxy_protocol: bool,
+    /// Enabled TLS versions from the default virtual server on this socket.
+    pub tls_versions: TlsVersions,
     /// Explicit socket send buffer in bytes.
     pub send_buffer: Option<usize>,
     /// Explicit maximum queue of pending TCP connections.
@@ -286,10 +290,11 @@ pub(crate) fn compile_optional(
     let children = block(http)?;
     state.maps = crate::HttpMaps::compile(children)?;
     state.groups = crate::upstream::groups(children, &state.maps)?;
+    let http_tls = tls::versions(children, TlsVersions::Both, &mut state.warnings)?;
     let mut http_files = settings(
         children,
         prefix,
-        &[b"server", b"upstream", b"map", b"geo"],
+        &[b"server", b"upstream", b"map", b"geo", b"ssl_protocols"],
         None,
         &mut state,
     )?;
@@ -305,7 +310,9 @@ pub(crate) fn compile_optional(
     let mut files = Vec::new();
     for node in children.iter().filter(|n| n.name.value == b"server") {
         let children = block(node)?;
-        let addresses = server_listeners(node, children, &mut listeners, &mut positions)?;
+        let protocols = tls::versions(children, http_tls, &mut state.warnings)?;
+        let addresses =
+            server_listeners(node, children, protocols, &mut listeners, &mut positions)?;
         let primary_name =
             register_listener_names(node, children, &addresses, &mut listeners, &mut name_budget)?;
         let local = settings(
@@ -317,6 +324,7 @@ pub(crate) fn compile_optional(
                 b"location",
                 b"ssl_certificate",
                 b"ssl_certificate_key",
+                b"ssl_protocols",
             ],
             None,
             &mut state,
@@ -393,45 +401,14 @@ fn register_listener_names(
     Ok(primary)
 }
 
-fn certificate_files(children: &[Directive]) -> Result<Option<(PathBuf, PathBuf)>, ConfigError> {
-    let path = |name| -> Result<Option<PathBuf>, ConfigError> {
-        let mut path = None;
-        for node in children.iter().filter(|n| n.name.value == name) {
-            let bytes = argument(node)?;
-            let value = Path::new(
-                std::str::from_utf8(bytes)
-                    .map_err(|_| error(node, "use an absolute UTF-8 PEM path"))?,
-            );
-            if !value.is_absolute() || bytes.contains(&0) || bytes.contains(&b'$') {
-                return Err(error(node, "use an absolute literal PEM path"));
-            }
-            set_once(&mut path, value.to_owned(), node)?;
-        }
-        Ok(path)
-    };
-    let cert = path(b"ssl_certificate".as_slice())?;
-    let key = path(b"ssl_certificate_key".as_slice())?;
-    if cert.is_some() != key.is_some() {
-        let directive = children
-            .iter()
-            .find(|n| n.name.value == b"ssl_certificate" || n.name.value == b"ssl_certificate_key");
-        if let Some(node) = directive {
-            return Err(error(
-                node,
-                "provide both ssl_certificate and ssl_certificate_key",
-            ));
-        }
-    }
-    Ok(cert.zip(key))
-}
-
 fn server_listeners(
     node: &Directive,
     children: &[Directive],
+    protocols: TlsVersions,
     listeners: &mut Vec<StaticListener>,
     positions: &mut HashMap<SocketAddr, usize>,
 ) -> Result<Vec<usize>, ConfigError> {
-    let pair = certificate_files(children)?;
+    let pair = tls::certificate_files(children)?;
     let mut encrypted = false;
     let mut addresses = BTreeSet::new();
     for child in children
@@ -445,6 +422,7 @@ fn server_listeners(
                 listen,
                 default: None,
                 tls: Vec::new(),
+                tls_versions: protocols,
                 send_buffer: None,
                 listen_backlog: None,
                 proxy_protocol: false,
@@ -479,6 +457,7 @@ fn server_listeners(
         }
         endpoint.proxy_protocol |= options.proxy_protocol;
         if explicit {
+            endpoint.tls_versions = protocols;
             set_once(&mut endpoint.default, endpoint.servers.len(), child)?;
         }
         if options.send_buffer.is_some() || options.backlog.is_some() {

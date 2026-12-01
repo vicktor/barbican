@@ -81,6 +81,8 @@ the pair. TLS 1.2 and 1.3 negotiate HTTP/1.1 in the [nginx comparison](tests/com
 
 Multiple virtual servers can share a TLS socket. Specify `ssl` on each declaration. SNI selects the certificate, and the HTTP Host selects the content. The [paired comparison](tests/compat/tls_sni.py) checks exact names, wildcards, unknown names and the explicit default.
 
+Set `ssl_protocols TLSv1.3;` in `http` or the default server to require TLS 1.3. The default permits TLS 1.2 and 1.3. The [protocol comparison](tests/compat/tls_protocols.py) checks negotiation with and without SNI.
+
 After renewing a certificate, use `-s reload` to publish the new pair. Both servers finished a 1 MiB download over the old connection, and both retained the last valid certificate when a later reload supplied a mismatched key. [Rotation test](tests/compat/tls_reload.py)
 
 ## Try it locally
