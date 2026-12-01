@@ -319,6 +319,13 @@ available. Both daemons rejected PHP uploads and suppressed the application
 signature. Selective undo restored the original site bytes while retaining an
 independent method guard. [PHP and Laravel](../tests/admin/php_site.py) · [WordPress](../tests/admin/wordpress_site.py)
 
+Full `secure DOMAIN --undo` restores the configuration across measures in
+one v1 transaction. A later operator edit survives, and a rollback reinstates
+the combined policy byte for byte. The multi-site comparison also covered
+disabled sites and operator-owned files. The HSTS differential independently
+passed on Debian 13 ARM64 with nginx 1.28.0.
+[Full undo and rollback](../tests/admin/secure_hsts.py) · [Batch undo](../tests/admin/secure_headers.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

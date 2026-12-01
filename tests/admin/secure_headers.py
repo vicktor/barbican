@@ -203,6 +203,14 @@ def run(args):
             verify()
             assert headers("b.test", "/").get("X-Content-Type-Options") == "nosniff"
             assert headers("operator.test", "/").get("X-Content-Type-Options") is None
+        with process([args.barbican, *config], http, base / "batch-undo.log", env):
+            secure("--only", "methods", "--allow-methods", "GET,HEAD", "--yes", target="--all")
+            prior = set((state / "history").iterdir())
+            result = secure("--undo", "--yes", target="--all")
+            assert set((state / "history").iterdir()) - prior == {state / "history" / result["id"]}
+            assert all(p.read_bytes() == data for p, data in originals.items())
+            assert not (base / "sites-enabled/disabled.test.conf").exists()
+            assert secure("--undo", "--yes", target="--all")["action"] == "unchanged"
         print(
             "Security headers matched nginx, preserved custom and inherited fields, and undid only the feature's bytes."
         )

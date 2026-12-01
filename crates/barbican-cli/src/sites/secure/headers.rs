@@ -116,10 +116,16 @@ fn scope_start(nodes: &[Directive], offset: usize) -> Option<usize> {
     })
 }
 
+pub(super) fn ranges(path: &Path, original: &[u8]) -> Result<[Vec<Range<usize>>; 3]> {
+    Ok([
+        block_ranges(path, original, "headers", |v| header_lines(path, v))?,
+        block_ranges(path, original, "hsts", |v| Stage::read(v).map(drop))?,
+        block_ranges(path, original, SHARED, |v| header_lines(path, v))?,
+    ])
+}
+
 pub(super) fn undo(path: &Path, original: &[u8], measure: Measure) -> Result<Zeroizing<Vec<u8>>> {
-    let browser = block_ranges(path, original, "headers", |v| header_lines(path, v))?;
-    let transport = block_ranges(path, original, "hsts", |v| Stage::read(v).map(drop))?;
-    let copies = block_ranges(path, original, SHARED, |v| header_lines(path, v))?;
+    let [browser, transport, copies] = ranges(path, original)?;
     let (mut remove, keep) = if measure == Measure::Headers {
         (browser, transport)
     } else {

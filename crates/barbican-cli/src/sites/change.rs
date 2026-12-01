@@ -8,6 +8,7 @@ use std::fmt::Write;
 pub(super) enum Operation {
     Secure(Measure),
     Undo(Measure),
+    UndoAll,
     Enable,
     Disable,
     Remove,
@@ -60,9 +61,21 @@ impl ChangeSite {
             dry: false,
             json: false,
         };
+        let mut args = args.peekable();
         let mut feature = false;
         let mut yes = false;
         while let Some(flag) = args.next() {
+            if op == "secure"
+                && flag == "--undo"
+                && !feature
+                && args
+                    .peek()
+                    .is_none_or(|v| v.as_encoded_bytes().starts_with(b"-"))
+            {
+                feature = true;
+                req.operation = Operation::UndoAll;
+                continue;
+            }
             let mut value = || {
                 args.next()
                     .filter(|v| !v.is_empty() && !v.as_encoded_bytes().starts_with(b"-"))
@@ -70,19 +83,7 @@ impl ChangeSite {
             };
             match flag.to_str() {
                 Some("--only" | "--undo") if op == "secure" && !feature => {
-                    let measure = match value()?.to_str() {
-                        Some("php") => Measure::Php,
-                        Some("methods") => Measure::Methods,
-                        Some("hsts") => Measure::Hsts,
-                        Some("headers") => Measure::Headers,
-                        Some("redirect") => Measure::Redirect,
-                        Some("hide") => Measure::Hide,
-                        _ => {
-                            return Err(
-                                "select headers, hsts, methods, hide, php or redirect".into()
-                            );
-                        }
-                    };
+                    let measure = Measure::parse(value()?.to_str())?;
                     feature = true;
                     req.operation = if flag == "--undo" {
                         Operation::Undo(measure)
@@ -111,7 +112,7 @@ impl ChangeSite {
             }
         }
         if op == "secure" && (!feature || (!req.dry && !yes)) {
-            return Err("select one measure with --only or --undo; preview with --dry-run or acknowledge the policy change with --yes".into());
+            return Err("select --only MEASURE or --undo [MEASURE]; preview with --dry-run or acknowledge the policy change with --yes".into());
         }
         if (req.operation == Operation::Secure(Measure::Methods)) != req.methods.is_some() {
             return Err("use --allow-methods with --only methods".into());
@@ -153,8 +154,8 @@ impl ChangeSite {
         Ok(match (self.operation, self.dry) {
             (Operation::Secure(_), true) => "would_secure",
             (Operation::Secure(_), false) => "secured",
-            (Operation::Undo(_), true) => "would_undo",
-            (Operation::Undo(_), false) => "undone",
+            (Operation::Undo(_) | Operation::UndoAll, true) => "would_undo",
+            (Operation::Undo(_) | Operation::UndoAll, false) => "undone",
             (Operation::Edit, _) => return Err("unexpected edit operation".into()),
             (Operation::Enable, true) => "would_enable",
             (Operation::Enable, false) => "enabled",
@@ -171,7 +172,7 @@ impl ChangeSite {
         let link = Path::new("sites-enabled").join(&filename);
         if matches!(
             self.operation,
-            Operation::Edit | Operation::Secure(_) | Operation::Undo(_)
+            Operation::Edit | Operation::Secure(_) | Operation::Undo(_) | Operation::UndoAll
         ) {
             return super::edit::run(opts, self);
         }

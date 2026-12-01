@@ -145,6 +145,29 @@ def run(args):
             secure("--undo", "headers", "--yes")
             assert site.read_bytes() == before
             snapshot(False, None)
+            for measure in ("headers", "hsts", "hide", "redirect"):
+                secure("--only", measure, "--yes")
+            secure("--only", "methods", "--allow-methods", "GET,HEAD", "--yes")
+            edit = b"# operator edit made after activation\n"
+            active = edit + site.read_bytes()
+            site.write_bytes(active)
+            protected_history = set((state / "history").iterdir())
+            unknown = b"# barbican:begin secure future v1\n# barbican:end secure future\n"
+            invalid = active.replace(b"# barbican:end site", unknown + b"# barbican:end site")
+            site.write_bytes(invalid)
+            secure("--undo", "--yes", ok=False)
+            assert site.read_bytes() == invalid and set((state / "history").iterdir()) == protected_history
+            site.write_bytes(active)
+            secure("--undo", ok=False)
+            assert secure("--undo", "--dry-run")["action"] == "would_undo"
+            assert site.read_bytes() == active and set((state / "history").iterdir()) == protected_history
+            result = secure("--undo", "--yes")
+            assert set((state / "history").iterdir()) - protected_history == {state / "history" / result["id"]}
+            assert site.read_bytes() == edit + before
+            assert secure("--undo", "--yes")["action"] == "unchanged"
+            verify(False, None)
+            subprocess.run([args.barbican, "rollback", result["id"], *config], env=env, check=True, capture_output=True)
+            assert site.read_bytes() == active
         for data, browser, transport in snapshots:
             site.write_bytes(data)
             with process([args.nginx, *config, "-g", "daemon off;"], http, base / "nginx.log"):

@@ -294,6 +294,19 @@ restores the original files and checks the restored generation. A batch that
 exceeds the journal limit of 128 changed files or 32 MiB of snapshots fails
 before writing any site. [Batch and rollback tests](../tests/admin/secure_headers.py)
 
+### Undo all managed security measures
+
+Use `barbican secure DOMAIN --undo --dry-run` to review removal of every
+managed security block in the site. Apply with `--yes`. A later operator edit,
+the site's enabled state and its certificate configuration survive the change.
+Use `barbican rollback ID` to restore the previous policy from its v1 journal
+entry. Browsers may continue enforcing a previously cached HSTS policy.
+
+Use `barbican secure --all --undo --dry-run` to preview the same operation
+across managed sites. The batch validates before activating and creates one
+history entry. An unrecognized measure requires the version that created it.
+[Single-site rollback](../tests/admin/secure_hsts.py) · [Multi-site verification](../tests/admin/secure_headers.py)
+
 ### Stage HTTP Strict Transport Security
 
 Preview the first deployment on a managed site with a separate HTTPS

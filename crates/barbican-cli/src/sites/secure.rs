@@ -17,6 +17,20 @@ pub(super) enum Measure {
 }
 
 impl Measure {
+    pub(super) fn parse(value: Option<&str>) -> std::result::Result<Self, String> {
+        [
+            Self::Headers,
+            Self::Hsts,
+            Self::Hide,
+            Self::Methods,
+            Self::Php,
+            Self::Redirect,
+        ]
+        .into_iter()
+        .find(|measure| Some(measure.name()) == value)
+        .ok_or_else(|| "select headers, hsts, methods, hide, php or redirect".into())
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Headers => "headers",
@@ -161,6 +175,55 @@ fn block_ranges(
     Ok(result)
 }
 
+fn undo_all(path: &Path, original: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    let mut ranges: Vec<_> = headers::ranges(path, original)?
+        .into_iter()
+        .flatten()
+        .collect();
+    for measure in [
+        Measure::Redirect,
+        Measure::Methods,
+        Measure::Hide,
+        Measure::Php,
+    ] {
+        ranges.extend(block_ranges(path, original, measure.name(), |v| {
+            validate_block(path, v, measure)
+        })?);
+    }
+    ranges.sort_unstable_by_key(|r| r.start);
+    let mut bytes = Zeroizing::new(Vec::with_capacity(original.len()));
+    let mut last = 0;
+    for range in ranges {
+        bytes.extend_from_slice(
+            original
+                .get(last..range.start)
+                .ok_or("overlapping managed security blocks")?,
+        );
+        last = range.end;
+    }
+    bytes.extend_from_slice(&original[last..]);
+
+    // An older binary cannot promise complete removal of a newer measure.
+    let tokens = barbican_config::lex(path, &bytes)?;
+    let mut offset = 0;
+    for line in bytes.split_inclusive(|&b| b == b'\n') {
+        let trimmed = line.trim_ascii_start();
+        if trimmed.starts_with(b"# barbican:begin secure ")
+            || trimmed.starts_with(b"# barbican:end secure ")
+        {
+            let at = offset + line.len() - trimmed.len();
+            let index = tokens.partition_point(|t| t.span.end.offset <= at);
+            if tokens.get(index).is_none_or(|t| t.span.start.offset > at) {
+                return Err(
+                    "unrecognized security measure; use the version that created it".into(),
+                );
+            }
+        }
+        offset += line.len();
+    }
+    Ok(bytes)
+}
+
 fn directive_bytes<'a>(doc: &'a LoadedConfig, node: &Directive) -> Result<&'a [u8]> {
     doc.sources
         .iter()
@@ -235,6 +298,9 @@ pub(super) fn apply(
     name: &str,
 ) -> Result<Zeroizing<Vec<u8>>> {
     use super::change::Operation;
+    if req.operation == Operation::UndoAll {
+        return undo_all(path, original);
+    }
     let (measure, undo) = match req.operation {
         Operation::Undo(m) => (m, true),
         Operation::Secure(m) => (m, false),
