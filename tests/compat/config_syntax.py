@@ -168,6 +168,7 @@ def main():
                         '-subj', '/CN=cert.example.test', '-days', '1',
                         '-keyout', str(certs / 'privkey.pem'), '-out', str(certs / 'fullchain.pem')],
                        check=True, capture_output=True, timeout=30)
+        port_only = {'fastapi/nginx.conf', 'websocket/nginx.conf', 'wordpress/nginx.conf', 'laravel/nginx.conf'}
         for case in (corpus / 'cases.txt').read_text().splitlines():
             path = corpus / case
             reference = run(nginx, path, prefix)
@@ -181,7 +182,7 @@ def main():
             message, filename, line = diagnostic(strict.stderr)
             if case == 'certbot/nginx.conf':
                 assert message.startswith(b'"ssl_ciphers": use an explicit colon-separated list of supported ECDHE'), message
-            elif case in ('fastapi/nginx.conf', 'websocket/nginx.conf'):
+            elif case in port_only:
                 assert message.startswith(b'"listen": use a numeric loopback IP and an explicit port'), message
                 assert b'retain nginx for other configurations' in message, message
             else:
@@ -192,7 +193,7 @@ def main():
             assert 1 <= line <= len(reported_path.read_bytes().splitlines()), (case, filename, line)
             if case == 'certbot/nginx.conf':
                 assert b'DHE-RSA-AES128-GCM-SHA256' in reported_path.read_bytes().splitlines()[line - 1]
-            if case in ('fastapi/nginx.conf', 'websocket/nginx.conf'):
+            if case in port_only:
                 assert b'listen 8080;' in reported_path.read_bytes().splitlines()[line - 1]
             if case == 'fastapi/nginx.conf':
                 # Unix groups can serve FastCGI. HTTP proxy groups still require TCP peers.
