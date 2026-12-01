@@ -215,6 +215,7 @@ async fn respond(
     });
     Ok(response.map(|body| StreamBody {
         body,
+        _connection: reply.connection,
         stream,
         permit: Some(permit),
         log,
@@ -232,6 +233,7 @@ struct Log {
     status: u16,
 }
 struct StreamBody {
+    _connection: Option<super::ConnectionSlot>,
     body: exchange::WireBody,
     stream: Stream,
     permit: Option<OwnedSemaphorePermit>,

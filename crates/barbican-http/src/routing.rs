@@ -11,6 +11,7 @@ use super::ServeError;
 pub(super) struct ClientPolicy {
     pub(super) real_ip: bool,
     pub(super) admission: bool,
+    pub(super) connections: bool,
 }
 
 #[derive(Clone)]
@@ -21,6 +22,7 @@ pub(super) struct Routes {
     pub(super) rewrites: RewriteMode,
     pub(super) client: ClientPolicy,
     pub(super) has_gateway: bool,
+    connection_zones: Arc<[Arc<barbican_limits::ConnectionZone>]>,
     pub(super) rate_zones: Arc<[Arc<barbican_limits::Zone>]>,
     pub(super) negotiates_gzip: bool,
     pub(super) root_count: usize,
@@ -182,28 +184,49 @@ impl Files {
     }
 }
 
+fn open_zones<'a, 'b, T: 'a>(
+    previous: impl Iterator<Item = ((&'a str, usize), &'a Arc<T>)>,
+    configured: impl Iterator<Item = (&'b str, usize)>,
+    create: fn(usize) -> T,
+) -> Arc<[Arc<T>]> {
+    let previous: HashMap<_, _> = previous.collect();
+    configured
+        .map(|key| {
+            previous
+                .get(&key)
+                .map_or_else(|| Arc::new(create(key.1)), |zone| Arc::clone(zone))
+        })
+        .collect()
+}
+
 impl Routes {
     pub(super) fn open(config: StaticConfig, previous: Option<&Self>) -> Result<Self, ServeError> {
-        let previous: HashMap<_, _> = previous
-            .into_iter()
-            .flat_map(|r| {
+        let connection_zones = open_zones(
+            previous.into_iter().flat_map(|r| {
+                r.config
+                    .connection_zones
+                    .iter()
+                    .zip(r.connection_zones.iter())
+                    .map(|(z, s)| ((z.name.as_str(), z.bytes), s))
+            }),
+            config
+                .connection_zones
+                .iter()
+                .map(|z| (z.name.as_str(), z.bytes)),
+            barbican_limits::ConnectionZone::new,
+        );
+        let rate_zones = open_zones(
+            previous.into_iter().flat_map(|r| {
                 r.config
                     .rate_zones
                     .iter()
                     .zip(r.rate_zones.iter())
-                    .map(|(z, state)| ((z.name.as_str(), z.bytes), state))
-            })
-            .collect();
-        let rate_zones = config
-            .rate_zones
-            .iter()
-            .map(|z| {
-                previous.get(&(z.name.as_str(), z.bytes)).map_or_else(
-                    || Arc::new(barbican_limits::Zone::new(z.bytes)),
-                    |v| Arc::clone(v),
-                )
-            })
-            .collect();
+                    .map(|(z, s)| ((z.name.as_str(), z.bytes), s))
+            }),
+            config.rate_zones.iter().map(|z| (z.name.as_str(), z.bytes)),
+            barbican_limits::Zone::new,
+        );
+        let connections = config.files().iter().any(|f| f.limit_conn.is_some());
 
         let mut roots = HashMap::<PathBuf, Arc<DocumentRoot>>::new();
         let mut files = Vec::new();
@@ -252,16 +275,19 @@ impl Routes {
         }
         Ok(Self {
             rate_zones,
+            connection_zones,
             rewrites: RewriteMode::for_config(&config),
             negotiates_gzip: config
                 .files()
                 .iter()
                 .any(|f| f.gzip_static == barbican_config::GzipStatic::On),
             client: ClientPolicy {
-                admission: config
-                    .files()
-                    .iter()
-                    .any(|f| f.address_access.is_some() || f.limit_req.is_some()),
+                connections,
+                admission: connections
+                    || config
+                        .files()
+                        .iter()
+                        .any(|f| f.address_access.is_some() || f.limit_req.is_some()),
                 real_ip: config.files().iter().any(|f| f.real_ip.enabled()),
             },
             has_gateway: config
@@ -426,6 +452,25 @@ impl Routes {
         }
         if let Some(rule) = config.limit_req {
             self.limit(rule, parts)?;
+        }
+        if let Some(rule) = config.limit_conn {
+            let slot = parts
+                .extensions
+                .get::<super::ConnectionSlot>()
+                .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+            if slot.get().is_none() {
+                let ip = parts
+                    .extensions
+                    .get::<std::net::IpAddr>()
+                    .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+                let permit = self.connection_zones[rule.zone].acquire(*ip, rule.maximum);
+                let admitted = permit.is_some();
+                slot.set(permit)
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+                if !admitted {
+                    return Err(StatusCode::SERVICE_UNAVAILABLE);
+                }
+            }
         }
         if let Some(policy) = &config.address_access {
             let ip = parts

@@ -3,7 +3,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     net::IpAddr,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::Instant,
 };
 
@@ -67,10 +67,85 @@ impl Zone {
     }
 }
 
+/// Bounded active-request counts for one connection-limit zone.
+pub struct ConnectionZone {
+    capacity: usize,
+    active: Mutex<BTreeMap<IpAddr, u16>>,
+}
+
+impl ConnectionZone {
+    /// Allow a conservative 128 bytes per resident client, including tree nodes.
+    #[must_use]
+    pub fn new(bytes: usize) -> Self {
+        Self {
+            capacity: bytes / 128,
+            active: Mutex::default(),
+        }
+    }
+
+    /// Retain the slot until the caller finishes serving the request or cancels it.
+    #[must_use]
+    pub fn acquire(self: &Arc<Self>, ip: IpAddr, maximum: u16) -> Option<ConnectionPermit> {
+        let mut active = self.active.lock().ok()?;
+        if maximum == 0 {
+            return None;
+        }
+        if let Some(count) = active.get_mut(&ip) {
+            if *count >= maximum {
+                return None;
+            }
+            *count += 1;
+        } else {
+            if active.len() >= self.capacity {
+                return None;
+            }
+            active.insert(ip, 1);
+        }
+        Some(ConnectionPermit {
+            zone: Arc::clone(self),
+            ip,
+        })
+    }
+}
+
+/// Dropping the last request slot removes the client from its zone.
+pub struct ConnectionPermit {
+    zone: Arc<ConnectionZone>,
+    ip: IpAddr,
+}
+
+impl Drop for ConnectionPermit {
+    fn drop(&mut self) {
+        if let Ok(mut active) = self.zone.active.lock()
+            && let Some(n) = active.get_mut(&self.ip)
+        {
+            *n -= 1;
+            if *n == 0 {
+                active.remove(&self.ip);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn connection_capacity_never_evicts_active_clients() {
+        let zone = Arc::new(ConnectionZone::new(128));
+        let a = IpAddr::from([192, 0, 2, 1]);
+        let b = IpAddr::from([192, 0, 2, 2]);
+        let first = zone.acquire(a, 2);
+        let second = zone.acquire(a, 2);
+        assert!(first.is_some() && second.is_some());
+        assert!(zone.acquire(a, 2).is_none() && zone.acquire(b, 2).is_none());
+        drop(first);
+        assert!(zone.acquire(b, 2).is_none());
+        drop(second);
+        assert!(zone.acquire(b, 2).is_some());
+    }
 
     #[test]
     fn immediate_burst_recovers_at_the_configured_rate() {

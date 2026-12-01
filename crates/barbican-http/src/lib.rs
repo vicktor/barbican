@@ -416,8 +416,12 @@ async fn serve_requests(
     }
 }
 
+// Shared between route selection and the transport, which outlives header generation.
+type ConnectionSlot = Arc<std::sync::OnceLock<Option<barbican_limits::ConnectionPermit>>>;
+
 #[derive(Default)]
 struct Reply {
+    connection: Option<ConnectionSlot>,
     identity: Option<real_ip::Identity>,
     reuse: AtomicBool,
     silent_close: AtomicBool,
@@ -428,6 +432,7 @@ struct Reply {
 impl Reply {
     fn new(site: &Site, peer: IpAddr) -> Self {
         Self {
+            connection: site.routes.client.connections.then(ConnectionSlot::default),
             identity: site
                 .routes
                 .client
@@ -471,6 +476,9 @@ impl Reply {
         {
             request.extensions_mut().insert(peer);
             request.extensions_mut().insert(address);
+        }
+        if let Some(connection) = &self.connection {
+            request.extensions_mut().insert(Arc::clone(connection));
         }
         if let Some(identity) = &self.identity {
             request.extensions_mut().insert(identity.clone());

@@ -67,6 +67,8 @@ fn acme_policy(nodes: &[Directive]) -> Result<AcmePolicy, ConfigError> {
 pub struct StaticConfig {
     /// Per-address rate zones in declaration order.
     pub rate_zones: Vec<crate::RateZone>,
+    /// Per-client concurrent request zones.
+    pub connection_zones: Vec<crate::ConnectionZone>,
     /// Effective daemon renewal policy.
     pub acme: AcmePolicy,
     /// Compiled HTTP map variables.
@@ -219,6 +221,8 @@ pub struct StaticFiles {
     pub address_access: Option<Arc<crate::AddressAccess>>,
     /// Effective immediate rate limit.
     pub limit_req: Option<crate::LimitReq>,
+    /// Inherited per-client concurrent request limit.
+    pub limit_conn: Option<crate::LimitConn>,
     /// Ordered security response headers in this scope.
     pub response_headers: Option<Arc<Vec<crate::ResponseHeader>>>,
     /// Precompressed file selection.
@@ -314,6 +318,7 @@ pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig
 #[derive(Default)]
 struct CompileState {
     rate_zones: Vec<crate::RateZone>,
+    connection_zones: Vec<crate::ConnectionZone>,
     maps: crate::HttpMaps,
     temp_paths: HashMap<PathBuf, Vec<usize>>,
     groups: crate::upstream::Groups,
@@ -412,6 +417,7 @@ pub(crate) fn compile_optional(
     };
     let children = block(http)?;
     state.rate_zones = crate::rate_limit::zones(children)?;
+    state.connection_zones = crate::rate_limit::connection_zones(children, &state.rate_zones)?;
     state.maps = crate::HttpMaps::compile(children)?;
     state.groups = crate::upstream::groups(children, &state.maps)?;
     let http_tls = TlsPolicy::compile(children, &TlsPolicy::default(), &mut state.warnings)?;
@@ -425,6 +431,7 @@ pub(crate) fn compile_optional(
             b"geo",
             b"server_names_hash_bucket_size",
             b"limit_req_zone",
+            b"limit_conn_zone",
         ],
         None,
         &mut state,
@@ -483,6 +490,7 @@ pub(crate) fn compile_optional(
     }
     Ok(Some(StaticConfig {
         rate_zones: state.rate_zones,
+        connection_zones: state.connection_zones,
         acme: acme_policy(nodes)?,
         maps: state.maps,
         daemon_logs,
@@ -851,6 +859,7 @@ fn compile_locations(
         response_headers: effective.response_headers.clone(),
         address_access: effective.address_access.clone(),
         limit_req: effective.limit_req,
+        limit_conn: effective.limit_conn,
         expires: effective.expires.unwrap_or_default(),
         gzip_static: effective.gzip_static.unwrap_or_default(),
         gzip_vary: effective.gzip_vary.unwrap_or(false),
@@ -963,8 +972,8 @@ fn settings(
                 files.static_policy(node, &mut server_tokens)?;
             } else if matches!(node.name.value.as_slice(), b"allow" | b"deny") {
                 crate::AddressAccess::add(&mut files.address_access, node)?;
-            } else if node.name.value == b"limit_req" {
-                files.set_rate_limit(node, state)?;
+            } else if matches!(node.name.value.as_slice(), b"limit_conn" | b"limit_req") {
+                files.set_limit(node, state)?;
             } else if node.name.value == b"fastcgi_param" {
                 crate::fastcgi::param(
                     node,
@@ -1075,6 +1084,7 @@ struct FileSettings {
     response_headers: Option<Arc<Vec<crate::ResponseHeader>>>,
     address_access: Option<Arc<crate::AddressAccess>>,
     limit_req: Option<crate::LimitReq>,
+    limit_conn: Option<crate::LimitConn>,
     expires: Option<crate::Expires>,
     gzip_static: Option<crate::GzipStatic>,
     gzip_vary: Option<bool>,
@@ -1195,6 +1205,7 @@ impl FileSettings {
                 .address_access
                 .or_else(|| parent.address_access.clone()),
             limit_req: self.limit_req.or(parent.limit_req),
+            limit_conn: self.limit_conn.or(parent.limit_conn),
             expires: self.expires.or(parent.expires),
             gzip_static: self.gzip_static.or(parent.gzip_static),
             gzip_vary: self.gzip_vary.or(parent.gzip_vary),
@@ -1408,11 +1419,14 @@ impl FileSettings {
         }
     }
 
-    fn set_rate_limit(
-        &mut self,
-        node: &Directive,
-        state: &CompileState,
-    ) -> Result<(), ConfigError> {
+    fn set_limit(&mut self, node: &Directive, state: &CompileState) -> Result<(), ConfigError> {
+        if node.name.value == b"limit_conn" {
+            return set_once(
+                &mut self.limit_conn,
+                crate::LimitConn::parse(node, &state.connection_zones)?,
+                node,
+            );
+        }
         set_once(
             &mut self.limit_req,
             crate::LimitReq::parse(node, &state.rate_zones)?,

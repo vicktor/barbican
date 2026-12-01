@@ -1045,3 +1045,36 @@ removes all values for that name. Hiding `Set-Cookie` may disable application
 sessions. An HTTP-level list applies to its servers and locations until they
 declare a list of their own. Keep framing fields and `X-Accel-` controls out
 of these lists. [nginx comparison](../tests/compat/php_fpm.py)
+
+## Concurrent requests per client
+
+Declare a named connection zone in `http`. Set one limit at the HTTP, server
+or location level. A child scope can replace the inherited rule. For example:
+
+```nginx
+http {
+    limit_conn_zone $binary_remote_addr zone=downloads:1m;
+    server {
+        listen 8080;
+        root /srv/www;
+        location /downloads/ {
+            limit_conn downloads 4;
+        }
+    }
+}
+```
+
+Barbican admits up to four concurrent requests in this location per effective
+client IP. The next receives 503. Each HTTP/2 stream counts separately. An
+idle HTTP/1 keep-alive connection uses no slot. Trusted real-IP selection
+precedes counting. Rewrites that return immediately run before admission.
+The count covers the frontend response, including a flow-controlled download.
+
+The supported key is `$binary_remote_addr`, with a count between 1 and 65535.
+Zones share a 64 MiB total budget with request-rate zones. The active-address
+table budgets 128 bytes per client. A full table refuses a new address until a
+slot becomes available. The process shares counters among listeners and across
+reloads with the same zone name and size. Process replacement starts fresh.
+When a reset and new HTTP/2 request arrive together, cancellation and admission
+can race. The comparison synchronizes cancellation with an HTTP/2 PING.
+[nginx semantics](https://nginx.org/en/docs/http/ngx_http_limit_conn_module.html) · [Differential test](../tests/compat/http_connection_limits.py)

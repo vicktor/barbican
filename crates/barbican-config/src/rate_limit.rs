@@ -44,21 +44,8 @@ pub(super) fn zones(nodes: &[Directive]) -> Result<Vec<RateZone>, ConfigError> {
         } else {
             (&b.value, &a.value)
         };
-        let (name, size) = zone
-            .strip_prefix(b"zone=")
-            .and_then(|v| std::str::from_utf8(v).ok())
-            .and_then(|v| v.split_once(':'))
-            .ok_or_else(invalid)?;
-        let bytes = crate::proxy_pass::parse_size(size.as_bytes())
-            .filter(|n| *n >= 8 * rustix::param::page_size())
-            .ok_or_else(invalid)?;
-        if name.is_empty()
-            || name.len() > 253 + 16
-            || !name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
-            || !seen.insert(name.to_owned())
-        {
+        let (name, bytes) = zone_size(zone).ok_or_else(invalid)?;
+        if !seen.insert(name.to_owned()) {
             return Err(invalid());
         }
         budget = budget.checked_sub(bytes).ok_or_else(|| {
@@ -130,5 +117,100 @@ impl LimitReq {
             zone: zone.ok_or_else(invalid)?,
             burst: burst.unwrap_or(0),
         })
+    }
+}
+
+fn zone_size(value: &[u8]) -> Option<(&str, usize)> {
+    let (name, size) = std::str::from_utf8(value.strip_prefix(b"zone=")?)
+        .ok()?
+        .split_once(':')?;
+    if name.is_empty()
+        || name.len() > 269
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+    {
+        return None;
+    }
+    let bytes = crate::proxy_pass::parse_size(size.as_bytes())?;
+    (bytes >= 8 * rustix::param::page_size()).then_some((name, bytes))
+}
+
+/// Binary-address zone shared by all listeners in a daemon.
+#[derive(Clone, Debug)]
+pub struct ConnectionZone {
+    /// Name used by `limit_conn` and compatible reloads.
+    pub name: String,
+    /// Memory budget for active clients.
+    pub bytes: usize,
+}
+
+/// Effective simultaneous request count per address.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LimitConn {
+    /// Index into the configured connection zones.
+    pub zone: usize,
+    /// Maximum concurrent requests per address.
+    pub maximum: u16,
+}
+
+pub(super) fn connection_zones(
+    nodes: &[Directive],
+    rates: &[RateZone],
+) -> Result<Vec<ConnectionZone>, ConfigError> {
+    let mut budget = 64 * 1024 * 1024 - rates.iter().map(|z| z.bytes).sum::<usize>();
+    let mut zones = Vec::new();
+    let mut names: HashSet<_> = rates.iter().map(|z| z.name.as_str()).collect();
+    for node in nodes.iter().filter(|n| n.name.value == b"limit_conn_zone") {
+        let invalid = || {
+            error(
+                node,
+                "use limit_conn_zone $binary_remote_addr zone=UNIQUE_NAME:SIZE in http",
+            )
+        };
+        let [key, spec] = node.arguments.as_slice() else {
+            return Err(invalid());
+        };
+        let (name, bytes) = zone_size(&spec.value).ok_or_else(invalid)?;
+        if node.children.is_some() || key.value != b"$binary_remote_addr" || !names.insert(name) {
+            return Err(invalid());
+        }
+        budget = budget.checked_sub(bytes).ok_or_else(|| {
+            error(
+                node,
+                "keep request and connection zones within 64 MiB total",
+            )
+        })?;
+        zones.push(ConnectionZone {
+            name: name.to_owned(),
+            bytes,
+        });
+    }
+    Ok(zones)
+}
+
+impl LimitConn {
+    pub(super) fn parse(node: &Directive, zones: &[ConnectionZone]) -> Result<Self, ConfigError> {
+        let invalid = || {
+            error(
+                node,
+                "use limit_conn NAME COUNT with a declared connection zone and a count from 1 to 65535",
+            )
+        };
+        let [name, maximum] = node.arguments.as_slice() else {
+            return Err(invalid());
+        };
+        if node.children.is_some() {
+            return Err(invalid());
+        }
+        let zone = zones
+            .iter()
+            .position(|z| z.name.as_bytes() == name.value)
+            .ok_or_else(invalid)?;
+        let maximum = crate::upstream::count(&maximum.value)
+            .and_then(|n| u16::try_from(n).ok())
+            .filter(|n| *n > 0)
+            .ok_or_else(invalid)?;
+        Ok(Self { zone, maximum })
     }
 }

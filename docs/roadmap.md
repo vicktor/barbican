@@ -343,7 +343,13 @@ rollback and renewal with Pebble. An external TLS key retained its bytes,
 owner, group and mode throughout the nginx differential.
 [ACME lifecycle](../tests/acme/site_templates.py) · [External custody](../tests/admin/secure_hsts.py)
 
-Phase 6 remains open for connection limits, authentication, service isolation
+The binary-address connection limit matched nginx 1.28 for an occupied HTTP/1
+request, an idle keep-alive socket, location override, trusted address,
+compatible reload and two simultaneous HTTP/2 streams. A flow-controlled
+stream held its slot across both listeners until cancellation.
+[Connection limits](../tests/compat/http_connection_limits.py)
+
+Phase 6 remains open for authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 
 ## Release requirements

@@ -171,6 +171,8 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "keepalive_time",
             "keepalive_timeout",
             "least_conn",
+            "limit_conn",
+            "limit_conn_zone",
             "limit_req",
             "limit_req_zone",
             "listen",

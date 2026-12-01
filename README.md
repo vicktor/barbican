@@ -28,6 +28,8 @@ Use `fastcgi_hide_header X-Powered-By;` in an HTTP, server or location block to 
 
 Preview `barbican secure DOMAIN --only php --dry-run` on a managed PHP, Laravel or WordPress site. It protects scripts under `uploads` URL directories and suppresses the PHP signature while preserving application field filters. [Protect a PHP application](docs/administration.md#protect-a-php-application)
 
+Use `limit_conn_zone` and `limit_conn` to cap active HTTP/1 requests and HTTP/2 streams per client address. Idle keep-alive sockets keep their connection without using a slot. [Connection limits](docs/configuration.md#concurrent-requests-per-client)
+
 The WordPress template serves PHP through the selected pool, blocks XML-RPC and PHP in uploads, and rate-limits the login per client. A real WordPress installation served its homepage and login through Barbican and nginx with the same configuration. [WordPress site](docs/administration.md#create-a-wordpress-site)
 
 A running Barbican daemon can create any of the seven site types with HTTPS in one command. For example, `barbican site new app.example.test --type php --root /srv/app/public --php-fpm /run/php/php-fpm.sock` provisions HTTP-01, redirects HTTP to the canonical hostname and serves the application over HTTP/2. Use `--dry-run` to preview it offline or `--staging` for Let’s Encrypt staging. A local Pebble comparison verified all 14 primary and alias names, renewal, rollback and recovery after interruption. nginx served the same files. [Create an HTTPS site](docs/administration.md#create-an-https-site) · [Phase 5 acceptance](docs/validation.md#phase-5-acceptance)

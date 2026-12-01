@@ -37,6 +37,7 @@
 | [033](033-managed-security-measures.md) | Undo an individual site security measure using feature-specific comments |
 | [034](034-shared-header-inheritance.md) | Share inherited response headers between browser policy and HSTS |
 | [035](035-permission-transactions.md) | Bind permission transactions and rollback to filesystem identity |
+| [036](036-concurrent-request-zones.md) | Hold per-client request slots through frontend delivery |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

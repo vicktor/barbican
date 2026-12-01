@@ -63,8 +63,8 @@ Startup always validates the complete serving configuration.
 | `keepalive_timeout` | Supported within the stated scope | Upstream context: close an idle origin socket after this interval. The frontend directive is unsupported. |
 | `large_client_header_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `least_conn` | Supported within the stated scope | Select an eligible upstream peer by active connections divided by weight. Weighted round robin breaks ties. Per-peer max_conns applies to primary and backup peers. |
-| `limit_conn` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `limit_conn_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `limit_conn` | Supported within the stated scope | One inherited rule per scope, 1 to 65535 active requests per client, default 503 rejection. Idle keep-alive sockets do not count. |
+| `limit_conn_zone` | Supported within the stated scope | HTTP-context named zones keyed by the binary remote address. Compatible reloads share active counts across listeners. |
 | `limit_req` | Supported within the stated scope | One inherited per-address limit per scope with default 503 rejection. Optional positive burst with nodelay. |
 | `limit_req_zone` | Supported within the stated scope | HTTP context, binary remote address key, bounded named zones, literal rates in requests per second or minute. |
 | `listen` | Supported within the stated scope | One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports ssl listeners with SNI, default_server, positive backlog, sndbuf and mandatory PROXY protocol v1/v2 preambles on plaintext sockets. Specify socket options on one listen declaration per address. |
