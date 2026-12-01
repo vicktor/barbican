@@ -35,4 +35,4 @@ SUMS
 )
 printf -v kernel_command '%q ' "${guest_args[@]}"
 printf -v php_command '%q ' "${php_args[@]}"
-vng -r "$kernel_dir/boot/vmlinuz-$release" --user "$(id -un)" -e "set -e; uname -r; $kernel_command && $php_command"
+timeout --kill-after=10s 6m vng -r "$kernel_dir/boot/vmlinuz-$release" --cpus 2 --memory 2G --user "$(id -un)" -e "set -e; uname -r; $kernel_command && $php_command"

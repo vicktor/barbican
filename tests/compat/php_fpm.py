@@ -53,7 +53,8 @@ php_admin_flag[expose_php] = off
 """)
     with subprocess.Popen([binary, "-F", "-y", conf], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as proc:
         try:
-            for _ in range(150):
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
                 if proc.poll() is not None:
                     raise RuntimeError(proc.stderr.read().decode())
                 if unix and Path(address).exists():
@@ -64,7 +65,9 @@ php_admin_flag[expose_php] = off
                             break
                 time.sleep(.025)
             else:
-                raise TimeoutError("PHP-FPM startup")
+                log = base / "fpm.log"
+                detail = log.read_text() if log.exists() else "no pool log yet"
+                raise TimeoutError(f"PHP-FPM failed to listen on {address}: {detail}")
             yield
         finally:
             proc.terminate()
