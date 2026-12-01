@@ -34,7 +34,7 @@ Startup always validates the complete serving configuration.
 | `error_page` | Supported within the stated scope | Special-response mappings in http, server and location. Local URI, named and HTTP(S) targets, multiple codes, = and =status overrides. |
 | `etag` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `events` | Supported within the stated scope | One top-level events block. The worker_connections setting is accepted with a notice. |
-| `expires` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `expires` | Supported within the stated scope | Literal access-time intervals, off, epoch and max. Applied to eligible response statuses in http, server and location. |
 | `fastcgi_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `fastcgi_index` | Supported within the stated scope | One literal .php index appended to a directory URI in a FastCGI location. |
 | `fastcgi_intercept_errors` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -45,6 +45,8 @@ Startup always validates the complete serving configuration.
 | `fastcgi_split_path_info` | Supported within the stated scope | The Debian PHP split expression, including the saved PATH_INFO pattern in snippets/fastcgi-php.conf. |
 | `geo` | Supported within the stated scope | HTTP CIDR tables using the effective client IP or a source variable. Longest IPv4/IPv6 prefix, literal results, default, include and delete. Results can supply HTTP maps, proxy headers and hash keys. |
 | `gzip*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `gzip_static` | Supported within the stated scope | Serve regular precompressed .gz siblings in static locations with off, on or always. |
+| `gzip_vary` | Supported within the stated scope | Emit Vary: Accept-Encoding for an available gzip_static on representation. |
 | `hash` | Supported within the stated scope | Weighted key hashing or consistent hashing in a named HTTP upstream. Keys combine literals, HTTP maps and supported request variables. Empty keys use weighted round robin. |
 | `http` | Supported within the stated scope | One top-level HTTP block containing static virtual servers. |
 | `http2` | Supported within the stated scope | on or off at http or server scope. TLS listeners negotiate HTTP/2 through ALPN. Cleartext h2c is outside this scope. |

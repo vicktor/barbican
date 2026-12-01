@@ -22,6 +22,8 @@ A running local daemon can install PHP and Laravel virtual hosts with `barbican 
 
 The site CLI also generates HTTP reverse-proxy, Python and permanent redirect configurations. A Python application can receive HTTP and WebSocket traffic over a Unix socket or TCP. [Proxy and redirect sites](docs/administration.md#create-a-proxy-or-redirect-site)
 
+`site new DOMAIN --type static --https off --root DIRECTORY` serves a static site with a seven-day cache lifetime for common assets. It negotiates existing gzip files with the client, including conditional and range requests. [Static site verification](tests/admin/static_site.py)
+
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
 and keyed `hash` with optional consistent placement. Peer settings include
 `max_conns`, `down` and `backup` for the supported algorithms. With weights 3:1 both daemons chose the same peer for every request,

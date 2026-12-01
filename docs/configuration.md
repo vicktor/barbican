@@ -964,3 +964,18 @@ Valid CGI headers and HTTP/1.x status lines are accepted. Duplicate cookies,
 status, binary bodies and HEAD lengths passed the nginx differential. The
 Python HTTP site template is for an application listening in HTTP mode.
 [Application gateway comparison](../tests/compat/application_gateways.py)
+
+## Precompressed static files and cache expiry
+
+`gzip_static on` checks for a regular `.gz` sibling beneath the selected
+root or alias. Requests eligible for gzip receive the compressed file with
+the public URI's content type. Range and validators apply to the selected
+bytes. `gzip_static always` serves the compressed sibling independently of
+the client's encoding preferences. `gzip_vary on` adds `Vary: Accept-Encoding`
+for a negotiable representation. These directives inherit across HTTP, server
+and location scopes. They read previously compressed files.
+
+`expires 7d` sets Expires and Cache-Control on eligible response statuses.
+Negative intervals set no-cache. A location can override an inherited expiry
+with `off`, `epoch` or `max`. The current parser accepts literal access-time
+intervals. [Differential test](../tests/admin/static_site.py)

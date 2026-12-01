@@ -10,7 +10,7 @@ curl --fail --location --proto '=https' --tlsv1.2 \
 printf '%s  %s\n' c6b5c6b086c0df9d3ca3ff5e084c1d0ef909e6038279c71c1c3e985f576ff76a "$reference_root/nginx.tar.gz" | sha256sum --check
 tar -xzf "$reference_root/nginx.tar.gz" -C "$reference_root"
 cd "$reference_root/nginx-1.28.0"
-./configure --prefix="$reference_root/runtime" --with-stream \
+./configure --prefix="$reference_root/runtime" --with-stream --with-http_gzip_static_module \
   --with-http_realip_module --with-http_ssl_module --with-http_v2_module --with-stream_ssl_module \
   --with-stream_ssl_preread_module
 make -j2

@@ -232,7 +232,12 @@ Direct uwsgi and SCGI passed GET, HEAD and binary POST over both Unix sockets
 and TCP with the same configuration as nginx. uWSGI 2.0.31 also executed a
 Python WSGI application through both servers. [Verification](../tests/compat/application_gateways.py)
 
-The phase gate still requires the static and WordPress templates and end-to-end
+The static site template passed gzip negotiation, cache expiry, identity and
+gzip ETags, HEAD, conditional requests, a byte range of compressed data and
+96 mixed concurrent requests on the Mac. Six HTTP templates have passed the
+nginx comparison. [Static differential](../tests/admin/static_site.py)
+
+The phase gate still requires the WordPress template and end-to-end
 checks for all seven site types with one-command automatic HTTPS and nginx
 configuration validation.
 

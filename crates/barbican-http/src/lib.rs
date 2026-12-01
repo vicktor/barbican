@@ -26,6 +26,7 @@ mod redirect;
 mod representation;
 mod returned;
 mod routing;
+mod static_policy;
 mod systemd;
 mod transport;
 use transport::Transport;
@@ -917,7 +918,14 @@ async fn serve_file(
     {
         // Origin-form paths start with '/', and a validated authority cannot contain '/'.
         let path = parts.uri.path_and_query().map_or("/", |pq| pq.as_str());
-        let key = site.routes.needs_host().then(|| format!("{host}{path}"));
+        let key = if site.routes.negotiates_gzip {
+            Some(format!(
+                "{}|{host}{path}",
+                u8::from(static_policy::accepts_gzip(&parts))
+            ))
+        } else {
+            site.routes.needs_host().then(|| format!("{host}{path}"))
+        };
         let group = site.pending.join(key.as_deref().unwrap_or(path));
         return group
             .get_or_init(|| read_response(parts, site, host, Some((Arc::clone(&group), key))))
@@ -1008,6 +1016,7 @@ async fn read_response(
         };
         (outcome, scope, issues) = result;
     };
+    static_policy::expires(site.routes.config.files()[scope].expires, &mut response);
     if !issues.0.is_empty() {
         response.extensions_mut().insert(issues);
     }

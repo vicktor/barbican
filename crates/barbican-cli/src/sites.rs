@@ -63,6 +63,20 @@ pub(super) fn parse(
 }
 
 impl New {
+    fn validate_backend(&self) -> std::result::Result<(), String> {
+        let valid = match self.app {
+            sites::Kind::Static => self.upstream.is_none() && self.pool.is_none(),
+            sites::Kind::Php | sites::Kind::Laravel => self.upstream.is_none(),
+            sites::Kind::Proxy | sites::Kind::Python | sites::Kind::Redirect => {
+                self.pool.is_none() && self.upstream.is_some()
+            }
+        };
+        if !valid {
+            return Err("select backend options for the requested application type".into());
+        }
+        Ok(())
+    }
+
     pub(super) fn parse(
         mut args: impl Iterator<Item = OsString>,
         opts: &mut Options,
@@ -96,6 +110,7 @@ impl New {
             match flag.to_str() {
                 Some("--type") => {
                     current.app = match value()?.to_str() {
+                        Some("static") => sites::Kind::Static,
                         Some("php") => sites::Kind::Php,
                         Some("laravel") => sites::Kind::Laravel,
                         Some("proxy") => sites::Kind::Proxy,
@@ -103,7 +118,7 @@ impl New {
                         Some("redirect") => sites::Kind::Redirect,
                         _ => {
                             return Err(
-                                "supported site types: php, laravel, python, proxy, redirect"
+                                "supported site types: static, php, laravel, python, proxy, redirect"
                                     .into(),
                             );
                         }
@@ -151,17 +166,10 @@ impl New {
         }
         if !typed || !plaintext {
             return Err(
-                "use site new DOMAIN --type php|laravel|python|proxy|redirect --https off [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
+                "use site new DOMAIN --type static|php|laravel|python|proxy|redirect --https off [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
             );
         }
-        let php = matches!(current.app, sites::Kind::Php | sites::Kind::Laravel);
-        if php && current.upstream.is_some()
-            || !php && (current.pool.is_some() || current.upstream.is_none())
-        {
-            return Err(
-                "use --php-fpm with PHP applications and --upstream with proxy or redirect".into(),
-            );
-        }
+        current.validate_backend()?;
         if matches!(current.app, sites::Kind::Laravel) {
             current.root.push("public");
         }

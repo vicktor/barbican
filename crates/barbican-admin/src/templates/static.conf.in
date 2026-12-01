@@ -1,0 +1,14 @@
+# barbican:begin site v1
+server {{
+    listen {listen};
+    server_name {names};
+    root "{root}";
+    index index.html;
+    gzip_static on;
+    gzip_vary on;
+    location ~ /\.(?!well-known(/|$)) {{ return 404; }}
+    location ~* \.(?:css|js|mjs|png|jpe?g|gif|webp|svg|ico|woff2?)$ {{
+        expires 7d;
+    }}
+}}
+# barbican:end site

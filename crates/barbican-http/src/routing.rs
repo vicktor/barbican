@@ -15,6 +15,7 @@ pub(super) struct Routes {
     pub(super) rewrites: RewriteMode,
     pub(super) has_real_ip: bool,
     pub(super) has_gateway: bool,
+    pub(super) negotiates_gzip: bool,
     pub(super) root_count: usize,
     fastcgi_caches: Arc<HashMap<String, Arc<super::fastcgi_cache::Cache>>>,
     pub(super) temp_dirs: Arc<HashMap<PathBuf, Arc<std::fs::File>>>,
@@ -84,7 +85,7 @@ impl RouteState<'_> {
 }
 
 pub(super) enum Target {
-    File(OpenedFile, HeaderValue),
+    File(OpenedFile, HeaderValue, bool),
     Directory(Vec<u8>, String),
     Return(super::StaticResponse),
     Gateway(Dispatch),
@@ -102,9 +103,13 @@ impl Target {
     fn directory(path: &RequestPath, query: &str) -> Self {
         Self::Directory(path.normalized(), query.to_owned())
     }
-    fn file(file: OpenedFile, config: &barbican_config::StaticFiles) -> Self {
+    pub(super) fn file(
+        file: OpenedFile,
+        config: &barbican_config::StaticFiles,
+        gzip: bool,
+    ) -> Self {
         let mime = config.content_type(file.extension.as_deref());
-        Self::File(file, mime)
+        Self::File(file, mime, gzip)
     }
 }
 
@@ -115,7 +120,11 @@ pub(super) struct Files {
 }
 
 impl Files {
-    fn open(&self, path: &RequestPath, server: &StaticServer) -> Result<OpenedFile, StaticError> {
+    pub(super) fn open(
+        &self,
+        path: &RequestPath,
+        server: &StaticServer,
+    ) -> Result<OpenedFile, StaticError> {
         let Some(alias) = &self.alias else {
             return self.root.open_path(path, &self.index);
         };
@@ -147,7 +156,7 @@ impl Files {
             .map_err(|error| issues.lookup(config, id, path, error))
     }
 
-    fn map_alias(
+    pub(super) fn map_alias(
         alias: &StaticAlias,
         path: &RequestPath,
         server: &StaticServer,
@@ -215,6 +224,10 @@ impl Routes {
         }
         Ok(Self {
             rewrites: RewriteMode::for_config(&config),
+            negotiates_gzip: config
+                .files()
+                .iter()
+                .any(|f| f.gzip_static == barbican_config::GzipStatic::On),
             has_real_ip: config.files().iter().any(|f| f.real_ip.enabled()),
             has_gateway: config
                 .files()
@@ -456,9 +469,14 @@ impl Routes {
                 match choose(rule, policy, path, &route.query, server, |p, e| {
                     issues.lookup(config, id, p, e)
                 })? {
-                    Choice::File(file, public) => {
+                    Choice::File(file, public, local) => {
                         *path = public;
-                        return static_error.map_or_else(|| Ok(Target::file(file, config)), Err);
+                        if let Some(error) = static_error {
+                            return Err(error);
+                        }
+                        return policy
+                            .static_target(path, Some((file, &local)), server, config, parts)
+                            .map_err(status);
                     }
                     Choice::Directory { public, local } => {
                         *path = public;
@@ -485,30 +503,36 @@ impl Routes {
             } else {
                 None
             };
-            if path.directory()
-                && (config.index_names().len() > 1
-                    || server.has_locations()
-                    || config.try_files.is_some()
-                    || !config.error_pages.is_empty())
-            {
+            if path.directory() && reselect_index(config, server) {
                 let name = policy.index_name(path, local.as_ref(), server, config, id, issues)?;
                 path.append_index(name).map_err(status)?;
                 route.select_uri()?;
                 continue;
             }
-            let file = if let Some(local) = local {
-                policy.root.open_path(&local, &policy.index)
+            let target = if let Some(local) = local {
+                policy
+                    .root
+                    .open_path(&local, &policy.index)
+                    .map(|file| Target::file(file, config, false))
             } else {
-                policy.open(path, server)
+                policy.static_target(path, None, server, config, parts)
             };
-            if matches!(file, Err(StaticError::Directory)) {
+            if matches!(target, Err(StaticError::Directory)) {
                 return Ok(Target::directory(path, &route.query));
             }
-            let file = file.map_err(|e| issues.lookup(config, id, path, e))?;
-            return static_error.map_or_else(|| Ok(Target::file(file, config)), Err);
+            let target = target.map_err(|e| issues.lookup(config, id, path, e))?;
+            return static_error.map_or(Ok(target), Err);
         }
         Err(StatusCode::INTERNAL_SERVER_ERROR)
     }
+}
+
+fn reselect_index(config: &barbican_config::StaticFiles, server: &StaticServer) -> bool {
+    config.index_names().len() > 1
+        || config.gzip_static != barbican_config::GzipStatic::Off
+        || server.has_locations()
+        || config.try_files.is_some()
+        || !config.error_pages.is_empty()
 }
 
 fn static_request_error(parts: &hyper::http::request::Parts) -> Option<StatusCode> {

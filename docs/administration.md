@@ -136,6 +136,16 @@ A later `cert issue` on this layout journals the configuration in
 `sites-available/` and preserves the same-name relative link in
 `sites-enabled/`. Nonstandard link targets fail before requesting issuance.
 
+### Create a static site
+
+Use `site new assets.example.test --type static --https off --root /srv/assets`
+with an existing root and a working index. The generated configuration serves
+`index.html`, denies hidden paths outside `.well-known`, and sets a seven-day
+expiry on common stylesheet, script, image and font extensions. Publish a
+regular `.gz` sibling alongside a file to enable negotiated compression. The
+template sets `gzip_vary on` so shared caches can distinguish representations.
+[Comparison against nginx](../tests/admin/static_site.py)
+
 ### Create a proxy or redirect site
 
 Use `site new api.example.test --type proxy --upstream 127.0.0.1:8000

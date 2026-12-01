@@ -5,7 +5,7 @@ use barbican_static::{MAX_PATH_BYTES, OpenedFile, RequestPath, StaticError};
 use hyper::StatusCode;
 
 pub(super) enum Choice {
-    File(OpenedFile, RequestPath),
+    File(OpenedFile, RequestPath, RequestPath),
     Directory {
         public: RequestPath,
         local: RequestPath,
@@ -80,7 +80,7 @@ pub(super) fn choose(
             match files.root.open_path(&local, &files.index) {
                 Ok(mut file) => {
                     file.extension = public.extension();
-                    return Ok(Choice::File(file, public));
+                    return Ok(Choice::File(file, public, local));
                 }
                 Err(StaticError::Forbidden)
                     if files.root.is_regular_file(&local).unwrap_or(false) =>

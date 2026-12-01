@@ -38,6 +38,8 @@ fn literal_path(path: &Path) -> Result<&str, Error> {
 /// Application type selected by site creation.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// Serve static assets with precompressed siblings and cache expiry.
+    Static,
     /// Serve verified PHP scripts and split path info.
     Php,
     /// Route Laravel through its public index.
@@ -115,6 +117,14 @@ pub fn render(
         ));
     }
     let root = literal_path(root)?;
+    if app == Kind::Static {
+        return Ok(format!(
+            include_str!("templates/static.conf.in"),
+            listen = listen,
+            names = names,
+            root = root
+        ));
+    }
     if matches!(app, Kind::Proxy | Kind::Python) {
         let local = destination.strip_prefix("unix:").unwrap_or(destination);
         let addr = if local.starts_with('/') {

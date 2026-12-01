@@ -187,6 +187,12 @@ type ErrorPages = Arc<HashMap<http::StatusCode, Arc<crate::ErrorPage>>>;
 /// Effective static settings at a server or location.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StaticFiles {
+    /// Precompressed file selection.
+    pub gzip_static: crate::GzipStatic,
+    /// Advertise available gzip representations to shared caches.
+    pub gzip_vary: bool,
+    /// Cache policy applied to eligible final responses.
+    pub expires: crate::Expires,
     /// Effective trusted client address policy.
     pub real_ip: crate::RealIp,
     /// Effective destinations for diagnostics raised while processing this location.
@@ -796,6 +802,9 @@ fn compile_locations(
         ));
     }
     files.push(StaticFiles {
+        expires: effective.expires.unwrap_or_default(),
+        gzip_static: effective.gzip_static.unwrap_or_default(),
+        gzip_vary: effective.gzip_vary.unwrap_or(false),
         real_ip: effective.real_ip.clone(),
         error_logs: effective.error_logs.clone().unwrap_or_default(),
         error_pages: effective.error_pages.clone().unwrap_or_default(),
@@ -896,6 +905,11 @@ fn settings(
                 b"uwsgi_pass" | b"uwsgi_param" | b"scgi_pass" | b"scgi_param"
             ) {
                 files.gateway.set(node, location.is_some(), &state.maps)?;
+            } else if matches!(
+                node.name.value.as_slice(),
+                b"expires" | b"gzip_static" | b"gzip_vary"
+            ) {
+                files.static_policy(node)?;
             } else if node.name.value == b"fastcgi_param" {
                 crate::fastcgi::param(
                     node,
@@ -1003,6 +1017,9 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    expires: Option<crate::Expires>,
+    gzip_static: Option<crate::GzipStatic>,
+    gzip_vary: Option<bool>,
     rewrite_steps: Vec<crate::RewriteStep>,
     real_ip: crate::RealIp,
     error_logs: Option<Arc<Vec<crate::ErrorLog>>>,
@@ -1112,6 +1129,9 @@ impl FileSettings {
 
     fn inherit(self, parent: &Self) -> Self {
         Self {
+            expires: self.expires.or(parent.expires),
+            gzip_static: self.gzip_static.or(parent.gzip_static),
+            gzip_vary: self.gzip_vary.or(parent.gzip_vary),
             real_ip: self.real_ip.inherit(&parent.real_ip),
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
             try_files: self.try_files,
@@ -1265,6 +1285,27 @@ impl FileSettings {
             names.push(String::from_utf8_lossy(name).into_owned());
         }
         Ok(())
+    }
+
+    fn static_policy(&mut self, node: &Directive) -> Result<(), ConfigError> {
+        match node.name.value.as_slice() {
+            b"expires" => set_once(
+                &mut self.expires,
+                crate::Expires::parse(node, argument(node)?)?,
+                node,
+            ),
+            b"gzip_vary" => set_flag(&mut self.gzip_vary, node),
+            b"gzip_static" => {
+                let mode = match argument(node)? {
+                    b"off" => crate::GzipStatic::Off,
+                    b"on" => crate::GzipStatic::On,
+                    b"always" => crate::GzipStatic::Always,
+                    _ => return Err(error(node, "use gzip_static off, on or always")),
+                };
+                set_once(&mut self.gzip_static, mode, node)
+            }
+            _ => Err(wrong_context(node)),
+        }
     }
 
     fn apply(

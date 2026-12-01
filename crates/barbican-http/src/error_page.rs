@@ -301,15 +301,23 @@ fn render(
     forced: Option<StatusCode>,
     handling_error: bool,
 ) -> Result<StaticResponse, Dispatch> {
-    Ok(match target {
+    let mut response = match target {
         Ok(Target::Gateway(dispatch)) => return Err(dispatch),
         Ok(Target::Return(response)) => response,
         Ok(Target::Directory(path, query)) => {
             redirect::directory(&path, Some(&query), &parts.method)
         }
-        Ok(Target::File(file, mime)) => {
-            representation::respond(&parts.headers, &parts.method, file, mime, forced)
-                .unwrap_or_else(|_| special(StatusCode::INTERNAL_SERVER_ERROR, &parts.method))
+        Ok(Target::File(file, mime, gzip)) => {
+            let mut response =
+                representation::respond(&parts.headers, &parts.method, file, mime, forced)
+                    .unwrap_or_else(|_| special(StatusCode::INTERNAL_SERVER_ERROR, &parts.method));
+            if gzip && matches!(response.status().as_u16(), 200 | 206) {
+                response.headers_mut().insert(
+                    hyper::header::CONTENT_ENCODING,
+                    HeaderValue::from_static("gzip"),
+                );
+            }
+            response
         }
         Err(status) if status.as_u16() >= 300 => {
             let mut response = special(status, &parts.method);
@@ -321,7 +329,18 @@ fn render(
             response
         }
         Err(status) => empty(status),
-    })
+    };
+    if parts
+        .extensions
+        .get::<crate::static_policy::VaryGzip>()
+        .is_some()
+    {
+        response.headers_mut().insert(
+            hyper::header::VARY,
+            HeaderValue::from_static("Accept-Encoding"),
+        );
+    }
+    Ok(response)
 }
 
 fn inherit_headers(mut prior: StaticResponse, response: &mut StaticResponse) {

@@ -571,6 +571,18 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "Inherited application parameters, the standard scgi_params include and if_not_empty. CONTENT_LENGTH is generated from the request body.",
     ),
     (
+        "expires",
+        "Literal access-time intervals, off, epoch and max. Applied to eligible response statuses in http, server and location.",
+    ),
+    (
+        "gzip_static",
+        "Serve regular precompressed .gz siblings in static locations with off, on or always.",
+    ),
+    (
+        "gzip_vary",
+        "Emit Vary: Accept-Encoding for an available gzip_static on representation.",
+    ),
+    (
         "fastcgi_pass",
         "Local PHP-FPM over an absolute Unix socket or numeric loopback TCP endpoint, directly or through a single-peer named group, in a location, with an explicit document root and validated SCRIPT_FILENAME.",
     ),
@@ -676,4 +688,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_sandbox barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_sandbox barbican_security_headers barbican_connect_allow";
