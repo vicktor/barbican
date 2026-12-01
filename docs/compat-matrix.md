@@ -20,7 +20,7 @@ Startup always validates the complete serving configuration.
 | `barbican_acme_email` | Supported (Barbican extension) | Barbican extension. Main context optional default contact mailbox for managed certificate operations. |
 | `barbican_compat` | Supported (Barbican extension) | Barbican extension. Main context, once. Accepts one of strict or lenient. |
 | `barbican_connect_allow` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `barbican_sandbox` | Supported (Barbican extension) | Main-context on/off. Linux static daemon confinement with Landlock and seccomp. Default off. |
+| `barbican_sandbox` | Supported (Barbican extension) | Main-context on/off. Linux daemon confinement for static sites and loopback TCP PHP-FPM with Landlock and seccomp. Default off. |
 | `barbican_security_headers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `brotli_static` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `client_body_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

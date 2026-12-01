@@ -41,6 +41,7 @@
 | [037](037-php-pool-write-subtrees.md) | Declare PHP pool write subtrees in a private per-site profile |
 | [038](038-http-basic-authentication.md) | Verify bcrypt htpasswd entries outside the routing and file-read workers |
 | [039](039-linux-static-sandbox.md) | Install Landlock and seccomp before serving static sites on Linux |
+| [040](040-sandbox-tcp-php-pools.md) | Grant configured TCP pool ports to confined PHP frontends |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

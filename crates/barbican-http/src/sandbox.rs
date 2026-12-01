@@ -1,7 +1,7 @@
 //! Process confinement is installed before creating runtime threads.
-use barbican_config::StaticConfig;
+use barbican_config::{FastcgiEndpoint, StaticConfig};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
@@ -17,6 +17,7 @@ enum Access {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Policy {
+    php_pools: BTreeSet<std::net::SocketAddr>,
     ipv4: bool,
     ipv6: bool,
     // Identify the kernel object as well as the name across HUP.
@@ -32,10 +33,10 @@ impl Policy {
             || config
                 .files()
                 .iter()
-                .any(|f| f.fastcgi.is_some() || f.proxy_pass.is_some() || f.gateway.is_some())
+                .any(|f| f.proxy_pass.is_some() || f.gateway.is_some())
         {
             return Err(io::Error::other(
-                "barbican_sandbox currently supports static sites; use external renewal and run application gateways separately",
+                "use external renewal and static or TCP PHP-FPM sites with barbican_sandbox",
             ));
         }
         if [
@@ -68,6 +69,16 @@ impl Policy {
         for f in config.files() {
             if let Some(root) = &f.root {
                 policy.add(root, Access::ReadTree)?;
+            }
+            if let Some(pass) = &f.fastcgi {
+                let FastcgiEndpoint::Tcp(address) = pass.endpoint else {
+                    return Err(io::Error::other(
+                        "use a numeric loopback PHP-FPM pool with barbican_sandbox; Unix sockets require a separate profile",
+                    ));
+                };
+                policy.ipv4 |= address.is_ipv4();
+                policy.ipv6 |= address.is_ipv6();
+                policy.php_pools.insert(address);
             }
             if let Some(auth) = &f.basic_auth {
                 policy.add(&auth.file, Access::ReadFile)?;

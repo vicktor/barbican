@@ -114,8 +114,20 @@ def exercise(args):
             (html / "unavailable.php").write_text(SCRIPT)
             expected = []
             with pool(args.php_fpm, base, addr, unix):
-                for binary in (args.nginx, args.barbican):
-                    cmd = [binary, "-p", str(base) + "/", "-c", config]
+                profiles = [(args.nginx, False), (args.barbican, False)]
+                if args.sandbox_tcp and not unix:
+                    profiles.append((args.barbican, True))
+                for binary, sandboxed in profiles:
+                    active = config
+                    if sandboxed:
+                        directory = base / "conf"
+                        shutil.copytree(SHARED, directory)
+                        shutil.copyfile(shared, directory / shared.name)
+                        active = directory / config.name
+                        shutil.copyfile(config, active)
+                    cmd = [binary, "-p", str(base) + "/", "-c", active]
+                    if sandboxed:
+                        cmd += ["-g", "barbican_sandbox on;"]
                     check = subprocess.run([*cmd, "-t"], capture_output=True)
                     assert check.returncode == 0, (binary, check.stderr)
                     cases = []
@@ -181,6 +193,8 @@ def exercise(args):
                     else:
                         for index, (actual, oracle) in enumerate(zip(cases, expected)):
                             assert actual == oracle, (index, actual, oracle)
+                        if sandboxed:
+                            print(f"Sandboxed TCP PHP-FPM: {len(cases)} application responses matched nginx.")
             print(f"PHP-FPM over {'Unix' if unix else 'TCP'}: {len(expected)} application responses matched nginx.")
 
         import php_keepalive
@@ -208,6 +222,7 @@ def exercise(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sandbox-tcp", action="store_true")
     for tool in ("barbican", "nginx", "php-fpm"):
         parser.add_argument("--" + tool, required=True, type=Path)
     exercise(parser.parse_args())

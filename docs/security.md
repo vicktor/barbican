@@ -114,8 +114,15 @@ tree. Reopen can create a fresh log after rotation. Restart when changing a
 granted directory or atomically replacing a credential granted as an individual
 file outside a read tree. A rejected reload preserves the active generation.
 
-This profile serves static HTTP and TLS with signal control. Use an external
+For PHP-FPM, configure a numeric loopback TCP pool. This requires Landlock ABI 4.
+The kernel restricts TCP destination ports and Barbican selects the configured
+loopback address. Restart the frontend when changing pool endpoints. Use a
+loopback-only network namespace if kernel enforcement of the destination IP is
+also required. PHP extensions and application file access belong to the separate
+PHP-FPM process. [TCP pool isolation](adr/040-sandbox-tcp-php-pools.md)
+
+This profile serves static HTTP, TLS and TCP PHP-FPM with signal control. Use an external
 renewal process and a foreground supervisor. The packaged notification and
-control-socket setup, proxying, PHP-FPM, online OCSP, in-process ACME and
+control-socket setup, HTTP proxying, Unix-domain PHP-FPM pools, online OCSP, in-process ACME and
 offline deployment probes require further sandbox profiles. Use a supervised
 restart for binary upgrades. [Permission model](adr/039-linux-static-sandbox.md)

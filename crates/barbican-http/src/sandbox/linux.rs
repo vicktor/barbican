@@ -1,7 +1,7 @@
 use super::{Access, Policy, fs, io};
 use landlock::{
-    ABI, Access as _, AccessFs, CompatLevel, Compatible, PathBeneath, PathFd, Ruleset, RulesetAttr,
-    RulesetCreatedAttr, RulesetStatus,
+    ABI, Access as _, AccessFs, AccessNet, CompatLevel, Compatible, NetPort, PathBeneath, PathFd,
+    Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus,
 };
 use nix::libc;
 use seccompiler::{BpfProgram, SeccompAction, SeccompFilter};
@@ -18,15 +18,34 @@ impl Policy {
                 "install barbican_sandbox before creating threads",
             ));
         }
+        self.restrict_thread()
+    }
+
+    fn restrict_thread(&self) -> io::Result<()> {
         let filter = syscalls(self)?;
+        let abi = if self.php_pools.is_empty() { 3 } else { 4 };
         let required =
-            |e| io::Error::other(format!("barbican_sandbox requires Landlock ABI 3: {e}"));
-        let mut rules = Ruleset::default()
+            |e| io::Error::other(format!("barbican_sandbox requires Landlock ABI {abi}: {e}"));
+        let mut builder = Ruleset::default()
             .set_compatibility(CompatLevel::HardRequirement)
             .handle_access(AccessFs::from_all(ABI::V3))
-            .map_err(required)?
-            .create()
             .map_err(required)?;
+        if !self.php_pools.is_empty() {
+            builder = builder
+                .handle_access(AccessNet::ConnectTcp)
+                .map_err(required)?;
+        }
+        let mut rules = builder.create().map_err(required)?;
+        for port in self
+            .php_pools
+            .iter()
+            .map(std::net::SocketAddr::port)
+            .collect::<std::collections::BTreeSet<_>>()
+        {
+            rules = rules
+                .add_rule(NetPort::new(port, AccessNet::ConnectTcp))
+                .map_err(required)?;
+        }
         for (path, (access, dev, ino)) in &self.paths {
             let rights = match access {
                 Access::ReadFile => AccessFs::ReadFile.into(),
@@ -155,6 +174,9 @@ fn syscalls(policy: &Policy) -> io::Result<BpfProgram> {
         .into_iter()
         .map(|n| (n, Vec::new())),
     );
+    if !policy.php_pools.is_empty() {
+        rules.insert(libc::SYS_connect, Vec::new());
+    }
     restrict_arguments(&mut rules, policy)?;
     // ENOSYS also lets libc fall back from clone3 to clone for pthread_create.
     let arch = std::env::consts::ARCH
@@ -245,5 +267,28 @@ mod tests {
         })
         .join()
         .map_err(|_| io::Error::other("seccomp test thread panicked"))?
+    }
+    #[test]
+    #[ignore = "requires native Linux with Landlock TCP port rules; exercised by Linux CI"]
+    fn php_pool_port_is_enforced_by_the_kernel() -> io::Result<()> {
+        let pool = TcpListener::bind(("127.0.0.1", 0))?;
+        let other = TcpListener::bind(("127.0.0.1", 0))?;
+        let allowed = pool.local_addr()?;
+        let unlisted = other.local_addr()?;
+        TcpStream::connect(unlisted)?;
+        let policy = Policy {
+            ipv4: true,
+            php_pools: [allowed].into(),
+            ..Policy::default()
+        };
+        std::thread::spawn(move || {
+            policy.restrict_thread()?;
+            TcpStream::connect(allowed)?;
+            let denied = TcpStream::connect(unlisted).unwrap_err();
+            assert_eq!(denied.raw_os_error(), Some(libc::EACCES));
+            Ok(())
+        })
+        .join()
+        .map_err(|_| io::Error::other("PHP port check thread panicked"))?
     }
 }

@@ -23,7 +23,9 @@ jobs:
       - run: cargo build --locked --workspace --release
       - name: Verify native static sandbox in the release build
         if: runner.os == 'Linux'
-        run: python3 tests/service/sandbox.py --barbican "$PWD/target/release/barbican"
+        run: |
+          python3 tests/service/sandbox.py --barbican "$PWD/target/release/barbican"
+          cargo test --locked -p barbican-http --lib sandbox::linux::tests::php_pool_port_is_enforced_by_the_kernel -- --ignored --exact
   msrv:
     runs-on: ubuntu-24.04
     steps:
@@ -162,7 +164,7 @@ jobs:
       - name: Compare SCGI and a real uWSGI application against nginx
         run: python3 tests/compat/application_gateways.py --uwsgi /usr/bin/uwsgi --uwsgi-plugin --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Compare direct PHP-FPM over Unix sockets and TCP with nginx
-        run: python3 tests/compat/php_fpm.py --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
+        run: python3 tests/compat/php_fpm.py --sandbox-tcp --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Compare WordPress login throttling, PHP paths and reload continuity
         run: python3 tests/admin/wordpress_site.py --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Install and roll back a generated PHP-FPM site
