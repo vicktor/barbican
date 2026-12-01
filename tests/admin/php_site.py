@@ -46,6 +46,10 @@ def exercise(args):
         available = base / 'sites-available/php.test.conf'
         link = base / 'sites-enabled/php.test.conf'
         args_new = new() + ['--aliases', 'www.php.test']
+        unsafe = args_new.copy()
+        unsafe[unsafe.index('--root')+1] = str(base)
+        cli(*unsafe, ok=False)
+        assert not state.exists()
         preview = cli(*args_new, '--dry-run')
         assert preview['action'] == 'would_create' and '+    root "' in preview['diff']
         assert not state.exists() and not available.exists() and not link.is_symlink()

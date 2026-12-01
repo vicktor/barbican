@@ -38,23 +38,34 @@ struct Deployment {
     next: Option<i64>,
 }
 
-fn outside_content(config: &barbican_config::StaticConfig, paths: &[&Path]) -> Result<()> {
-    for files in config.files() {
-        let Some(root) = &files.root else { continue };
-        let root = root.canonicalize()?;
-        for path in paths {
-            let canonical = if path.exists() {
-                path.canonicalize()?
-            } else {
-                path.parent()
-                    .ok_or("missing private directory parent")?
-                    .canonicalize()?
-                    .join(path.file_name().ok_or("missing private directory name")?)
-            };
-            if canonical.starts_with(&root) {
-                return Err("keep private administration state and certificates outside every document root and alias".into());
-            }
+pub(crate) fn protect_root(root: &Path, paths: &[&Path]) -> Result<()> {
+    let root = root.canonicalize()?;
+    for path in paths {
+        let canonical = if path.try_exists()? {
+            path.canonicalize()?
+        } else {
+            path.parent()
+                .ok_or("missing private directory parent")?
+                .canonicalize()?
+                .join(path.file_name().ok_or("missing private directory name")?)
+        };
+        if canonical.starts_with(&root) || root.starts_with(&canonical) {
+            return Err("keep private administration state, configuration and certificates outside every document root and alias".into());
         }
+    }
+    Ok(())
+}
+
+pub(crate) fn outside_content(
+    config: &barbican_config::StaticConfig,
+    paths: &[&Path],
+) -> Result<()> {
+    for root in config
+        .files()
+        .iter()
+        .filter_map(|files| files.root.as_deref())
+    {
+        protect_root(root, paths)?;
     }
     Ok(())
 }

@@ -189,6 +189,28 @@ impl Endpoint {
     }
 }
 
+fn preflight(opts: &Options, req: &New) -> Result<barbican_config::StaticConfig> {
+    let doc = crate::load_config(opts)?;
+    let config = barbican_config::compile_static(&doc.directives, &opts.prefix)?;
+    let private =
+        ["sites-available", "sites-enabled", "managed-certificates"].map(|p| opts.prefix.join(p));
+    let mut paths: Vec<_> = private.iter().map(PathBuf::as_path).collect();
+    paths.push(&req.state);
+    paths.extend(doc.sources.iter().map(|s| s.path.as_path()));
+    paths.extend(
+        config
+            .listeners()
+            .iter()
+            .flat_map(|l| l.tls.iter().map(|id| id.key.as_path())),
+    );
+    crate::managed::protect_root(&req.root, &paths)?;
+    crate::managed::outside_content(&config, &paths)?;
+    if !req.root.is_dir() {
+        return Err("document root is not an accessible directory".into());
+    }
+    Ok(config)
+}
+
 pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
     let text = sites::php(&req.names, &req.root, req.listen, &req.pool)?;
     let name = &req.names[0];
@@ -213,6 +235,7 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
+    let config = preflight(opts, req)?;
     let mut journal = if req.dry {
         None
     } else {
@@ -222,10 +245,6 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
         j.ensure_ready()?;
     }
     let pending = barbican_admin::creation_pending(&opts.prefix, &changes)?;
-    let config = crate::load_static(opts)?;
-    if !req.root.is_dir() {
-        return Err("document root is not an accessible directory".into());
-    }
     if pending
         && config
             .listeners()
