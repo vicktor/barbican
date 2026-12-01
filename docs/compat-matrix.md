@@ -117,7 +117,7 @@ Startup always validates the complete serving configuration.
 | `ssl_certificate_key` | Supported within the stated scope | One matching absolute PEM key path in the same server. |
 | `ssl_ciphers` | Supported within the stated scope | Explicit colon-separated TLS 1.2 ECDHE RSA/ECDSA AES-GCM and ChaCha20-Poly1305 suite names, inherited from http or overridden per server. |
 | `ssl_client_certificate` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `ssl_dhparam` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `ssl_dhparam` | Accepted and ignored | One parameter file in http or server. Emits a notice. Barbican uses ECDHE and does not open the finite-field DH file. |
 | `ssl_prefer_server_ciphers` | Supported within the stated scope | Select server or client cipher order on the TLS virtual server. |
 | `ssl_preread` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_protocols` | Supported within the stated scope | TLSv1.2 and TLSv1.3 at http or server scope. The socket default server controls version negotiation. |

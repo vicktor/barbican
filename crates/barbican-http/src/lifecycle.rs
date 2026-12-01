@@ -45,7 +45,11 @@ impl Generation {
         }
         let logs = Arc::new(Logs::open(&config)?);
         for warning in config.warnings() {
-            tracing::warn!(source = %warning.span, "{}", warning.message);
+            if warning.severity == barbican_config::compatibility::Severity::Notice {
+                tracing::info!(source = %warning.span, "{}", warning.message);
+            } else {
+                tracing::warn!(source = %warning.span, "{}", warning.message);
+            }
         }
         let pid_path = config.pid_path.clone();
         let sites = Routes::open(config)?

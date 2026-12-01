@@ -25,6 +25,7 @@
 | [021](021-uri-rewrite-dispatch.md) | Distinguish location selection from URI internal redirects |
 | [022](022-persistent-administration-formats.md) | Store transaction snapshots and per-CA ACME accounts in separate versioned records |
 | [023](023-local-administration-control.md) | Authenticate local administration requests and acknowledge the active generation |
+| [024](024-http-challenge-leases.md) | Serve HTTP-01 proofs within configured virtual hosts for the lifetime of an authenticated local connection |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

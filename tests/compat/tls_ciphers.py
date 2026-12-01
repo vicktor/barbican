@@ -23,11 +23,14 @@ def exercise(binary, name, algorithm):
         args = [str(binary), "-p", str(base) + "/", "-c", "site.conf"]
         config = base / "site.conf"
         common = f"listen 127.0.0.1:{port} ssl; root html; ssl_certificate {cert}; ssl_certificate_key {key}; "
-        config.write_text(f"events {{}} http {{ ssl_ciphers {aes256}:{aes128}; ssl_prefer_server_ciphers on; "
+        dh = Path(__file__).resolve().parents[1] / "configs/certbot/ssl-dhparams.pem"
+        config.write_text(f"events {{}} http {{ ssl_dhparam {dh}; ssl_ciphers {aes256}:{aes128}; ssl_prefer_server_ciphers on; "
                           f"server {{ {common} server_name default.test; }} "
-                          f"server {{ {common} server_name client.test; ssl_prefer_server_ciphers off; }} "
+                          f"server {{ {common} server_name client.test; ssl_dhparam {dh}; ssl_prefer_server_ciphers off; }} "
                           f"server {{ {common} server_name chacha.test; ssl_ciphers {chacha}; }} }}")
-        subprocess.run([*args, "-t"], check=True, capture_output=True, timeout=5)
+        check = subprocess.run([*args, "-t"], check=True, capture_output=True, timeout=5)
+        if name == "barbican":
+            assert check.stderr.count(b"finite-field DH parameter file") == 2
         with running(args + (["-g", "daemon off;"] if name == "nginx" else []), port):
             for host, expected in (("default.test", aes256), ("client.test", aes128), ("chacha.test", chacha)):
                 for offer, version, want in ((f"{aes128}:{aes256}:{chacha}", ssl.TLSVersion.TLSv1_2, expected),
@@ -45,8 +48,17 @@ def exercise(binary, name, algorithm):
                             assert error.reason in ("SSLV3_ALERT_HANDSHAKE_FAILURE", "TLS_ALERT_HANDSHAKE_FAILURE"), error
                             actual = None
                     assert actual == want, (name, host, offer, version, actual, want)
+        configured = config.read_text()
+        for declaration in ("ssl_dhparam;", f"ssl_dhparam {dh} {dh};",
+                            f"ssl_dhparam {dh}; ssl_dhparam {dh};", f"location / {{ ssl_dhparam {dh}; }}"):
+            config.write_text(configured.replace(f"server_name client.test; ssl_dhparam {dh};",
+                                                 f"server_name client.test; {declaration}"))
+            rejected = subprocess.run([*args, "-t"], capture_output=True, timeout=5)
+            assert rejected.returncode and b"ssl_dhparam" in rejected.stderr, rejected.stderr
+        config.write_text(configured.replace(str(dh), str(base / "absent-dh.pem")))
+        missing = subprocess.run([*args, "-t"], capture_output=True, timeout=5)
+        assert (missing.returncode == 0) == (name == "barbican"), missing.stderr
         if name == "barbican":
-            configured = config.read_text()
             for unsupported in ("HIGH", "AES128-SHA", "UNKNOWN", f"{aes128}:RC4"):
                 config.write_text(configured.replace(f"{aes256}:{aes128}", unsupported))
                 error = subprocess.run([*args, "-t"], capture_output=True, timeout=5)

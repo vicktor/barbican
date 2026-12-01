@@ -145,6 +145,8 @@ The daemon now answers status and reload requests over a bounded Unix socket. Th
 
 The native client now publishes HTTP-01 proofs through the running daemon’s Unix socket. Local Pebble issued, renewed and revoked through a shared HTTP listener with an empty webroot. The integration test verified both virtual hosts, a reload that removed the participating name, and recovery of normal routing when the lease closed. [Daemon challenge test](../tests/acme/daemon_http.py)
 
+Certbot’s `ssl_dhparam` directive is accepted with a notice. A local comparison used the same DH parameters and all 18 TLS negotiations per server, and checked rejection of duplicate, misplaced and malformed declarations. nginx requires the file on a TLS listener. Barbican uses ECDHE and leaves the path unopened. [Cipher and DH parameter comparison](../tests/compat/tls_ciphers.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

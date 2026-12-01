@@ -197,12 +197,12 @@ impl StaticFiles {
 pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig, ConfigError> {
     let (_, diagnostics) = compatibility::classify(nodes, true)?;
     if let Some(error) = diagnostics
-        .into_iter()
+        .iter()
         .find(|d| d.severity == compatibility::Severity::Error)
     {
-        return Err(ConfigError::new(error.message, error.span));
+        return Err(ConfigError::new(error.message.clone(), error.span.clone()));
     }
-    compile_optional(nodes, prefix)?.ok_or_else(|| {
+    let mut config = compile_optional(nodes, prefix)?.ok_or_else(|| {
         let span = nodes.first().map_or_else(
             || initial_span(Arc::new(PathBuf::from("<configuration>"))),
             |node| node.name.span.clone(),
@@ -211,7 +211,9 @@ pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig
             "no HTTP server configured; add an http block containing one static server",
             span,
         )
-    })
+    })?;
+    config.warnings.extend(diagnostics);
+    Ok(config)
 }
 
 #[derive(Default)]
@@ -310,6 +312,7 @@ pub(crate) fn compile_optional(
             b"ssl_protocols",
             b"ssl_ciphers",
             b"ssl_prefer_server_ciphers",
+            b"ssl_dhparam",
         ],
         None,
         &mut state,
@@ -342,6 +345,7 @@ pub(crate) fn compile_optional(
                 b"ssl_protocols",
                 b"ssl_ciphers",
                 b"ssl_prefer_server_ciphers",
+                b"ssl_dhparam",
             ],
             None,
             &mut state,

@@ -85,6 +85,8 @@ Set `ssl_protocols TLSv1.3;` in `http` or the default server to require TLS 1.3.
 
 For TLS 1.2, `ssl_ciphers` accepts explicit ECDHE-ECDSA and ECDHE-RSA suites using AES-128-GCM, AES-256-GCM or ChaCha20-Poly1305. Set `ssl_prefer_server_ciphers on;` to use the configured order. Both directives inherit from `http` and can be overridden per SNI server. [Cipher comparison](tests/compat/tls_ciphers.py)
 
+Barbican accepts `ssl_dhparam FILE;` in `http` and `server` and emits a notice. The supported ECDHE suites do not use that file. The TLS comparison covers Certbot’s parameter file and checks the different result for a missing file. [nginx comparison](tests/compat/tls_ciphers.py)
+
 After renewing a certificate, use `-s reload` to publish the new pair. Both servers finished a 1 MiB download over the old connection, and both retained the last valid certificate when a later reload supplied a mismatched key. [Rotation test](tests/compat/tls_reload.py)
 
 Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against local Pebble with Barbican serving the challenges. The same Certbot client revoked the renewed certificate. [ACME integration test](tests/acme/certbot_webroot.py) Certbot also passed issuance, forced renewal and revocation on Let’s Encrypt staging through an existing nginx webroot. [Public staging result](docs/validation.md#public-http-01-staging-reference)

@@ -55,6 +55,11 @@ pub fn registry() -> Vec<Entry> {
         note: "Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only.",
     }).collect();
     entries.push(Entry {
+        name: "ssl_dhparam",
+        status: Status::Ignored,
+        note: "One parameter file in http or server. Emits a notice. Barbican uses ECDHE and does not open the finite-field DH file.",
+    });
+    entries.push(Entry {
         name: "worker_processes",
         status: Status::Ignored,
         note: "Main context, once. Accepts auto or one nonnegative integer. Emits a notice.",
@@ -171,7 +176,7 @@ fn visit(
     lenient: bool,
     output: &mut Vec<Diagnostic>,
 ) -> Result<(), ConfigError> {
-    let mut worker_setting_seen = false;
+    let mut ignored_setting_seen = false;
     for node in nodes {
         let name = node.name.value.as_slice();
         if name == b"include" {
@@ -189,7 +194,10 @@ fn visit(
             }
             continue;
         }
-        let ignored = matches!(name, b"worker_processes" | b"worker_connections");
+        let ignored = matches!(
+            name,
+            b"worker_processes" | b"worker_connections" | b"ssl_dhparam"
+        );
         if matches!(name, b"map" | b"geo") {
             if parent != Some(b"http") {
                 output.push(Diagnostic {
@@ -225,10 +233,14 @@ fn visit(
             continue;
         }
         let message = if ignored {
-            validate_worker_setting(node, parent, worker_setting_seen)?;
-            worker_setting_seen = true;
-            "accepted but ignored; does not configure workers or enforce a connection limit"
-                .to_owned()
+            validate_ignored_setting(node, parent, ignored_setting_seen)?;
+            ignored_setting_seen = true;
+            if name == b"ssl_dhparam" {
+                "accepted but ignored; ECDHE does not use a finite-field DH parameter file"
+            } else {
+                "accepted but ignored; does not configure workers or enforce a connection limit"
+            }
+            .to_owned()
         } else if name == b"load_module"
             || name == b"mail"
             || name.starts_with(b"lua_")
@@ -263,7 +275,7 @@ fn visit(
     Ok(())
 }
 
-fn validate_worker_setting(
+fn validate_ignored_setting(
     node: &Directive,
     parent: Option<&[u8]>,
     seen: bool,
@@ -271,6 +283,8 @@ fn validate_worker_setting(
     let is_processes = node.name.value == b"worker_processes";
     let (name, allowed) = if is_processes {
         ("worker_processes", parent.is_none())
+    } else if node.name.value == b"ssl_dhparam" {
+        ("ssl_dhparam", matches!(parent, Some(b"http" | b"server")))
     } else {
         ("worker_connections", parent == Some(b"events"))
     };
@@ -291,7 +305,7 @@ fn validate_worker_setting(
     if seen {
         return Err(error(format!("\"{name}\" directive is duplicate")));
     }
-    if is_processes && argument.value == b"auto" {
+    if name == "ssl_dhparam" || (is_processes && argument.value == b"auto") {
         return Ok(());
     }
     let number = std::str::from_utf8(&argument.value)
@@ -557,4 +571,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn stub_status proxy_cache* proxy_ssl_* fastcgi_pass fastcgi_param fastcgi_index fastcgi_split_path_info fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param ssl_session_cache ssl_session_timeout ssl_session_tickets ssl_stapling ssl_stapling_verify ssl_trusted_certificate ssl_client_certificate ssl_verify_client ssl_dhparam stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_acme barbican_acme_email barbican_sandbox barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn stub_status proxy_cache* proxy_ssl_* fastcgi_pass fastcgi_param fastcgi_index fastcgi_split_path_info fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param ssl_session_cache ssl_session_timeout ssl_session_tickets ssl_stapling ssl_stapling_verify ssl_trusted_certificate ssl_client_certificate ssl_verify_client stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_acme barbican_acme_email barbican_sandbox barbican_security_headers barbican_connect_allow";
