@@ -275,6 +275,10 @@ pub(super) fn request_options(
                 .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?,
             ProxyHeaderValue::Map(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
             ProxyHeaderValue::Origin => pass.host.as_bytes().to_vec(),
+            ProxyHeaderValue::Protocol(field) => parts
+                .extensions
+                .get::<Arc<crate::proxy_protocol::Addresses>>()
+                .map_or_else(Vec::new, |p| p.value(*field)),
             ProxyHeaderValue::OriginalRemote => {
                 match parts.extensions.get::<crate::real_ip::Identity>() {
                     Some(identity) => identity.peer.to_string().into_bytes(),

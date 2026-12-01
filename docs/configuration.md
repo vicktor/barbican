@@ -707,5 +707,23 @@ location may establish the client if the server did not. The effective
 address supplies combined logs, upstream placement and `$remote_addr`.
 Use `$realip_remote_addr` in an upstream header to retain the transport
 peer. Each keep-alive request starts with its own transport identity.
-Numeric header values may include a port. Forwarded ports, hostname-based
-trust declarations and the PROXY protocol header source remain pending.
+Numeric header values may include a port. Forwarded HTTP client port variables and hostname-based trust declarations
+remain pending.
+
+### Load balancers using PROXY protocol
+
+Add `proxy_protocol` to an HTTP listen address to require one connection
+preamble. Every virtual server on that socket uses the same wire format.
+Ordinary HTTP requires a separate listen address. To adopt the advertised
+client IP, configure `set_real_ip_from` for the load balancer and use
+`real_ip_header proxy_protocol;` in the desired scope.
+
+Barbican reads text TCP4/TCP6 and binary v2 STREAM IPv4/IPv6 endpoints.
+UNKNOWN and LOCAL continue without endpoint metadata. A complete preamble
+must fit in the initial read, capped at 4096 bytes. Extra binary TLVs are
+consumed as part of the preamble. TLV variables remain pending.
+
+Upstream request headers can use `$proxy_protocol_addr`, `$proxy_protocol_port`,
+`$proxy_protocol_server_addr` and `$proxy_protocol_server_port`. These
+variables report the load balancer's claims regardless of trust. The effective
+client address changes only after the configured transport trust check.

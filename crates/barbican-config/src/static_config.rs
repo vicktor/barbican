@@ -33,6 +33,8 @@ pub struct StaticConfig {
 pub struct StaticListener {
     /// Local address including port.
     pub listen: SocketAddr,
+    /// Require a PROXY protocol preamble on every connection.
+    pub proxy_protocol: bool,
     /// Explicit socket send buffer in bytes.
     pub send_buffer: Option<usize>,
     /// Explicit maximum queue of pending TCP connections.
@@ -393,6 +395,7 @@ fn server_listeners(
                 default: None,
                 send_buffer: None,
                 listen_backlog: None,
+                proxy_protocol: false,
                 names: Names::default(),
                 servers: Vec::new(),
             });
@@ -402,6 +405,7 @@ fn server_listeners(
             return Err(error(child, "declare each listen address once per server"));
         }
         let endpoint = &mut listeners[idx];
+        endpoint.proxy_protocol |= options.proxy_protocol;
         if explicit {
             set_once(&mut endpoint.default, endpoint.servers.len(), child)?;
         }
@@ -525,6 +529,7 @@ fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
 
 #[derive(Default)]
 struct SocketOptions {
+    proxy_protocol: bool,
     send_buffer: Option<usize>,
     backlog: Option<i32>,
 }
@@ -545,6 +550,8 @@ fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, SocketOptions),
     for flag in flags {
         if flag.value == b"default_server" && !default {
             default = true;
+        } else if flag.value == b"proxy_protocol" && !options.proxy_protocol {
+            options.proxy_protocol = true;
         } else if let Some(value) = flag.value.strip_prefix(b"backlog=") {
             options.backlog = Some(
                 std::str::from_utf8(value)
@@ -573,7 +580,7 @@ fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, SocketOptions),
         } else {
             return Err(error(
                 node,
-                "use one loopback address with optional default_server, backlog=number and sndbuf=size",
+                "use one loopback address with optional default_server, proxy_protocol, backlog=number and sndbuf=size",
             ));
         }
     }

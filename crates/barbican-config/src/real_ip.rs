@@ -42,6 +42,7 @@ impl Network {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Source {
+    Protocol,
     Forwarded,
     Field(HeaderName),
 }
@@ -50,10 +51,7 @@ impl Source {
     pub(crate) fn parse(node: &Directive, word: &[u8]) -> Result<Self, ConfigError> {
         match word {
             b"X-Forwarded-For" => Ok(Self::Forwarded),
-            b"proxy_protocol" => Err(error(
-                node,
-                "use an HTTP header until PROXY protocol is enabled",
-            )),
+            b"proxy_protocol" => Ok(Self::Protocol),
             _ => HeaderName::from_bytes(word)
                 .map(Self::Field)
                 .map_err(|_| error(node, "use a literal HTTP client-address header name")),
@@ -101,7 +99,12 @@ impl RealIp {
 
     /// Select a forwarded numeric address by walking from the trusted transport end.
     #[must_use]
-    pub fn client(&self, peer: IpAddr, headers: &HeaderMap) -> Option<IpAddr> {
+    pub fn client(
+        &self,
+        peer: IpAddr,
+        headers: &HeaderMap,
+        protocol: Option<IpAddr>,
+    ) -> Option<IpAddr> {
         let nets = self.networks.as_ref()?;
         let default = Source::Field(HeaderName::from_static("x-real-ip"));
         let source = self.source.as_ref().unwrap_or(&default);
@@ -128,6 +131,9 @@ impl RealIp {
             true
         };
         match source {
+            Source::Protocol => {
+                return protocol.filter(|_| nets.iter().any(|net| net.contains(peer)));
+            }
             Source::Forwarded => {
                 let values = headers
                     .get_all("x-forwarded-for")

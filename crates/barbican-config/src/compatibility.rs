@@ -337,7 +337,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "real_ip_header",
-        "Select the HTTP header containing the client address. Defaults to X-Real-IP. X-Forwarded-For supports repeated fields; custom fields use their first value.",
+        "Select the HTTP header containing the client address, or proxy_protocol for the advertised source on a trusted connection. Defaults to X-Real-IP. X-Forwarded-For supports repeated fields; custom fields use their first value.",
     ),
     (
         "real_ip_recursive",
@@ -501,7 +501,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "listen",
-        "One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports default_server, positive backlog and sndbuf. Specify socket options on one listen declaration per address.",
+        "One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports default_server, positive backlog, sndbuf and mandatory PROXY protocol v1/v2 preambles. Specify socket options on one listen declaration per address.",
     ),
     (
         "server_name",

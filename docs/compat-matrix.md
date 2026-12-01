@@ -62,7 +62,7 @@ Startup always validates the complete serving configuration.
 | `limit_conn_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `listen` | Supported within the stated scope | One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports default_server, positive backlog and sndbuf. Specify socket options on one listen declaration per address. |
+| `listen` | Supported within the stated scope | One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports default_server, positive backlog, sndbuf and mandatory PROXY protocol v1/v2 preambles. Specify socket options on one listen declaration per address. |
 | `load_module` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `location` | Supported within the stated scope | Exact, longest prefix, ^~ and ordered ~ or ~* regex matches, including nested locations. Named locations are internal targets for try_files and error_page. |
 | `log_format` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -96,7 +96,7 @@ Startup always validates the complete serving configuration.
 | `proxy_temp_path` | Supported within the stated scope | Temporary directory relative to prefix or absolute, optionally with one to three numeric directory levels. |
 | `proxy_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `quic` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `real_ip_header` | Supported within the stated scope | Select the HTTP header containing the client address. Defaults to X-Real-IP. X-Forwarded-For supports repeated fields; custom fields use their first value. |
+| `real_ip_header` | Supported within the stated scope | Select the HTTP header containing the client address, or proxy_protocol for the advertised source on a trusted connection. Defaults to X-Real-IP. X-Forwarded-For supports repeated fields; custom fields use their first value. |
 | `real_ip_recursive` | Supported within the stated scope | Walk the address chain from the trusted end when enabled, or take the last address when disabled. |
 | `recursive_error_pages` | Supported within the stated scope | Enable bounded error-page chaining in http, server or location. Defaults to off. |
 | `return` | Supported within the stated scope | Unconditional server/location responses, redirect URLs and connection close (444). Supports request URI, host, scheme, query and method variables on bodyless requests. |

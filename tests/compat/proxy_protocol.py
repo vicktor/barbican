@@ -9,6 +9,7 @@ from pathlib import Path
 import socket
 import struct
 import tempfile
+import time
 
 from proxy_retries import origins
 from static_http import running
@@ -80,7 +81,12 @@ http {{
             with socket.create_connection((peer, port), timeout=3) as sock:
                 for i, host in enumerate(["trusted", "ordinary", "trusted"]):
                     request = f"GET / HTTP/1.1\r\nHost: {host}\r\n\r\n".encode()
-                    sock.sendall((header if i == 0 else b"") + request)
+                    if i == 0 and header.startswith(b"PROXY TCP6"):
+                        sock.sendall(header)
+                        time.sleep(0.01)
+                        sock.sendall(request)
+                    else:
+                        sock.sendall((header if i == 0 else b"") + request)
                     response = HTTPResponse(sock)
                     response.begin()
                     observed = json.loads(response.read())

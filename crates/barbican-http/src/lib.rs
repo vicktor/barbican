@@ -12,6 +12,7 @@ mod pending;
 mod pool;
 mod proxy;
 mod proxy_body;
+mod proxy_protocol;
 mod ranges;
 mod real_ip;
 mod redirect;
@@ -184,6 +185,32 @@ async fn serve_connection(
     mut draining: watch::Receiver<()>,
 ) {
     let mut pending = Vec::with_capacity(1024);
+    let metadata = if site.routes.listener().proxy_protocol {
+        // Allocate the preamble buffer only for listeners that consume it.
+        let Ok(value) = Box::pin(proxy_protocol::receive(
+            &mut stream,
+            &mut pending,
+            &mut draining,
+        ))
+        .await
+        else {
+            return;
+        };
+        value
+    } else {
+        None
+    };
+    serve_requests(stream, site, peer, draining, pending, metadata).await;
+}
+
+async fn serve_requests(
+    mut stream: TcpStream,
+    site: Arc<Site>,
+    peer: IpAddr,
+    mut draining: watch::Receiver<()>,
+    mut pending: Vec<u8>,
+    metadata: Option<Arc<proxy_protocol::Addresses>>,
+) {
     let mut http = http1::Builder::new();
     http.half_close(true)
         .timer(TokioTimer::new())
@@ -228,6 +255,9 @@ async fn serve_connection(
         let mut sent = access::Sent::default();
         let timing = site.routes.has_proxy.then(exchange::Timing::new);
         let service = service_fn(|mut request: Request<Incoming>| {
+            if let Some(value) = &metadata {
+                request.extensions_mut().insert(Arc::clone(value));
+            }
             if let Some(timing) = &timing {
                 timing.attach(request.extensions_mut());
                 request.extensions_mut().insert(peer);
@@ -399,7 +429,7 @@ async fn read_request_head(
     draining: &mut watch::Receiver<()>,
     first: bool,
 ) -> Result<Option<(usize, usize)>, StatusCode> {
-    if first {
+    if first && pending.is_empty() {
         tokio::select! {
             biased;
             _ = draining.changed() => return Ok(None),

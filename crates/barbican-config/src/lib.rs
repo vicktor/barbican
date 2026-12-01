@@ -18,7 +18,7 @@ pub use error_page::{ErrorPage, ErrorStatus};
 mod http_map;
 pub use http_map::{HttpMaps, MapSession};
 mod proxy_header;
-pub use proxy_header::{ProxyHeader, ProxyHeaderValue};
+pub use proxy_header::{ProxyHeader, ProxyHeaderValue, ProxyProtocolField};
 mod proxy_temp;
 pub use proxy_temp::ProxyTempPath;
 mod proxy_retry;

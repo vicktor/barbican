@@ -12,6 +12,19 @@ pub struct ProxyHeader {
     pub value: ProxyHeaderValue,
 }
 
+/// Endpoint component from a listener's PROXY preamble.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProxyProtocolField {
+    /// Advertised client address.
+    Source,
+    /// Advertised client port.
+    SourcePort,
+    /// Advertised server address.
+    Destination,
+    /// Advertised server port.
+    DestinationPort,
+}
+
 /// Compiled value of a `proxy_set_header` declaration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProxyHeaderValue {
@@ -25,6 +38,8 @@ pub enum ProxyHeaderValue {
     Origin,
     /// Peer IP address in `$remote_addr`.
     Remote,
+    /// Advertised endpoint read from this connection.
+    Protocol(ProxyProtocolField),
     /// Original transport peer before applying trusted real IP headers.
     OriginalRemote,
     /// Raw IP address octets.
@@ -104,6 +119,12 @@ impl ProxyHeaderValue {
                         .all(|b| b.is_ascii_alphanumeric() || *b == b'_') =>
             {
                 ProxyHeaderValue::Argument(v[4..].to_vec())
+            }
+            Some(b"proxy_protocol_addr") => Self::Protocol(ProxyProtocolField::Source),
+            Some(b"proxy_protocol_port") => Self::Protocol(ProxyProtocolField::SourcePort),
+            Some(b"proxy_protocol_server_addr") => Self::Protocol(ProxyProtocolField::Destination),
+            Some(b"proxy_protocol_server_port") => {
+                Self::Protocol(ProxyProtocolField::DestinationPort)
             }
             Some(b"realip_remote_addr") => ProxyHeaderValue::OriginalRemote,
             Some(b"remote_addr") => ProxyHeaderValue::Remote,

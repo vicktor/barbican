@@ -992,9 +992,10 @@ with changed headers.
 
 ### HTTP listener PROXY protocol
 
-The nginx 1.28.0 reference accepted text and binary preambles carrying
+On macOS and Debian arm64, both nginx 1.28.0 and Barbican accepted text and binary preambles carrying
 IPv4 and IPv6 endpoints, a binary header with an extra TLV, text UNKNOWN
 and binary LOCAL. Eighteen HTTP requests reused the six connections.
+A text IPv6 preamble sent in a separate write also worked.
 The origin saw constant connection metadata while the selected virtual
 server determined whether to adopt the claimed client. An HTTP request
 without a preamble on the designated port closed before a response.

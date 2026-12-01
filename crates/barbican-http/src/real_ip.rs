@@ -25,7 +25,14 @@ impl Identity {
     pub(super) fn apply(policy: &RealIp, parts: &mut Parts) {
         if let Some(identity) = parts.extensions.get::<Self>()
             && identity.client.get().is_none()
-            && let Some(address) = policy.client(identity.peer, &parts.headers)
+            && let Some(address) = policy.client(
+                identity.peer,
+                &parts.headers,
+                parts
+                    .extensions
+                    .get::<Arc<crate::proxy_protocol::Addresses>>()
+                    .map(|a| a.source),
+            )
         {
             let _ = identity.client.set(address);
             parts.extensions.insert(address);
