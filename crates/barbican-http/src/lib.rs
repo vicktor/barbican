@@ -99,11 +99,7 @@ pub fn check_access_logs(config: &StaticConfig) -> io::Result<()> {
 fn tls_listener(
     listener: &barbican_config::StaticListener,
 ) -> io::Result<Option<barbican_tls::TlsAcceptor>> {
-    listener
-        .tls
-        .as_ref()
-        .map(|(cert, key)| barbican_tls::listener(cert, key).map_err(io::Error::other))
-        .transpose()
+    barbican_tls::listener(listener).map_err(io::Error::other)
 }
 
 /// Check each TLS certificate/key pair through the same loader used at startup and reload.

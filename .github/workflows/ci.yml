@@ -48,7 +48,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y iproute2 libpcre2-dev libssl-dev zlib1g-dev
       - run: sh scripts/build-nginx-reference.sh "$RUNNER_TEMP/nginx-reference" > "$RUNNER_TEMP/nginx-build.log" 2>&1
       - run: cargo build --locked --bin barbican
-      - run: python3 tests/compat/tls_sni.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"
+      - run: python3 tests/compat/tls_sni.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/tls_http.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/config_syntax.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"
       - run: python3 tests/compat/binary_upgrade.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"

@@ -62,7 +62,7 @@ Startup always validates the complete serving configuration.
 | `limit_conn_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `listen` | Supported within the stated scope | One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports dedicated ssl listeners, default_server, positive backlog, sndbuf and mandatory PROXY protocol v1/v2 preambles on plaintext sockets. Specify socket options on one listen declaration per address. |
+| `listen` | Supported within the stated scope | One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports ssl listeners with SNI, default_server, positive backlog, sndbuf and mandatory PROXY protocol v1/v2 preambles on plaintext sockets. Specify socket options on one listen declaration per address. |
 | `load_module` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `location` | Supported within the stated scope | Exact, longest prefix, ^~ and ordered ~ or ~* regex matches, including nested locations. Named locations are internal targets for try_files and error_page. |
 | `log_format` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -113,7 +113,7 @@ Startup always validates the complete serving configuration.
 | `set` | Supported within the stated scope | Assign request-local variables in server and location rewrite order. Values can feed conditions, returns, map, geo, proxy_set_header and hash keys. |
 | `set_real_ip_from` | Supported within the stated scope | Trust numeric IPv4 and IPv6 transport peers or CIDRs in http, server and location. A local list replaces inherited networks. |
 | `split_clients` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `ssl_certificate` | Supported within the stated scope | One absolute PEM chain path on a dedicated TLS loopback listener. |
+| `ssl_certificate` | Supported within the stated scope | One absolute PEM chain per server on a TLS loopback listener; SNI selects the certificate. |
 | `ssl_certificate_key` | Supported within the stated scope | One matching absolute PEM key path in the same server. |
 | `ssl_ciphers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_client_certificate` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

@@ -513,7 +513,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "ssl_certificate",
-        "One absolute PEM chain path on a dedicated TLS loopback listener.",
+        "One absolute PEM chain per server on a TLS loopback listener; SNI selects the certificate.",
     ),
     (
         "ssl_certificate_key",
@@ -521,7 +521,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "listen",
-        "One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports dedicated ssl listeners, default_server, positive backlog, sndbuf and mandatory PROXY protocol v1/v2 preambles on plaintext sockets. Specify socket options on one listen declaration per address.",
+        "One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports ssl listeners with SNI, default_server, positive backlog, sndbuf and mandatory PROXY protocol v1/v2 preambles on plaintext sockets. Specify socket options on one listen declaration per address.",
     ),
     (
         "server_name",

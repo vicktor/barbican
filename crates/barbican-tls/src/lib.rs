@@ -49,11 +49,7 @@ fn pem(path: &Path) -> Result<Zeroizing<Vec<u8>>, Error> {
     read().map_err(|e| Error::Read(path.into(), e))
 }
 
-/// Prepare an HTTP/1.1 TLS 1.2/1.3 endpoint and verify the certificate/key pair.
-///
-/// # Errors
-/// Returns an error before publication if the chain or key cannot be loaded.
-pub fn listener(cert: &Path, key: &Path) -> Result<TlsAcceptor, Error> {
+fn certificate(cert: &Path, key: &Path) -> Result<Arc<rustls::sign::CertifiedKey>, Error> {
     let invalid = || Error::Invalid(cert.into());
     let chain = CertificateDer::pem_slice_iter(&pem(cert)?)
         .collect::<Result<Vec<_>, _>>()
@@ -63,13 +59,59 @@ pub fn listener(cert: &Path, key: &Path) -> Result<TlsAcceptor, Error> {
         rustls::crypto::aws_lc_rs::sign::any_supported_type(&key).map_err(|_| invalid())?;
     let certified = rustls::sign::CertifiedKey::new(chain, signer);
     certified.keys_match().map_err(|_| invalid())?;
+    Ok(Arc::new(certified))
+}
+
+struct Certificates {
+    names: barbican_config::StaticListener,
+    keys: Vec<Arc<rustls::sign::CertifiedKey>>,
+}
+
+impl std::fmt::Debug for Certificates {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Certificates")
+            .field("count", &self.keys.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl rustls::server::ResolvesServerCert for Certificates {
+    fn resolve(
+        &self,
+        hello: rustls::server::ClientHello<'_>,
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+        let name = hello
+            .server_name()
+            .map(|name| name.trim_end_matches('.').to_ascii_lowercase());
+        let index = self.names.server_index(name.as_deref()).ok()?;
+        self.keys.get(index).cloned()
+    }
+}
+
+/// Prepare an HTTP/1.1 TLS 1.2/1.3 endpoint and verify each configured certificate/key pair.
+///
+/// # Errors
+/// Returns an error before publication if a chain or key cannot be loaded.
+pub fn listener(endpoint: &barbican_config::StaticListener) -> Result<Option<TlsAcceptor>, Error> {
+    let Some((first, _)) = endpoint.tls.first() else {
+        return Ok(None);
+    };
+    let keys = endpoint
+        .tls
+        .iter()
+        .map(|(cert, key)| certificate(cert, key))
+        .collect::<Result<Vec<_>, _>>()?;
+    let resolver = Certificates {
+        names: endpoint.clone(),
+        keys,
+    };
     let mut config = ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_safe_default_protocol_versions()
-    .map_err(|_| invalid())?
+    .map_err(|_| Error::Invalid(first.clone()))?
     .with_no_client_auth()
-    .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(certified)));
+    .with_cert_resolver(Arc::new(resolver));
     config.alpn_protocols.push(b"http/1.1".to_vec());
-    Ok(TlsAcceptor::from(Arc::new(config)))
+    Ok(Some(TlsAcceptor::from(Arc::new(config))))
 }

@@ -33,8 +33,8 @@ pub struct StaticConfig {
 pub struct StaticListener {
     /// Local address including port.
     pub listen: SocketAddr,
-    /// Absolute certificate chain and key paths for an encrypted listener.
-    pub tls: Option<(PathBuf, PathBuf)>,
+    /// Absolute certificate chain and key paths in virtual server order on a TLS socket.
+    pub tls: Vec<(PathBuf, PathBuf)>,
     /// Require a PROXY protocol preamble on every connection.
     pub proxy_protocol: bool,
     /// Explicit socket send buffer in bytes.
@@ -103,12 +103,19 @@ impl StaticListener {
     /// # Errors
     /// Returns a PCRE2 error when a match exceeds its execution budget.
     pub fn server(&self, host: &str) -> Result<&StaticServer, pcre2::Error> {
-        let index = if self.multiple_servers() {
-            self.names.select(host, self.default.unwrap_or(0))?
-        } else {
-            0
-        };
-        Ok(&self.servers[index])
+        Ok(&self.servers[self.server_index(Some(host))?])
+    }
+
+    /// Select a virtual server index, using the configured default for an absent name.
+    ///
+    /// # Errors
+    /// Returns a PCRE2 error when the name match exceeds its execution budget.
+    pub fn server_index(&self, host: Option<&str>) -> Result<usize, pcre2::Error> {
+        let default = self.default.unwrap_or(0);
+        match host {
+            Some(host) if self.multiple_servers() => self.names.select(host, default),
+            _ => Ok(default),
+        }
     }
 }
 
@@ -437,7 +444,7 @@ fn server_listeners(
             listeners.push(StaticListener {
                 listen,
                 default: None,
-                tls: None,
+                tls: Vec::new(),
                 send_buffer: None,
                 listen_backlog: None,
                 proxy_protocol: false,
@@ -451,21 +458,24 @@ fn server_listeners(
         }
         let endpoint = &mut listeners[idx];
         if options.ssl {
-            if options.proxy_protocol || !endpoint.servers.is_empty() {
+            if options.proxy_protocol || (endpoint.tls.is_empty() && !endpoint.servers.is_empty()) {
                 return Err(error(
                     child,
-                    "use a dedicated TLS socket without proxy_protocol",
+                    "use ssl on each declaration of this socket without proxy_protocol",
                 ));
             }
-            endpoint.tls = Some(pair.clone().ok_or_else(|| {
+            endpoint.tls.push(pair.clone().ok_or_else(|| {
                 error(
                     child,
                     "configure ssl_certificate and ssl_certificate_key in the server",
                 )
             })?);
             encrypted = true;
-        } else if endpoint.tls.is_some() {
-            return Err(error(child, "use a dedicated TLS socket for this server"));
+        } else if !endpoint.tls.is_empty() {
+            return Err(error(
+                child,
+                "use ssl on each declaration of this TLS socket",
+            ));
         }
         endpoint.proxy_protocol |= options.proxy_protocol;
         if explicit {
