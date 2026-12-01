@@ -10,6 +10,9 @@ use std::{
 };
 use tokio::runtime::Runtime;
 
+mod change;
+pub(super) use change::ChangeSite;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(super) struct New {
@@ -33,6 +36,9 @@ pub(super) fn parse(
     let op = args.next().ok_or("expected site new, list or show")?;
     let name = match op.to_str() {
         Some("new") => return Ok(Action::NewSite(Box::new(New::parse(args, opts)?))),
+        Some(op @ ("enable" | "disable" | "remove")) => {
+            return Ok(Action::SiteChange(ChangeSite::parse(op, args, opts)?));
+        }
         Some("list") => None,
         Some("show") => Some(
             args.next()
@@ -171,6 +177,7 @@ fn present(path: &Path) -> std::io::Result<bool> {
 
 pub(crate) struct Endpoint {
     addr: SocketAddr,
+    tls: Vec<SocketAddr>,
     names: Vec<String>,
 }
 
@@ -192,7 +199,14 @@ impl Endpoint {
                 .map(|d| d.arguments.as_slice())
                 .ok_or("missing site setting")
         };
-        let [addr] = values(b"listen".as_slice())? else {
+        let Some(addr) = children
+            .iter()
+            .filter(|d| d.name.value == b"listen")
+            .find_map(|d| match d.arguments.as_slice() {
+                [addr] => Some(addr),
+                _ => None,
+            })
+        else {
             return Err("invalid site listen address".into());
         };
         let addr = std::str::from_utf8(&addr.value)?.parse()?;
@@ -203,7 +217,12 @@ impl Endpoint {
         if names.first().map(String::as_str) != path.file_stem().and_then(|s| s.to_str()) {
             return Err("site snapshot hostname differs from filename".into());
         }
-        Ok(Self { addr, names })
+        let tls = children
+            .iter()
+            .filter(|d| d.name.value == b"listen" && d.arguments.iter().any(|w| w.value == b"ssl"))
+            .map(|d| Ok(std::str::from_utf8(&d.arguments[0].value)?.parse()?))
+            .collect::<Result<_>>()?;
+        Ok(Self { addr, tls, names })
     }
 
     pub(crate) fn check(
@@ -241,17 +260,43 @@ impl Endpoint {
                 rt.block_on(barbican_tls::probe::status(self.addr, name, "/", None))?;
             }
         }
+        for address in &self.tls {
+            let listener = config.listeners().iter().find(|l| l.listen == *address);
+            for name in &self.names {
+                let selected = listener
+                    .and_then(|l| l.named_server(name))
+                    .is_some_and(|s| s.primary_name.eq_ignore_ascii_case(primary.as_bytes()));
+                if selected != enabled {
+                    return Err("TLS site activation differs from the selected virtual host".into());
+                }
+                if enabled {
+                    let listener = listener.ok_or("missing TLS listener")?;
+                    let idx = listener.server_index(Some(name))?;
+                    let id = listener.tls.get(idx).ok_or("missing TLS site identity")?;
+                    rt.block_on(barbican_tls::probe::health(
+                        *address,
+                        name,
+                        "/",
+                        Some(&id.certificate),
+                    ))?;
+                }
+            }
+        }
         Ok(())
     }
 }
 
-fn preflight(opts: &Options, req: &New) -> Result<barbican_config::StaticConfig> {
+pub(crate) fn protected_config(
+    opts: &Options,
+    state: &Path,
+    root: Option<&Path>,
+) -> Result<barbican_config::StaticConfig> {
     let doc = crate::load_config(opts)?;
     let config = barbican_config::compile_static(&doc.directives, &opts.prefix)?;
     let private =
         ["sites-available", "sites-enabled", "managed-certificates"].map(|p| opts.prefix.join(p));
     let mut paths: Vec<_> = private.iter().map(PathBuf::as_path).collect();
-    paths.push(&req.state);
+    paths.push(state);
     paths.extend(doc.sources.iter().map(|s| s.path.as_path()));
     paths.extend(
         config
@@ -260,11 +305,11 @@ fn preflight(opts: &Options, req: &New) -> Result<barbican_config::StaticConfig>
             .flat_map(|l| l.tls.iter().map(|id| id.key.as_path())),
     );
     crate::managed::outside_content(&config, &paths)?;
-    if req.app != sites::Kind::Redirect {
-        crate::managed::protect_root(&req.root, &paths)?;
-    }
-    if req.app != sites::Kind::Redirect && !req.root.is_dir() {
-        return Err("document root is not an accessible directory".into());
+    if let Some(root) = root {
+        crate::managed::protect_root(root, &paths)?;
+        if !root.is_dir() {
+            return Err("document root is not an accessible directory".into());
+        }
     }
     Ok(config)
 }
@@ -298,7 +343,11 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let config = preflight(opts, req)?;
+    let config = protected_config(
+        opts,
+        &req.state,
+        (req.app != sites::Kind::Redirect).then_some(req.root.as_path()),
+    )?;
     let mut journal = if req.dry {
         None
     } else {
@@ -341,14 +390,7 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
         "would_create"
     };
     let diff = if pending {
-        format!(
-            "--- /dev/null\n+++ {}\n@@ -0,0 +1,{} @@\n{}--- /dev/null\n+++ {} (symlink)\n@@ -0,0 +1 @@\n+{}\n",
-            available.display(),
-            text.lines().count(),
-            format_args!("+{}\n", text.trim_end_matches('\n').replace('\n', "\n+")),
-            enabled.display(),
-            target.display()
-        )
+        creation_diff(&available, &enabled, &target, &text)
     } else {
         String::new()
     };
@@ -367,6 +409,17 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn creation_diff(available: &Path, enabled: &Path, target: &Path, text: &str) -> String {
+    format!(
+        "--- /dev/null\n+++ {}\n@@ -0,0 +1,{} @@\n{}--- /dev/null\n+++ {} (symlink)\n@@ -0,0 +1 @@\n+{}\n",
+        available.display(),
+        text.lines().count(),
+        format_args!("+{}\n", text.trim_end_matches('\n').replace('\n', "\n+")),
+        enabled.display(),
+        target.display()
+    )
 }
 
 pub(super) fn inventory(prefix: &Path, name: Option<&str>, json: bool) -> Result<()> {

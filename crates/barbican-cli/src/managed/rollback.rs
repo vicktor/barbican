@@ -98,20 +98,43 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
     let mut journal = Journal::open_existing(&req.state, &opts.prefix)?;
     let mut profiles = BTreeMap::new();
     let mut paths = Vec::new();
-    let mut sites = Vec::new();
+    let mut sites = BTreeMap::new();
+    let mut links = Vec::new();
     let record = journal.inspect_rollback(&req.id, |path, before, after| {
         if let Some(profile) = profile_for(&opts.prefix, path, before, after).map_err(invalid)? {
             profiles.insert(profile.names[0].clone(), profile);
         }
+        if path.parent() == Some(Path::new("sites-enabled")) {
+            let name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| invalid("invalid site name"))?;
+            links.push(barbican_admin::sites::name(name)?);
+        }
+        let source = if after.is_empty() { before } else { after };
         if path.parent() == Some(Path::new("sites-available"))
-            && before.is_empty()
-            && after.starts_with(b"# barbican:begin site v1\n")
+            && source.starts_with(b"# barbican:begin site v1\n")
+            && (before.is_empty() || after.is_empty())
         {
-            sites.push(crate::sites::Endpoint::snapshot(path, after).map_err(invalid)?);
+            let name = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| invalid("invalid site name"))?;
+            sites.insert(
+                name.to_owned(),
+                crate::sites::Endpoint::snapshot(path, source).map_err(invalid)?,
+            );
         }
         paths.push(path.to_string_lossy().into_owned());
         Ok(())
     })?;
+    for name in links {
+        if let std::collections::btree_map::Entry::Vacant(slot) = sites.entry(name) {
+            let path = Path::new("sites-available").join(format!("{}.conf", slot.key()));
+            let (bytes, _) = barbican_admin::sites::configuration(&opts.prefix, slot.key())?;
+            slot.insert(crate::sites::Endpoint::snapshot(&path, &bytes)?);
+        }
+    }
     let status = if record.status == Status::RolledBack {
         "unchanged"
     } else if req.dry {
@@ -145,12 +168,13 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
                     return verify::generation(&rt, opts, &req.socket, &peer.instance, &affected)
                         .map_err(invalid);
                 }
+                crate::sites::protected_config(opts, &req.state, None).map_err(invalid)?;
                 let config =
                     verify::reload(&rt, opts, &req.socket, &peer.instance).map_err(invalid)?;
                 for profile in &affected {
                     verify::probe(&rt, &config, &opts.prefix, profile).map_err(invalid)?;
                 }
-                for endpoint in &sites {
+                for endpoint in sites.values() {
                     endpoint.check(&rt, &config, opts).map_err(invalid)?;
                 }
                 Ok(())

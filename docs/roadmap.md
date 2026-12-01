@@ -214,6 +214,10 @@ dotfiles returned 404. CI uses the dependency-free front-controller fixture.
 
 Generated HTTP proxy and redirect sites passed both configuration checks. The differential checked POST bytes, the original target and forwarded headers at the origin, and the 308 Location including the encoded query. [Comparison](../tests/admin/http_sites.py)
 
+Site enable, disable and remove passed live activation, idempotence, dry-run,
+and rollback checks. An incorrect TLS alias restored the disabled state.
+Removal preserved unmanaged content by refusing the operation.
+
 The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
 site templates with automatic HTTPS and nginx configuration validation.
 

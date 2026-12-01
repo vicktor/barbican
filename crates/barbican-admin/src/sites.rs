@@ -1,6 +1,6 @@
 //! Render standalone nginx site files from validated operator input.
 use crate::Error;
-pub use crate::sites_inventory::{Site, inventory};
+pub use crate::sites_inventory::{Site, configuration, inventory};
 use std::{net::SocketAddr, path::Path};
 
 /// Canonical site name suitable for DNS, an nginx token and a filename.

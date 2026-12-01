@@ -89,6 +89,14 @@ Both commands inspect disk without starting the daemon or creating history.
 The output identifies the enable link and the generated site marker. An
 unexpected link target fails inspection.
 
+`site enable NAME` and `site disable NAME` toggle the standard enable link
+while preserving the available file. `site remove NAME` removes the link and
+the managed file. It refuses to delete unmanaged text outside the site block.
+Certificate files and profiles have their own lifecycle. These operations
+support dry-run, JSON and the same journal rollback as creation. Activation
+checks the HTTP route and verifies the configured TLS leaf for each alias on
+every explicit TLS listener. A failed check restores the preceding activation.
+
 The HTTP PHP template is available on a running daemon. Its configuration prefix
 must contain trusted `sites-available/` and `sites-enabled/` directories and
 include `sites-enabled/*.conf` in the `http` block. Supply an existing public root

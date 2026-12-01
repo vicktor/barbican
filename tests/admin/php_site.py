@@ -122,6 +122,52 @@ def exercise(args):
         with running([*nginx, '-g', 'daemon off;'],listen):
             check_app()
         with patch.dict(os.environ, env), running(web, listen):
+            def change(op, *flags, ok=True):
+                return cli('site',op,'php.test','--json',*flags,ok=ok)
+            original = available.read_bytes()
+            assert change('disable','--dry-run')['action']=='would_disable' and link.is_symlink()
+            disabled=change('disable')
+            assert disabled['action']=='disabled' and available.read_bytes()==original and not link.is_symlink()
+            assert change('disable')['action']=='unchanged' and request('php.test','/')==(200,b'fallback')
+            cli('rollback',disabled['id'],'--json')
+            check_app()
+            change('disable')
+            enabled=change('enable')
+            assert enabled['action']=='enabled'
+            check_app()
+            cli('rollback',enabled['id'],'--json')
+            assert not link.is_symlink()
+            change('enable')
+            available.write_bytes(original+b'# unmanaged tail\n')
+            change('remove',ok=False)
+            assert available.read_bytes()==original+b'# unmanaged tail\n' and link.is_symlink()
+            available.write_bytes(original)
+            removed=change('remove')
+            assert removed['action']=='removed' and not available.exists() and not link.is_symlink()
+            assert change('remove')['action']=='unchanged'
+            cli('rollback',removed['id'],'--json')
+            assert available.read_bytes()==original and link.is_symlink()
+            check_app()
+            # A healthy HTTP route alone cannot activate a broken TLS identity.
+            change('disable')
+            secure_port=port()
+            cert,key=base/'site.pem',base/'site.key'
+            def identity(sans):
+                subprocess.run(['openssl','req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256',
+                                '-nodes','-days','1','-subj','/CN=php.test','-addext',f'subjectAltName={sans}',
+                                '-keyout',key,'-out',cert],check=True,capture_output=True)
+            identity('DNS:php.test')
+            tls=(f'server {{\n    listen 127.0.0.1:{secure_port} ssl;\n'
+                 f'    ssl_certificate "{cert}";\n    ssl_certificate_key "{key}";').encode()
+            available.write_bytes(original.replace(b'server {',tls,1))
+            change('enable',ok=False)
+            assert not link.is_symlink()
+            identity('DNS:php.test,DNS:www.php.test')
+            assert change('enable')['action']=='enabled'
+            check_app()
+            change('disable')
+            available.write_bytes(original)
+            change('enable')
             cli('rollback',installed['id'],'--json')
             assert not available.exists() and not link.is_symlink()
             assert request('php.test','/') == (200,b'fallback')

@@ -106,3 +106,29 @@ pub fn inventory(prefix: &Path, selected: Option<&str>) -> Result<Vec<Site>, Err
     }
     Ok(rows)
 }
+
+/// Read the protected ordinary configuration file for a site operation.
+///
+/// # Errors
+/// Returns an error for untrusted directories, links, special files, or oversize content.
+pub fn configuration(
+    prefix: &Path,
+    site: &str,
+) -> Result<(zeroize::Zeroizing<Vec<u8>>, u32), Error> {
+    let root = File::from(open(prefix, DIRECTORY, Mode::empty())?);
+    image::trusted(&root)?;
+    let relative = Path::new("sites-available").join(format!("{}.conf", sites::name(site)?));
+    let meta = root.metadata()?;
+    let (stamp, bytes) =
+        image::Target::open(&root, &relative, (meta.dev(), meta.ino()))?.capture()?;
+    match stamp {
+        image::Stamp::File { uid, mode, .. }
+            if (uid == 0 || uid == rustix::process::geteuid().as_raw()) && mode & 0o022 == 0 =>
+        {
+            Ok((bytes, mode))
+        }
+        _ => Err(Error::Invalid(
+            "expected a protected ordinary site configuration",
+        )),
+    }
+}

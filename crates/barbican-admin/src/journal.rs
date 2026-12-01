@@ -368,6 +368,20 @@ impl Journal {
         &mut self,
         changes: &[Change],
         expected: &[ExpectedFile<'_>],
+        verify: impl FnMut() -> Result<(), Error>,
+    ) -> Result<Option<Record>, Error> {
+        self.apply_with_links(changes, expected, &[], verify)
+    }
+
+    /// Check existing file contents and exact symlink destinations before staging.
+    ///
+    /// # Errors
+    /// Fails for conflicting file edits, replaced links or an unsuccessful transaction.
+    pub fn apply_with_links(
+        &mut self,
+        changes: &[Change],
+        expected: &[ExpectedFile<'_>],
+        links: &[(&Path, &Path)],
         mut verify: impl FnMut() -> Result<(), Error>,
     ) -> Result<Option<Record>, Error> {
         if changes.len() > 128 {
@@ -408,6 +422,11 @@ impl Journal {
                 }
             {
                 return Err(Error::Invalid("managed file changed since planning"));
+            }
+            if let Some((_, dest)) = links.iter().find(|(path, _)| *path == change.path)
+                && !matches!(&before, Stamp::Link {target,..} if target.as_slice()==dest.as_os_str().as_bytes())
+            {
+                return Err(Error::Invalid("site enable link changed since planning"));
             }
             let after = desired(&change.desired, &before)?;
             if before == after {

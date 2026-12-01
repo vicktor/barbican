@@ -35,6 +35,7 @@ pub enum Action {
         name: Option<String>,
         json: bool,
     },
+    SiteChange(crate::sites::ChangeSite),
     Admin(String),
 }
 

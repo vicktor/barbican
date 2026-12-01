@@ -1,0 +1,207 @@
+//! Change site activation without replacing operator-owned config or link targets.
+use super::{Endpoint, Options, OsString, Path, PathBuf, Result, json, sites, verify};
+use barbican_admin::{Change, Desired, ExpectedFile, Journal};
+use std::fmt::Write;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Operation {
+    Enable,
+    Disable,
+    Remove,
+}
+
+pub(crate) struct ChangeSite {
+    name: String,
+    operation: Operation,
+    state: PathBuf,
+    socket: PathBuf,
+    dry: bool,
+    json: bool,
+}
+
+impl ChangeSite {
+    pub(super) fn parse(
+        op: &str,
+        mut args: impl Iterator<Item = OsString>,
+        opts: &mut Options,
+    ) -> std::result::Result<Self, String> {
+        let name = args
+            .next()
+            .and_then(|v| v.into_string().ok())
+            .ok_or("expected site name")?;
+        let (state, socket) = crate::managed::administration_paths();
+        let operation = match op {
+            "enable" => Operation::Enable,
+            "disable" => Operation::Disable,
+            "remove" => Operation::Remove,
+            _ => return Err("unknown site operation".into()),
+        };
+        let mut req = Self {
+            name: sites::name(&name).map_err(|e| e.to_string())?,
+            operation,
+            state,
+            socket,
+            dry: false,
+            json: false,
+        };
+        while let Some(flag) = args.next() {
+            let mut value = || {
+                args.next()
+                    .filter(|v| !v.is_empty() && !v.as_encoded_bytes().starts_with(b"-"))
+                    .ok_or("expected a path")
+            };
+            match flag.to_str() {
+                Some("-p") => opts.prefix = value()?.into(),
+                Some("-c") => opts.config = value()?.into(),
+                Some("--socket") => req.socket = value()?.into(),
+                Some("--state-dir") => req.state = value()?.into(),
+                Some("--dry-run") => req.dry = true,
+                Some("--json") => req.json = true,
+                _ => return Err("unsupported site operation flag".into()),
+            }
+        }
+        Ok(req)
+    }
+
+    fn output(&self, status: &str, id: Option<&str>, diff: &str) -> Result<()> {
+        if self.json {
+            println!(
+                "{}",
+                serde_json::to_string(
+                    &json!({"site":self.name,"action":status,"id":id,"dry_run":self.dry,"diff":diff})
+                )?
+            );
+        } else {
+            println!("{status} {}", self.name);
+            if self.dry {
+                print!("{diff}");
+            }
+            if let Some(id) = id {
+                println!("transaction {id}");
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply(&self, opts: &Options) -> Result<()> {
+        let filename = format!("{}.conf", self.name);
+        let available = Path::new("sites-available").join(&filename);
+        let link = Path::new("sites-enabled").join(&filename);
+        if self.operation == Operation::Remove
+            && !super::present(&opts.prefix.join(&available))?
+            && !super::present(&opts.prefix.join(&link))?
+        {
+            return self.output("unchanged", None, "");
+        }
+        let mut journal = if self.dry {
+            None
+        } else {
+            Some(Journal::open(&self.state, &opts.prefix)?)
+        };
+        if let Some(j) = &journal {
+            j.ensure_ready()?;
+        }
+        let info = sites::inventory(&opts.prefix, Some(&self.name))?
+            .pop()
+            .ok_or("missing site")?;
+        if !info.managed {
+            return Err("site operation requires a managed site file".into());
+        }
+        let (bytes, mode) = sites::configuration(&opts.prefix, &self.name)?;
+        let endpoint = Endpoint::snapshot(&available, &bytes)?;
+        let enabled = self.operation == Operation::Enable;
+        let remove = self.operation == Operation::Remove;
+        let target = Path::new("..").join(&available);
+        if info.enabled == enabled && !remove {
+            return self.output("unchanged", None, "");
+        }
+        let mut changes = Vec::new();
+        let mut expected = Vec::new();
+        let mut links = Vec::new();
+        let mut diff = String::new();
+        if enabled != info.enabled {
+            if enabled {
+                changes.push(Change {
+                    path: link.clone(),
+                    desired: Desired::Link(target.clone()),
+                });
+                expected.push(ExpectedFile {
+                    path: &link,
+                    file: None,
+                });
+                writeln!(
+                    diff,
+                    "--- /dev/null\n+++ {} (symlink)\n@@ -0,0 +1 @@\n+{}",
+                    link.display(),
+                    target.display()
+                )?;
+            } else {
+                changes.push(Change {
+                    path: link.clone(),
+                    desired: Desired::Absent,
+                });
+                links.push((link.as_path(), target.as_path()));
+                writeln!(
+                    diff,
+                    "--- {} (symlink)\n+++ /dev/null\n@@ -1 +0,0 @@\n-{}",
+                    link.display(),
+                    target.display()
+                )?;
+            }
+        }
+        if remove {
+            removal_diff(&bytes, &available, &mut diff)?;
+            changes.push(Change {
+                path: available.clone(),
+                desired: Desired::Absent,
+            });
+            expected.push(ExpectedFile {
+                path: &available,
+                file: Some((&bytes, mode)),
+            });
+        }
+        let action = match (self.operation, self.dry) {
+            (Operation::Enable, true) => "would_enable",
+            (Operation::Enable, false) => "enabled",
+            (Operation::Disable, true) => "would_disable",
+            (Operation::Disable, false) => "disabled",
+            (Operation::Remove, true) => "would_remove",
+            (Operation::Remove, false) => "removed",
+        };
+        let Some(journal) = journal.as_mut() else {
+            return self.output(action, None, &diff);
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let config = crate::load_static(opts)?;
+        let peer = verify::daemon(&rt, &self.socket, &config)?;
+        let record = journal.apply_with_links(&changes, &expected, &links, || {
+            super::protected_config(opts, &self.state, None)
+                .and_then(|_| verify::reload(&rt, opts, &self.socket, &peer.instance))
+                .and_then(|cfg| endpoint.check(&rt, &cfg, opts))
+                .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
+        })?;
+        self.output(action, record.as_ref().map(|r| r.id.as_str()), &diff)
+    }
+}
+
+fn removal_diff(bytes: &[u8], available: &Path, diff: &mut String) -> Result<()> {
+    let text = std::str::from_utf8(bytes)?;
+    if !text.ends_with("# barbican:end site\n")
+        || text.matches("# barbican:end site").count() != 1
+        || text.matches("# barbican:begin site").count() != 1
+    {
+        return Err("site contains unmanaged bytes; preserve them before removal".into());
+    }
+    writeln!(
+        diff,
+        "--- {}\n+++ /dev/null\n@@ -1,{} +0,0 @@",
+        available.display(),
+        text.lines().count()
+    )?;
+    for line in text.lines() {
+        writeln!(diff, "-{line}")?;
+    }
+    Ok(())
+}
