@@ -36,7 +36,7 @@ For a managed site, `barbican secure DOMAIN --only headers --dry-run` previews m
 
 The local TLS comparison uses a private CA and separate TLS 1.2 and 1.3 handshakes. It checks all five managed fields on the HTTPS application and its alias, including a 404, and compares the HTTP redirect and a second tenant with nginx. [Local TLS and header verification](docs/validation.md#phase-6-local-tls-and-header-verification)
 
-Server and location conditions support capture-free regular expressions, including a method allowlist before application dispatch. [Conditional returns](docs/configuration.md#conditional-returns)
+Preview a method policy with `barbican secure DOMAIN --only methods --allow-methods GET,HEAD --dry-run`. The guard runs before the application and can be undone independently of browser headers. [Conditional returns](docs/configuration.md#conditional-returns)
 
 Before migrating an nginx installation, run `barbican migrate --from /etc/nginx --json` to see each directive's matrix entry and the first strict compilation blocker with its source location. [Assess an nginx configuration](docs/administration.md#assess-an-nginx-configuration)
 

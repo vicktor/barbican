@@ -151,12 +151,13 @@ fn plan(opts: &Options, req: &ChangeSite, name: &str, path: &Path) -> Result<Opt
     let secure = req.operation != super::change::Operation::Edit;
     let new = if secure {
         Endpoint::snapshot(path, &before)?;
-        super::secure::headers(
+        super::secure::apply(
             opts,
             path,
             name,
             &before[range.clone()],
-            req.operation == super::change::Operation::UndoHeaders,
+            req.operation,
+            req.methods.as_deref(),
         )?
     } else {
         working_copy(&before[range.clone()])?

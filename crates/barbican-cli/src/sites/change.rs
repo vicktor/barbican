@@ -1,12 +1,13 @@
 //! Change site activation without replacing operator-owned config or link targets.
+use super::secure::Measure;
 use super::{Endpoint, Options, OsString, Path, PathBuf, Result, json, sites, verify};
 use barbican_admin::{Change, Desired, ExpectedFile, Journal};
 use std::fmt::Write;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
-    SecureHeaders,
-    UndoHeaders,
+    Secure(Measure),
+    Undo(Measure),
     Enable,
     Disable,
     Remove,
@@ -16,6 +17,7 @@ pub(super) enum Operation {
 pub(crate) struct ChangeSite {
     pub(super) name: String,
     pub(super) operation: Operation,
+    pub(super) methods: Option<String>,
     pub(super) state: PathBuf,
     pub(super) socket: PathBuf,
     pub(super) dry: bool,
@@ -34,7 +36,7 @@ impl ChangeSite {
             .ok_or("expected site name")?;
         let (state, socket) = crate::managed::administration_paths();
         let operation = match op {
-            "secure" => Operation::SecureHeaders,
+            "secure" => Operation::Secure(Measure::Headers),
             "edit" => Operation::Edit,
             "enable" => Operation::Enable,
             "disable" => Operation::Disable,
@@ -48,6 +50,7 @@ impl ChangeSite {
                 sites::name(&name).map_err(|e| e.to_string())?
             },
             operation,
+            methods: None,
             state,
             socket,
             dry: false,
@@ -63,13 +66,23 @@ impl ChangeSite {
             };
             match flag.to_str() {
                 Some("--only" | "--undo") if op == "secure" && !feature => {
-                    if value()? != "headers" {
-                        return Err("select the implemented headers measure".into());
-                    }
+                    let measure = match value()?.to_str() {
+                        Some("methods") => Measure::Methods,
+                        Some("headers") => Measure::Headers,
+                        _ => return Err("select headers or methods".into()),
+                    };
                     feature = true;
-                    if flag == "--undo" {
-                        req.operation = Operation::UndoHeaders;
-                    }
+                    req.operation = if flag == "--undo" {
+                        Operation::Undo(measure)
+                    } else {
+                        Operation::Secure(measure)
+                    };
+                }
+                Some("--allow-methods") if op == "secure" && req.methods.is_none() => {
+                    let raw = value()?;
+                    req.methods = Some(super::secure::methods(
+                        raw.to_str().ok_or("expected HTTP methods")?,
+                    )?);
                 }
                 Some("--yes") if op == "secure" => yes = true,
                 Some("-p") => opts.prefix = value()?.into(),
@@ -82,7 +95,10 @@ impl ChangeSite {
             }
         }
         if op == "secure" && (!feature || (!req.dry && !yes)) {
-            return Err("use secure DOMAIN --only headers or --undo headers; preview with --dry-run or acknowledge browser policy changes with --yes".into());
+            return Err("select one measure with --only or --undo; preview with --dry-run or acknowledge the policy change with --yes".into());
+        }
+        if (req.operation == Operation::Secure(Measure::Methods)) != req.methods.is_some() {
+            return Err("use --allow-methods with --only methods".into());
         }
         Ok(req)
     }
@@ -109,10 +125,10 @@ impl ChangeSite {
 
     pub(super) fn action(&self) -> Result<&'static str> {
         Ok(match (self.operation, self.dry) {
-            (Operation::SecureHeaders, true) => "would_secure",
-            (Operation::SecureHeaders, false) => "secured",
-            (Operation::UndoHeaders, true) => "would_undo",
-            (Operation::UndoHeaders, false) => "undone",
+            (Operation::Secure(_), true) => "would_secure",
+            (Operation::Secure(_), false) => "secured",
+            (Operation::Undo(_), true) => "would_undo",
+            (Operation::Undo(_), false) => "undone",
             (Operation::Edit, _) => return Err("unexpected edit operation".into()),
             (Operation::Enable, true) => "would_enable",
             (Operation::Enable, false) => "enabled",
@@ -129,7 +145,7 @@ impl ChangeSite {
         let link = Path::new("sites-enabled").join(&filename);
         if matches!(
             self.operation,
-            Operation::Edit | Operation::SecureHeaders | Operation::UndoHeaders
+            Operation::Edit | Operation::Secure(_) | Operation::Undo(_)
         ) {
             return super::edit::run(opts, self);
         }

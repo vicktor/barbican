@@ -294,6 +294,23 @@ restores the original files and checks the restored generation. A batch that
 exceeds the journal limit of 128 changed files or 32 MiB of snapshots fails
 before writing any site. [Batch and rollback tests](../tests/admin/secure_headers.py)
 
+### Restrict application methods
+
+Preview a managed site's policy with
+`barbican secure DOMAIN --only methods --allow-methods GET,HEAD,POST --dry-run`.
+Review the methods required by the application before applying with `--yes`.
+The guard returns 403 for unlisted methods before application rewrites, files
+or backends. On split HTTPS sites it applies to the TLS application. The
+canonical plaintext redirect keeps its original behavior. A permitted method
+still goes through the application's normal routing and access rules.
+
+Supply a comma-separated list of uppercase method names including HEAD for the
+managed health check. Reorderings and duplicates produce the same configuration.
+To update the list, apply the new selection. To restore the original configuration,
+use `secure DOMAIN --undo methods --yes`. The browser-header measure can be
+applied and removed independently. `--all` applies the explicit method list to
+every managed application in one transaction. [Method policy differential](../tests/admin/secure_methods.py)
+
 ### Remaining profile scope
 
 `secure <domain>` (or --all) supports --profile modern|intermediate|strict,

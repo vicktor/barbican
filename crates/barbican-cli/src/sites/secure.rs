@@ -1,10 +1,53 @@
-//! Apply browser security headers inside operator-approved feature markers.
+//! Plan changes inside per-measure ownership markers.
 use super::{Options, Path, Result};
 use barbican_config::{Directive, LoadedConfig};
 use zeroize::Zeroizing;
 
-const BEGIN: &[u8] = b"# barbican:begin secure headers v1\n";
-const END: &[u8] = b"# barbican:end secure headers\n";
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Measure {
+    Headers,
+    Methods,
+}
+
+impl Measure {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Headers => "headers",
+            Self::Methods => "methods",
+        }
+    }
+}
+
+pub(super) fn methods(input: &str) -> std::result::Result<String, String> {
+    if input.len() > 2048 {
+        return Err("method list exceeds 2048 bytes".into());
+    }
+    let mut list = std::collections::BTreeSet::new();
+    for method in input.split(',') {
+        if !method
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_uppercase)
+            || !method
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'))
+        {
+            return Err("use comma-separated uppercase method names such as GET,HEAD,POST".into());
+        }
+        list.insert(method);
+    }
+    if !list.contains("HEAD") {
+        return Err("include HEAD for managed site health checks".into());
+    }
+    Ok(list.into_iter().collect::<Vec<_>>().join("|"))
+}
+
+fn method_guard(methods: &str) -> String {
+    format!("    if ($request_method !~ ^(?:{methods})$) {{ return 403; }}\n")
+}
+
+const HEADER_BEGIN: &[u8] = b"# barbican:begin secure headers v1\n";
+const HEADER_END: &[u8] = b"# barbican:end secure headers\n";
 const HEADERS: &[(&str, &str)] = &[
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "SAMEORIGIN"),
@@ -19,7 +62,36 @@ const HEADERS: &[(&str, &str)] = &[
     ),
 ];
 
-fn without_blocks(path: &Path, original: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+fn validate_block(path: &Path, content: &[u8], measure: Measure) -> Result<()> {
+    match measure {
+        Measure::Headers => {
+            let block = barbican_config::parse(path, content)?;
+            if block
+                .directives
+                .iter()
+                .any(|d| d.name.value != b"add_header" || d.children.is_some())
+            {
+                return Err("managed header block contains unrelated configuration".into());
+            }
+        }
+        Measure::Methods => {
+            let list = std::str::from_utf8(content)?
+                .strip_prefix("    if ($request_method !~ ^(?:")
+                .and_then(|v| v.strip_suffix(")$) { return 403; }\n"))
+                .ok_or("altered managed method guard")?;
+            if method_guard(&methods(&list.replace('|', ","))?).as_bytes() != content {
+                return Err("altered managed method guard".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn without_blocks(path: &Path, original: &[u8], measure: Measure) -> Result<Zeroizing<Vec<u8>>> {
+    let begin = format!("# barbican:begin secure {}", measure.name());
+    let end = format!("# barbican:end secure {}", measure.name());
+    let begin_line = format!("{begin} v1\n");
+    let end_line = format!("{end}\n");
     let tokens = barbican_config::lex(path, original)?;
     let mut result = Zeroizing::new(Vec::new());
     let mut start = None;
@@ -27,30 +99,25 @@ fn without_blocks(path: &Path, original: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let mut offset = 0;
     for line in original.split_inclusive(|&b| b == b'\n') {
         let trimmed = line.trim_ascii_start();
-        let marker = trimmed.starts_with(b"# barbican:begin secure headers")
-            || trimmed.starts_with(b"# barbican:end secure headers");
+        let marker = trimmed.starts_with(begin.as_bytes()) || trimmed.starts_with(end.as_bytes());
         if marker {
             let at = tokens.partition_point(|t| t.span.end.offset <= offset);
             if tokens.get(at).is_none_or(|t| t.span.start.offset > offset) {
-                if line != BEGIN && line != END {
-                    return Err("unsupported or altered managed header marker".into());
+                if line != begin_line.as_bytes() && line != end_line.as_bytes() {
+                    return Err("unsupported or altered managed security marker".into());
                 }
-                if line == BEGIN {
+                if line == begin_line.as_bytes() {
                     if start.is_some() || offset <= last || original[offset - 1] != b'\n' {
-                        return Err("invalid or nested managed header boundary".into());
+                        return Err("invalid or nested managed security boundary".into());
                     }
                     result.extend_from_slice(&original[last..offset - 1]);
                     start = Some(offset + line.len());
                 } else {
-                    let from = start.take().ok_or("unexpected managed header terminator")?;
-                    let block = barbican_config::parse(path, &original[from..offset])?;
-                    if block
-                        .directives
-                        .iter()
-                        .any(|d| d.name.value != b"add_header" || d.children.is_some())
-                    {
-                        return Err("managed header block contains unrelated configuration".into());
-                    }
+                    let from = start
+                        .take()
+                        .ok_or("unexpected managed security terminator")?;
+                    let content = &original[from..offset];
+                    validate_block(path, content, measure)?;
                     last = offset + line.len();
                 }
             }
@@ -58,7 +125,7 @@ fn without_blocks(path: &Path, original: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
         offset += line.len();
     }
     if start.is_some() {
-        return Err("unterminated managed header block".into());
+        return Err("unterminated managed security block".into());
     }
     result.extend_from_slice(&original[last..]);
     Ok(result)
@@ -102,7 +169,7 @@ fn plan_scope(
                 .into());
             }
             let mut chunk = vec![b'\n'];
-            chunk.extend(BEGIN);
+            chunk.extend(HEADER_BEGIN);
             // Introducing the first header at this level replaces inheritance in nginx.
             // Retain every existing inherited field, including duplicates and always.
             if local.is_empty() {
@@ -124,7 +191,7 @@ fn plan_scope(
             for (name, value) in missing {
                 chunk.extend(format!("    add_header {name} \"{value}\" always;\n").bytes());
             }
-            chunk.extend(END);
+            chunk.extend(HEADER_END);
             edits.push((
                 node.span
                     .end
@@ -141,17 +208,20 @@ fn plan_scope(
     Ok(())
 }
 
-pub(super) fn headers(
+pub(super) fn apply(
     opts: &Options,
     path: &Path,
     name: &str,
     original: &[u8],
-    undo: bool,
+    operation: super::change::Operation,
+    allowed: Option<&str>,
 ) -> Result<Zeroizing<Vec<u8>>> {
-    let mut bytes = without_blocks(path, original)?;
-    if undo {
-        return Ok(bytes);
-    }
+    let measure = match operation {
+        super::change::Operation::Undo(measure) => return without_blocks(path, original, measure),
+        super::change::Operation::Secure(measure) => measure,
+        _ => return Err("expected a security measure".into()),
+    };
+    let mut bytes = without_blocks(path, original, measure)?;
     let link = opts
         .prefix
         .join("sites-enabled")
@@ -180,12 +250,22 @@ pub(super) fn headers(
                 .flatten()
                 .any(|d| d.name.value == b"listen" && d.arguments.iter().any(|w| w.value == b"ssl"))
         {
-            plan_scope(&doc, path, server, &inherited, true, &mut edits)?;
+            match measure {
+                Measure::Headers => plan_scope(&doc, path, server, &inherited, true, &mut edits)?,
+                Measure::Methods => {
+                    let at = server.header_terminator.end.offset;
+                    if at == 0 || bytes.get(at - 1) != Some(&b'{') {
+                        return Err("unexpected server block start".into());
+                    }
+                    let guard = method_guard(allowed.ok_or("missing method list")?);
+                    edits.push((at, format!("\n# barbican:begin secure methods v1\n{guard}# barbican:end secure methods\n").into_bytes()));
+                }
+            }
         }
     }
     edits.sort_unstable_by_key(|(at, _)| std::cmp::Reverse(*at));
     for (at, chunk) in edits {
-        if bytes.get(at) != Some(&b'}') {
+        if measure == Measure::Headers && bytes.get(at) != Some(&b'}') {
             return Err("unexpected site block terminator".into());
         }
         bytes.splice(at..at, chunk);
