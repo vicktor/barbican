@@ -84,6 +84,8 @@ uploads, inheritance, and complete request bodies on retry. [Send timeout compar
 
 Both daemons passed the [response buffering comparison](validation.md#origin-response-buffering-reference) for inherited settings, origin overrides, early delivery and complete multi-megabyte responses. Configured read-ahead count, buffer size, inheritance and unbuffered delivery also passed a [paused-client comparison](validation.md#origin-read-ahead-capacity). The [disk-backed comparison](validation.md#origin-temporary-file-reference) covers default, disabled and size-limited temporary files, hashed directory levels, location-specific warning logs, client cancellation and graceful shutdown.
 
+The [WebSocket reference](validation.md#websocket-upgrade-reference) covers a 101 switch, bidirectional frames, upstream occupancy and graceful shutdown.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

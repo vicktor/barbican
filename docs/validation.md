@@ -948,3 +948,15 @@ count and private mode on a live file descriptor.
 
 Run `python3 tests/compat/proxy_temp_files.py --nginx /path/to/nginx --barbican "$PWD/target/debug/barbican"`.
 [Executable comparison](../tests/compat/proxy_temp_files.py)
+
+### WebSocket upgrade reference
+
+On macOS and Debian arm64, nginx 1.28.0 forwarded a WebSocket handshake
+to a named HTTP/1.1 upstream using explicit Upgrade and Connection overrides.
+A plain proxy location suppressed the client's upgrade fields. An origin
+rejection remained an ordinary 403 with its body. A successful 101 retained
+the selected subprotocol and the first frame sent with the origin headers.
+The tunnel carried fragmented text, an interleaved ping/pong, and a 76,800-byte
+binary frame. The active tunnel occupied the only allowed peer connection.
+After `-s quit` the peers exchanged close frames and the daemon exited.
+[Executable comparison](../tests/compat/proxy_websocket.py)

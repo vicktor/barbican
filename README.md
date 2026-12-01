@@ -39,6 +39,8 @@ origin with just four memory buffers. Each client received every byte, including
 when the operator sent `-s quit` while the download was paused.
 [Read-ahead comparison](docs/validation.md#origin-read-ahead-capacity) · [Temporary-file comparison](docs/validation.md#origin-temporary-file-reference)
 
+The [WebSocket reference test](docs/validation.md#websocket-upgrade-reference) exercises a real handshake and a live tunnel through nginx.
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.
