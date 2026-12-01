@@ -8,9 +8,8 @@ use std::{
     collections::BTreeMap,
     convert::Infallible,
     sync::{Arc, RwLock},
-    time::Duration,
 };
-use tokio::{net::TcpListener, task::JoinSet};
+use tokio::net::TcpStream;
 
 #[derive(Clone, Default)]
 pub(super) struct Challenges(Arc<RwLock<BTreeMap<(String, String), Bytes>>>);
@@ -57,28 +56,23 @@ impl Challenges {
             .cloned()
     }
 
-    pub(super) async fn serve(&self, listener: TcpListener) -> Result<(), Error> {
-        let mut clients = JoinSet::new();
-        loop {
-            tokio::select! {
-                Some(_) = clients.join_next(), if !clients.is_empty() => {}
-                socket = listener.accept(), if clients.len() < 32 => {
-                    let stream = socket?.0;
-                    let table = self.clone();
-                    clients.spawn(async move {
-                        let service = service_fn(move |request| {
-                            let body = table.lookup(&request);
-                            let mut response = Response::new(Full::new(body.clone().unwrap_or_default()));
-                            if body.is_none() { *response.status_mut() = StatusCode::NOT_FOUND; }
-                            async { Ok::<_, Infallible>(response) }
-                        });
-                        let connection = http1::Builder::new().max_buf_size(8192).max_headers(32)
-                            .keep_alive(false).serve_connection(TokioIo::new(stream), service);
-                        let _ = tokio::time::timeout(Duration::from_secs(5), connection).await;
-                    });
-                }
-            }
-        }
+    pub(super) async fn accept(&self, stream: TcpStream) {
+        let service = service_fn(|request| {
+            let response = if let Some(body) = self.lookup(&request) {
+                Response::new(Full::new(body))
+            } else {
+                let mut response = Response::new(Full::new(Bytes::new()));
+                *response.status_mut() = StatusCode::NOT_FOUND;
+                response
+            };
+            async { Ok::<_, Infallible>(response) }
+        });
+        let _ = http1::Builder::new()
+            .max_buf_size(8192)
+            .max_headers(32)
+            .keep_alive(false)
+            .serve_connection(TokioIo::new(stream), service)
+            .await;
     }
 }
 

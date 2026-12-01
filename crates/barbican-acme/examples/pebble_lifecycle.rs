@@ -1,7 +1,8 @@
 //! Exercise the standalone ACME certificate lifecycle on loopback.
 #![forbid(unsafe_code)]
 use barbican_acme::{
-    KeyType, RevocationReason, account, issue_http, renew_http, renewal_plan, revoke,
+    KeyType, RevocationReason, StandaloneChallenge, account, issue_http, issue_standalone,
+    renew_http, renewal_plan, revoke,
 };
 use std::{fs, io::Write, os::unix::fs::OpenOptionsExt, path::Path};
 use tokio::net::TcpListener;
@@ -47,7 +48,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let key = match action.as_str() {
-        "p256" | "replace" => KeyType::P256,
+        "p256" | "replace" | "alpn" => KeyType::P256,
         "rsa2048" => KeyType::Rsa2048,
         "rsa3072" => KeyType::Rsa3072,
         _ => return Err("unknown key algorithm".into()),
@@ -58,6 +59,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .split_first()
             .ok_or("replace requires the old chain and names")?;
         renew_http(&active, names, key, listener, &fs::read_to_string(old)?).await?
+    } else if action == "alpn" {
+        issue_standalone(
+            &active,
+            domains,
+            key,
+            listener,
+            StandaloneChallenge::TlsAlpn,
+            None,
+        )
+        .await?
     } else {
         issue_http(&active, domains, key, listener).await?
     };

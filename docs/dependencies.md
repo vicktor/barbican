@@ -149,3 +149,5 @@ versions from its duplicate check. Advisory checking covers both versions.
 Standalone ACME issuance uses the existing rcgen 0.14 dependency directly for PKCS#10 signing with AWS-LC, including explicit RSA sizes. Its zeroize feature clears the serialized leaf key held by the signing object. No new package is needed.
 
 ARI enables the upstream time and X.509 features in instant-acme. The locked x509-parser 0.18.1 (MIT/Apache-2.0) also reads the leaf validity period for the expiry fallback. Its parser derives require build-time syn 2 alongside syn 3. The duplicate exception is limited to syn 2.0.119.
+
+The standalone TLS-ALPN-01 responder reuses the existing tokio-rustls 0.26 transport and rcgen ACME identifier extension.

@@ -4,12 +4,14 @@
 mod http01;
 mod issuance;
 mod renewal;
+mod responder;
 mod store;
+mod tls_alpn;
 mod transport;
 
 pub use instant_acme::RevocationReason;
 use instant_acme::{Account, Key};
-pub use issuance::{Certificate, KeyType, issue_http, renew_http, revoke};
+pub use issuance::{Certificate, KeyType, issue_http, issue_standalone, renew_http, revoke};
 pub use renewal::{RenewalPlan, ScheduleSource, renewal_plan};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde::{Deserialize, Serialize};
@@ -136,3 +138,5 @@ pub async fn account(
     )?;
     Ok(active)
 }
+
+pub use responder::StandaloneChallenge;

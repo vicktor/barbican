@@ -1,8 +1,11 @@
 //! Native HTTP-01 ordering and account-signed revocation.
-use crate::{Error, http01::Challenges};
+use crate::{
+    Error,
+    responder::{Responder, StandaloneChallenge},
+};
 use instant_acme::{
-    Account, AuthorizationStatus, CertificateIdentifier, ChallengeType, Identifier, NewOrder,
-    OrderStatus, RetryPolicy, RevocationReason, RevocationRequest,
+    Account, AuthorizationStatus, CertificateIdentifier, Identifier, NewOrder, OrderStatus,
+    RetryPolicy, RevocationReason, RevocationRequest,
 };
 use rcgen::{CertificateParams, DistinguishedName, KeyPair, PublicKeyData, RsaKeySize};
 use rustls::{
@@ -44,7 +47,15 @@ pub async fn issue_http(
     key_type: KeyType,
     listener: TcpListener,
 ) -> Result<Certificate, Error> {
-    standalone(account, domains, key_type, listener, None).await
+    issue_standalone(
+        account,
+        domains,
+        key_type,
+        listener,
+        StandaloneChallenge::Http,
+        None,
+    )
+    .await
 }
 
 /// Obtain a fresh leaf and key, linking the predecessor on CAs that advertise ARI.
@@ -58,28 +69,48 @@ pub async fn renew_http(
     listener: TcpListener,
     predecessor: &str,
 ) -> Result<Certificate, Error> {
-    let old = leaf(predecessor)?;
-    let id = CertificateIdentifier::try_from(&old)
-        .ok()
-        .map(CertificateIdentifier::into_owned);
-    ParsedCertificate::try_from(&old)
-        .map_err(|_| Error::Invalid("invalid predecessor certificate"))?;
-    standalone(account, domains, key_type, listener, id).await
+    issue_standalone(
+        account,
+        domains,
+        key_type,
+        listener,
+        StandaloneChallenge::Http,
+        Some(predecessor),
+    )
+    .await
 }
 
-async fn standalone(
+/// Obtain a new or replacement certificate with a temporary HTTP-01 or TLS-ALPN-01 listener.
+///
+/// # Errors
+/// Returns an error if names or certificate inputs are invalid, validation fails, or the order times out.
+pub async fn issue_standalone(
     account: &Account,
     domains: &[String],
     key_type: KeyType,
     listener: TcpListener,
-    predecessor: Option<CertificateIdentifier<'_>>,
+    challenge: StandaloneChallenge,
+    predecessor: Option<&str>,
 ) -> Result<Certificate, Error> {
+    let predecessor = predecessor
+        .map(|pem| {
+            let old = leaf(pem)?;
+            ParsedCertificate::try_from(&old)
+                .map_err(|_| Error::Invalid("invalid predecessor certificate"))?;
+            Ok::<_, Error>(
+                CertificateIdentifier::try_from(&old)
+                    .ok()
+                    .map(CertificateIdentifier::into_owned),
+            )
+        })
+        .transpose()?
+        .flatten();
     let names = names(domains)?;
-    let table = Challenges::default();
+    let table = Responder::new(challenge)?;
     tokio::select! {
         result = tokio::time::timeout(Duration::from_secs(300), issue(account, &names, key_type, &table, predecessor)) =>
             result.map_err(|_| Error::Remote("order deadline"))?,
-        result = table.serve(listener) => Err(result.err().unwrap_or(Error::Invalid("HTTP-01 listener stopped"))),
+        result = table.serve(listener) => Err(result.err().unwrap_or(Error::Invalid("challenge listener stopped"))),
     }
 }
 
@@ -96,7 +127,7 @@ fn names(domains: &[String]) -> Result<BTreeSet<String>, Error> {
                 || DnsName::try_from(name.as_str()).is_err()
             {
                 return Err(Error::Invalid(
-                    "expected a DNS name for HTTP-01; wildcards require DNS-01",
+                    "expected a DNS name; wildcards require DNS-01",
                 ));
             }
             Ok(name.to_ascii_lowercase())
@@ -108,7 +139,7 @@ async fn issue(
     account: &Account,
     names: &BTreeSet<String>,
     key_type: KeyType,
-    table: &Challenges,
+    table: &Responder,
     predecessor: Option<CertificateIdentifier<'_>>,
 ) -> Result<Certificate, Error> {
     let ids: Vec<_> = names.iter().cloned().map(Identifier::Dns).collect();
@@ -137,17 +168,13 @@ async fn issue(
             _ => return Err(Error::Remote("authorization status")),
         }
         let mut challenge = auth
-            .challenge(ChallengeType::Http01)
-            .ok_or(Error::Remote("HTTP-01 challenge selection"))?;
-        table.insert(
-            name,
-            &challenge.token,
-            challenge.key_authorization().as_str(),
-        )?;
+            .challenge(table.kind())
+            .ok_or(Error::Remote("challenge selection"))?;
+        table.insert(name, &challenge.token, &challenge.key_authorization())?;
         challenge
             .set_ready()
             .await
-            .map_err(|_| Error::Remote("HTTP-01 challenge submission"))?;
+            .map_err(|_| Error::Remote("challenge submission"))?;
     }
     if &seen != names {
         return Err(Error::Invalid("incomplete order identifiers"));
@@ -156,10 +183,10 @@ async fn issue(
     if order
         .poll_ready(&retry)
         .await
-        .map_err(|_| Error::Remote("HTTP-01 validation"))?
+        .map_err(|_| Error::Remote("challenge validation"))?
         != OrderStatus::Ready
     {
-        return Err(Error::Remote("HTTP-01 validation"));
+        return Err(Error::Remote("challenge validation"));
     }
     let key = tokio::task::spawn_blocking(move || {
         match key_type {

@@ -49,6 +49,13 @@ def exercise(args):
                 subprocess.run([*command, "revoke"], check=True, timeout=15)
                 record = json.loads(get(status))
                 assert (record["Status"], record["Reason"]) == ("Revoked", 4)
+            alpn = base / "alpn"
+            alpn.mkdir()
+            subprocess.run([args.client, base / "state", directory, trust, str(tls), alpn, "alpn", *names],
+                           check=True, timeout=45)
+            for name in names:
+                openssl("verify", "-CAfile", root, "-untrusted", alpn / "chain.pem", "-verify_hostname", name,
+                        alpn / "chain.pem")
             refused = subprocess.run([*command, "p256", "*.example.test"], capture_output=True, timeout=10)
             assert refused.returncode != 0 and b"wildcards require DNS-01" in refused.stderr
             failed = base / "failed"
@@ -58,8 +65,8 @@ def exercise(args):
                 wrong_port, = ports(1)
             result = subprocess.run([args.client, base / "state", directory, trust, str(wrong_port),
                                      failed, "p256", *names], capture_output=True, timeout=45)
-            assert result.returncode != 0 and b"HTTP-01 validation" in result.stderr and not list(failed.iterdir())
-            print("Pebble verified two HTTP-01 names for each of P-256, RSA-2048 and RSA-3072; all three chains and revocations checked.")
+            assert result.returncode != 0 and b"challenge validation" in result.stderr and not list(failed.iterdir())
+            print("Pebble verified two HTTP-01 names for each of P-256, RSA-2048 and RSA-3072; all three revocations and a two-name TLS-ALPN-01 issuance checked.")
 
 
 if __name__ == "__main__":
