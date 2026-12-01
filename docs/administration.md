@@ -170,3 +170,14 @@ the same commands.
 At the top level, `barbican_acme on;` enables the daemon worker after the configuration is active. Set `BARBICAN_CONTROL_SOCKET` before starting the daemon. A successful reload applies a policy change. The optional `barbican_acme_email admin@example.org;` supplies the default contact for newly created or imported profiles.
 
 The worker and `cert renew --all --scheduled` share the configured prefix, control socket and private state directory (`BARBICAN_STATE_DIR`, default `/var/lib/barbican`). A systemd timer can invoke the command twice daily with a randomized delay. It checks the authenticated daemon and yields when in-process renewal is active. Each eligible certificate uses a separate deployment transaction. The CA's chosen renewal window is cached for the exact installed leaf. The client refreshes the window after Retry-After and falls back to 30 days before expiry when the CA supplies no usable window. [Linux units](../packaging/README.md)
+
+## Restoring a deployment
+
+Choose the transaction ID from `barbican history --json`. Use the same state directory, configuration prefix and control socket as the original operation.
+
+```sh
+barbican rollback ID -p /etc/barbican -c barbican.conf --dry-run --json
+barbican rollback ID -p /etc/barbican -c barbican.conf
+```
+
+The preview checks snapshot digests and current path state and lists affected paths without exposing private data. Applying the rollback restores the old files, tests the configuration, reloads the same daemon and checks the affected site over HTTP or TLS. Repeating a completed rollback skips the reload. A failed check after an explicit rollback reinstalls the committed generation. Recovery of an interrupted rollback also returns to that generation. The command refuses to undo recorded CA revocation. When the CA reports that a restored predecessor was already replaced, its next renewal can obtain a fresh order. [ACME replacement rules](https://www.rfc-editor.org/rfc/rfc9773.html#section-5)

@@ -1,4 +1,4 @@
-use super::{Command, Profile, Result, Stored};
+use super::{Profile, Result, Stored};
 use crate::options::Options;
 use barbican_control::rpc::{self, Operation, Outcome};
 use std::{
@@ -26,7 +26,7 @@ pub(super) fn daemon(
 pub(super) fn generation(
     rt: &Runtime,
     opts: &Options,
-    cmd: &Command,
+    socket: &Path,
     instance: &str,
     profiles: &[Profile],
 ) -> Result<()> {
@@ -49,11 +49,11 @@ pub(super) fn generation(
         return Err("configuration validation failed".into());
     }
     let config = crate::load_static(opts)?;
-    let before = daemon(rt, &cmd.socket, &config)?;
+    let before = daemon(rt, socket, &config)?;
     if before.instance != instance {
         return Err("daemon changed during certificate transaction".into());
     }
-    let reply = rt.block_on(rpc::call(&cmd.socket, 2, Operation::Reload))?;
+    let reply = rt.block_on(rpc::call(socket, 2, Operation::Reload))?;
     if reply.instance != instance
         || reply.outcome != Outcome::Success
         || reply.generation <= before.generation

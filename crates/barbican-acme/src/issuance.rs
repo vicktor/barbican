@@ -269,6 +269,13 @@ pub(super) async fn authorize<G>(
         match account.new_order(&NewOrder::new(&ids).replaces(id)).await {
             // instant-acme checks the directory before sending a linked request.
             Err(instant_acme::Error::Unsupported(_)) => account.new_order(&request).await,
+            // Rollback can reinstall a predecessor whose replacement was already issued.
+            Err(instant_acme::Error::Api(problem))
+                if problem.r#type.as_deref()
+                    == Some("urn:ietf:params:acme:error:alreadyReplaced") =>
+            {
+                account.new_order(&request).await
+            }
             other => other,
         }
     } else {

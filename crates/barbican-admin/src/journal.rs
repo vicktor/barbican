@@ -234,8 +234,6 @@ impl Journal {
     /// # Errors
     /// Fails for unsafe paths, another active writer or inaccessible storage.
     pub fn open(state: &Path, root: &Path) -> Result<Self, Error> {
-        let root = File::from(open(root, DIRECTORY, Mode::empty())?);
-        image::trusted(&root)?;
         match DirBuilder::new().mode(0o700).create(state) {
             Ok(()) => File::open(
                 state
@@ -247,7 +245,27 @@ impl Journal {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e.into()),
         }
-        let state = File::from(open(state, DIRECTORY, Mode::empty())?);
+        let directory = File::from(open(state, DIRECTORY, Mode::empty())?);
+        let store = Self::existing_from(directory, root, true)?;
+        discard_staging(&store.state)?;
+        Ok(store)
+    }
+
+    /// Lock an existing journal without creating directories or removing staging files.
+    ///
+    /// # Errors
+    /// Fails for missing or untrusted storage and active writers.
+    pub fn open_existing(state: &Path, root: &Path) -> Result<Self, Error> {
+        Self::existing_from(
+            File::from(open(state, DIRECTORY, Mode::empty())?),
+            root,
+            false,
+        )
+    }
+
+    fn existing_from(state: File, root: &Path, create_history: bool) -> Result<Self, Error> {
+        let root = File::from(open(root, DIRECTORY, Mode::empty())?);
+        image::trusted(&root)?;
         image::trusted(&state)?;
         let state_identity = identity(&state)?;
         let root_identity = identity(&root)?;
@@ -256,16 +274,17 @@ impl Journal {
                 "configuration root and state directory must differ",
             ));
         }
-        match mkdirat(&state, "history", Mode::RWXU) {
-            Ok(()) => state.sync_all()?,
-            Err(Errno::EXIST) => {}
-            Err(e) => return Err(e.into()),
+        reject_state_ancestor(&root, state_identity)?;
+        if create_history {
+            match mkdirat(&state, "history", Mode::RWXU) {
+                Ok(()) => state.sync_all()?,
+                Err(Errno::EXIST) => {}
+                Err(e) => return Err(e.into()),
+            }
         }
         let history = private_dir(&state, "history")?;
         flock(&history, FlockOperation::NonBlockingLockExclusive)?;
         crate::list_dir(&history)?;
-        reject_state_ancestor(&root, state_identity)?;
-        discard_staging(&state)?;
         Ok(Self {
             state,
             history,
@@ -479,17 +498,7 @@ impl Journal {
         save_manifest(dir, manifest)
     }
 
-    /// Restore a committed transaction, or recover the last verified state after interruption.
-    /// An interrupted apply recovers its original files. An interrupted explicit rollback
-    /// recovers its committed files; a caller can then request the rollback again.
-    ///
-    /// # Errors
-    /// Refuses unknown versions, another root, corrupt snapshots and external edits.
-    pub fn rollback(
-        &mut self,
-        id: &str,
-        mut verify: impl FnMut() -> Result<(), Error>,
-    ) -> Result<Record, Error> {
+    fn load_transaction(&self, id: &str) -> Result<(File, Manifest), Error> {
         if id.is_empty()
             || id.len() > 128
             || !id
@@ -500,7 +509,7 @@ impl Journal {
         }
         let dir = private_dir(&self.history, id)?;
         let data = read_file(&dir, "manifest.json", 1024 * 1024)?;
-        let mut manifest: Manifest = serde_json::from_slice(&data)
+        let manifest: Manifest = serde_json::from_slice(&data)
             .map_err(|_| Error::Invalid("invalid recovery manifest"))?;
         if manifest.record.version != 1
             || manifest.record.id != id
@@ -512,6 +521,66 @@ impl Journal {
                 "incompatible transaction or configuration root",
             ));
         }
+        Ok((dir, manifest))
+    }
+
+    /// Validate snapshots and current files without mutating state. The callback
+    /// receives private snapshot bytes for inspection. Never write these to output.
+    ///
+    /// # Errors
+    /// Refuses incompatible state, corrupt snapshots and independent changes.
+    pub fn inspect_rollback(
+        &self,
+        id: &str,
+        mut inspect: impl FnMut(&Path, &[u8], &[u8]) -> Result<(), Error>,
+    ) -> Result<Record, Error> {
+        let (dir, manifest) = self.load_transaction(id)?;
+        let status = manifest.record.status;
+        if status == Status::RolledBack {
+            return Ok(manifest.record);
+        }
+        if status == Status::Committed
+            && crate::list_dir(&self.history)?
+                .iter()
+                .any(|r| r.status.pending())
+        {
+            return Err(Error::Invalid("recover the pending transaction first"));
+        }
+        let mut size = 0;
+        let mut paths = BTreeSet::new();
+        for (i, entry) in manifest.entries.iter().enumerate() {
+            entry.before.validate()?;
+            entry.after.validate()?;
+            if !paths.insert(&entry.path) {
+                return Err(Error::Invalid("duplicate path in rollback"));
+            }
+            let current = self.target(&entry.path)?.capture()?.0;
+            if current != entry.after && (status == Status::Committed || current != entry.before) {
+                return Err(Error::Invalid("managed entry changed after transaction"));
+            }
+            let before = snapshot(&dir, i, "before", &entry.before)?;
+            let after = snapshot(&dir, i, "after", &entry.after)?;
+            size += before.len() + after.len();
+            if size > 32 * 1024 * 1024 {
+                return Err(Error::Invalid("transaction snapshots exceed 32 MiB"));
+            }
+            inspect(Path::new(OsStr::from_bytes(&entry.path)), &before, &after)?;
+        }
+        Ok(manifest.record)
+    }
+
+    /// Restore a committed transaction, or recover the last verified state after interruption.
+    /// An interrupted apply recovers its original files. An interrupted explicit rollback
+    /// recovers its committed files; a caller can then request the rollback again.
+    ///
+    /// # Errors
+    /// Refuses unknown versions, another root, corrupt snapshots and external edits.
+    pub fn rollback(
+        &mut self,
+        id: &str,
+        mut verify: impl FnMut() -> Result<(), Error>,
+    ) -> Result<Record, Error> {
+        let (dir, mut manifest) = self.load_transaction(id)?;
         if manifest.record.status == Status::RolledBack {
             return Ok(manifest.record);
         }

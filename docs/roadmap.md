@@ -141,7 +141,7 @@ The native client completed public HTTP-01 issuance, linked renewal and revocati
 
 The DNS-01 publisher supports wildcard and base-domain authorizations at a shared TXT owner. Pebble validated two independent TXT digests and the issued leaf contained exactly the two requested SANs. The Cloudflare adapter has now passed a local HTTPS API double paired with Pebble’s real DNS validator. It preserves unrelated TXT values, recovers a successful create after a lost response and checks propagation before requesting validation. Real Cloudflare zone writes were outside this test.
 
-The administration library now journals multi-path changes before replacing any target. The Mac tests covered idempotence, writer exclusion, cancellation by process exit, recovery of mixed states, snapshot digest checks, independent file edits and verification after rollback. A failed explicit rollback also reinstalls and rechecks the committed files. A process-exit test verifies recovery in this direction. Integration of the journal with the administrative CLI remains open.
+The administration library now journals multi-path changes before replacing any target. The Mac tests covered idempotence, writer exclusion, cancellation by process exit, recovery of mixed states, snapshot digest checks, independent file edits and verification after rollback. A failed explicit rollback also reinstalls and rechecks the committed files. A process-exit test verifies recovery in this direction.
 
 The daemon now answers status and reload requests over a bounded Unix socket. The real CLI comparison verifies generation changes, failed reload retention, HUP, takeover by a new binary and restoration after the successor exits. The packaged unit enables the socket; custom paths use owner-only mode.
 
@@ -152,6 +152,8 @@ Certbot’s `ssl_dhparam` directive is accepted with a notice. A local compariso
 The four native certificate mutation commands now deploy through the journal and control socket. Certbot import and autonomous renewal were verified with a real webroot lineage, original files protected, and served SNI leaf inspected before and after renewal. Failed TLS listener activation restored the plaintext site. [Acceptance test](../tests/acme/managed_certificates.py)
 
 Automatic renewal now runs when the active generation enables `barbican_acme`. A local Pebble comparison forced a due ARI window for each of two certificates and observed replacement leaves through TLS, first using the daemon and then the external scheduler. Linux packaging includes a randomized twice-daily timer. [Scheduler test](../tests/acme/managed_certificates.py) · [Service test](../tests/service/systemd.py)
+
+The public `rollback ID` command now restores managed deployments. The integration test restored the previous SNI leaf and the original plaintext configuration, then renewed a certificate whose replacement Pebble had already issued. [Rollback acceptance](../tests/acme/managed_certificates.py)
 
 ## Release requirements
 

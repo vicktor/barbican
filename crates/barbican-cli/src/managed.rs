@@ -1,5 +1,6 @@
 //! Native ACME certificate operations and journaled local deployment.
 mod args;
+pub(crate) mod rollback;
 pub(super) mod schedule;
 mod site;
 mod store;
@@ -82,6 +83,41 @@ fn execute(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>> {
     execute_one(rt, opts, cmd)
 }
 
+fn lock_journal(state: &Path, prefix: &Path) -> Result<Journal> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match Journal::open(state, prefix) {
+            Err(barbican_admin::Error::Io(error))
+                if error.kind() == std::io::ErrorKind::WouldBlock
+                    && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            result => return Ok(result?),
+        }
+    }
+}
+
+fn owns_schedule(trigger: args::Trigger, live: &barbican_control::rpc::Reply) -> bool {
+    match trigger {
+        args::Trigger::Manual => true,
+        args::Trigger::Timer => !live.auto_renew,
+        args::Trigger::Daemon => live.auto_renew && live.pid == std::process::id(),
+    }
+}
+
+fn prior_files(files: &Stored) -> Result<Prior> {
+    let mut previous = Prior::new();
+    for (path, private) in [
+        (&files.cert, false),
+        (&files.key, true),
+        (&files.profile, true),
+    ] {
+        previous.insert(path.to_owned(), store::contents(path, private)?);
+    }
+    Ok(previous)
+}
+
 fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>> {
     let doc = crate::load_config(opts)?;
     let config = barbican_config::compile_static(&doc.directives, &opts.prefix)?;
@@ -92,10 +128,7 @@ fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>
         None
     } else {
         let live = verify::daemon(rt, &cmd.socket, &config)?;
-        if (cmd.trigger == args::Trigger::Timer && live.auto_renew)
-            || (cmd.trigger == args::Trigger::Daemon
-                && (!live.auto_renew || live.pid != std::process::id()))
-        {
+        if !owns_schedule(cmd.trigger, &live) {
             return Ok(vec![
                 json!({"action":"other_scheduler","name":cmd.names.first()}),
             ]);
@@ -105,10 +138,17 @@ fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>
     let mut journal = if cmd.dry {
         None
     } else {
-        Some(Journal::open(&cmd.state, prefix)?)
+        Some(lock_journal(&cmd.state, prefix)?)
     };
     if let Some(j) = &journal {
         j.ensure_ready()?;
+        if cmd.trigger != args::Trigger::Manual
+            && !owns_schedule(cmd.trigger, &verify::daemon(rt, &cmd.socket, &config)?)
+        {
+            return Ok(vec![
+                json!({"action":"other_scheduler","name":cmd.names.first()}),
+            ]);
+        }
     }
     let mut work = Vec::new();
     let mut pending = BTreeSet::new();
@@ -124,14 +164,7 @@ fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>
         let files = Stored::for_name(prefix, &profile.names[0])?;
         let edit = site::plan(&doc, &profile, &files)?;
         let existing = files.load()?;
-        let mut previous = Prior::new();
-        for (path, private) in [
-            (&files.cert, false),
-            (&files.key, true),
-            (&files.profile, true),
-        ] {
-            previous.insert(path.to_owned(), store::contents(path, private)?);
-        }
+        let previous = prior_files(&files)?;
         if existing.is_some() && edit.is_some() {
             return Err(
                 "managed TLS block was removed; inspect the configuration before renewing".into(),
@@ -172,7 +205,7 @@ fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>
             .map(|w| w.profile.clone())
             .collect();
         let record = journal.apply_checked(&changes, &expected, || {
-            verify::generation(rt, opts, cmd, instance, &affected)
+            verify::generation(rt, opts, &cmd.socket, instance, &affected)
                 .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
         })?;
         if let Some(record) = record {

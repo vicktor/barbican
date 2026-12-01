@@ -109,6 +109,9 @@ The native CLI supports `cert issue`, `cert renew`, `cert revoke` and `cert impo
 
 Set `barbican_acme on;` to renew managed certificates in the running daemon. Linux installations can use the twice-daily randomized systemd timer. Both honor the CA renewal window and check which scheduler owns renewal before placing an order. [Scheduling](docs/administration.md#automatic-renewal)
 
+Use `barbican rollback ID --dry-run` to inspect the paths a certificate deployment would restore. Applying the rollback checks the configuration, reloads the daemon and probes the restored site. [Rollback commands](docs/administration.md#restoring-a-deployment)
+
+
 
 ## Try it locally
 

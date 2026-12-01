@@ -61,6 +61,14 @@ def exercise(args):
                                   capture_output=True,timeout=90)
             assert (result.returncode==0)==success,(op,result.stderr.decode(errors="replace")[-2000:])
             return json.loads(result.stdout)["certificates"] if success else None
+        def rollback(record, *flags, success=True):
+            result = subprocess.run([args.barbican, "rollback", record, *flags, *common,
+                                     "--state-dir", state, "--socket", ctl, "--json"],
+                                    capture_output=True, timeout=30)
+            assert (result.returncode == 0) == success, result.stderr
+            if success:
+                assert b"PRIVATE KEY" not in result.stdout
+                return json.loads(result.stdout)
         def peer(name, port):
             with socket.create_connection(("127.0.0.1",port),timeout=4) as raw:
                 with ssl._create_unverified_context().wrap_socket(raw,server_hostname=name) as conn:
@@ -90,6 +98,18 @@ def exercise(args):
             subprocess.run([args.nginx,"-t","-p",str(base)+"/","-c",config],check=True,capture_output=True)
         original_leaf=ssl.PEM_cert_to_DER_cert((source/"live"/domain/"cert.pem").read_text())
         assert peer(domain,https_port)==original_leaf
+        def generation():
+            return json.loads(subprocess.check_output([args.barbican, "control", "status",
+                                                       "--socket", ctl, "--json"]))["generation"]
+        active = generation()
+        assert rollback(imported["transaction"], "--dry-run")["action"] == "would_restore"
+        assert generation() == active and peer(domain, https_port) == original_leaf
+        assert rollback(imported["transaction"])["action"] == "rolled_back"
+        assert config.read_bytes() == original_config
+        assert not list((base / "managed-certificates").iterdir())
+        active = generation()
+        assert rollback(imported["transaction"])["action"] == "unchanged" and generation() == active
+        assert command(*imp)[0]["action"] == "imported"
         assert command(*imp)[0]["action"]=="unchanged"
         assert command("renew",domain,"--force")[0]["action"]=="renewed"
         assert peer(domain,https_port)!=original_leaf
@@ -100,8 +120,10 @@ def exercise(args):
         assert command(*issue)[0]["action"]=="issued"
         first=peer(second,second_tls)
         assert command(*issue)[0]["action"]=="unchanged"
-        assert command("renew",second,"--force")[0]["action"]=="renewed"
-        assert peer(second,second_tls)!=first
+        renewal = command("renew",second,"--force")[0]
+        assert renewal["action"] == "renewed" and peer(second,second_tls) != first
+        rollback(renewal["transaction"])
+        assert peer(second,second_tls) == first
         # Set an actual ARI window in the past, then publish the policy via a
         # generation change. The daemon must perform renewal on its own.
         ca_management=json.loads((base/"pebble.json").read_text())["pebble"]["managementListenAddress"]
@@ -143,7 +165,9 @@ def exercise(args):
         results=command("renew","--all","--scheduled")
         assert any(r["name"]==second and r["action"]=="renewed" for r in results)
         assert peer(second,second_tls)!=before
-        assert command("revoke",second,"--reason","superseded")[0]["action"]=="revoked"
+        revoked = command("revoke",second,"--reason","superseded")[0]
+        assert revoked["action"] == "revoked"
+        rollback(revoked["transaction"], success=False)
         assert command("revoke",second)[0]["action"]=="unchanged"
         assert command("renew",second,"--force")[0]["action"]=="unchanged"
         for name in (domain,second):

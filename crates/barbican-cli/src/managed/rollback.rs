@@ -1,0 +1,157 @@
+//! Inspect and restore local certificate transactions without disclosing snapshots.
+use super::{Profile, Result, Stored, store::FOLDER, verify};
+use crate::options::Options;
+use barbican_admin::{Error, Journal, Status};
+use barbican_control::rpc;
+use serde_json::json;
+use std::{
+    collections::BTreeMap,
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
+
+pub(crate) struct Request {
+    id: String,
+    state: PathBuf,
+    socket: PathBuf,
+    dry: bool,
+    json: bool,
+}
+
+impl Request {
+    pub(crate) fn parse(
+        mut args: impl Iterator<Item = OsString>,
+        opts: &mut Options,
+    ) -> std::result::Result<Self, String> {
+        let id = args
+            .next()
+            .and_then(|v| v.into_string().ok())
+            .filter(|s| !s.starts_with('-') && !s.is_empty())
+            .ok_or("rollback requires a transaction ID")?;
+        let defaults = super::Command::new(super::Op::Renew);
+        let mut req = Self {
+            id,
+            state: defaults.state,
+            socket: defaults.socket,
+            dry: false,
+            json: false,
+        };
+        while let Some(flag) = args.next() {
+            let mut value = || {
+                args.next()
+                    .filter(|v| !v.is_empty() && !v.as_encoded_bytes().starts_with(b"-"))
+                    .map(PathBuf::from)
+                    .ok_or("expected a path for rollback option")
+            };
+            match flag.to_str() {
+                Some("-c") => opts.config = value()?,
+                Some("-p") => opts.prefix = value()?,
+                Some("--socket") => req.socket = value()?,
+                Some("--state-dir") => req.state = value()?,
+                Some("--dry-run") => req.dry = true,
+                Some("--json") => req.json = true,
+                _ => return Err("unsupported rollback option".into()),
+            }
+        }
+        Ok(req)
+    }
+}
+
+fn invalid(error: impl std::fmt::Display) -> Error {
+    Error::Io(std::io::Error::other(error.to_string()))
+}
+
+fn profile_for(prefix: &Path, path: &Path, before: &[u8], after: &[u8]) -> Result<Option<Profile>> {
+    if path.parent() != Some(Path::new(FOLDER)) {
+        return Ok(None);
+    }
+    let file = path
+        .file_name()
+        .and_then(|v| v.to_str())
+        .ok_or("invalid managed filename")?;
+    let (label, suffix) = [".json", ".fullchain.pem", ".key.pem"]
+        .iter()
+        .find_map(|suffix| file.strip_suffix(suffix).map(|name| (name, *suffix)))
+        .ok_or("unknown file in managed certificate transaction")?;
+    let files = Stored::for_name(prefix, label)?;
+    let profile = if suffix == ".json" {
+        let bytes = if after.is_empty() { before } else { after };
+        serde_json::from_slice::<Profile>(bytes).map_err(|_| "invalid profile snapshot")?
+    } else if let Some(profile) = files.load()? {
+        profile
+    } else {
+        // An interrupted installation can have its chain on disk before the profile.
+        // Its journal also contains the profile entry.
+        return Ok(None);
+    };
+    profile.validate()?;
+    if Stored::for_name(prefix, &profile.names[0])?.profile != files.profile {
+        return Err("profile snapshot does not match the managed filename".into());
+    }
+    if profile.revoked || files.load()?.is_some_and(|p| p.revoked) {
+        return Err("CA revocation is irreversible; a revoked certificate cannot be restored by file rollback".into());
+    }
+    Ok(Some(profile))
+}
+
+pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
+    let mut journal = Journal::open_existing(&req.state, &opts.prefix)?;
+    let mut profiles = BTreeMap::new();
+    let mut paths = Vec::new();
+    let record = journal.inspect_rollback(&req.id, |path, before, after| {
+        if let Some(profile) = profile_for(&opts.prefix, path, before, after).map_err(invalid)? {
+            profiles.insert(profile.names[0].clone(), profile);
+        }
+        paths.push(path.to_string_lossy().into_owned());
+        Ok(())
+    })?;
+    let status = if record.status == Status::RolledBack {
+        "unchanged"
+    } else if req.dry {
+        if record.status == Status::Reverting {
+            "would_recover_commit"
+        } else {
+            "would_restore"
+        }
+    } else {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let peer = if record.status == Status::Committed {
+            verify::daemon(&rt, &req.socket, &crate::load_static(opts)?)?
+        } else {
+            // An interrupted install may temporarily lack a parseable configuration.
+            // Verify the PID and generation again from the restored configuration.
+            let reply = rt.block_on(rpc::call(&req.socket, 1, rpc::Operation::Status))?;
+            if reply.outcome != rpc::Outcome::Success {
+                return Err("daemon status check failed".into());
+            }
+            reply
+        };
+        let affected: Vec<_> = profiles.into_values().collect();
+        if affected.is_empty() {
+            return Err("no managed certificate endpoint for the rollback health check".into());
+        }
+        journal
+            .rollback(&req.id, || {
+                verify::generation(&rt, opts, &req.socket, &peer.instance, &affected)
+                    .map_err(invalid)
+            })?
+            .status
+            .label()
+    };
+    if req.json {
+        println!(
+            "{}",
+            serde_json::to_string(
+                &json!({"id":req.id,"action":status,"dry_run":req.dry,"paths":paths})
+            )?
+        );
+    } else {
+        println!("{}  {status}", req.id);
+        for path in paths {
+            println!("  {path}");
+        }
+    }
+    Ok(())
+}

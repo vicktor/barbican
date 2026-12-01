@@ -27,6 +27,7 @@ pub enum Action {
         json: bool,
     },
     Managed(Box<crate::managed::Command>),
+    Rollback(crate::managed::rollback::Request),
     Admin(String),
 }
 
@@ -68,6 +69,13 @@ impl Options {
                 options.action = Action::History { state, json };
                 return Ok(options);
             }
+            if arg == "rollback" {
+                options.action = Action::Rollback(crate::managed::rollback::Request::parse(
+                    args,
+                    &mut options,
+                )?);
+                break;
+            }
             if arg == "control" {
                 options.action = control(args)?;
                 return Ok(options);
@@ -77,8 +85,7 @@ impl Options {
                 break;
             }
             if let Some(
-                flag @ ("site" | "secure" | "audit" | "doctor" | "rollback" | "wizard" | "migrate"
-                | "tunnel"),
+                flag @ ("site" | "secure" | "audit" | "doctor" | "wizard" | "migrate" | "tunnel"),
             ) = arg.to_str()
             {
                 options.action = Action::Admin(flag.into());
