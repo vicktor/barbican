@@ -49,6 +49,7 @@ http {{
     server {{
         listen 127.0.0.1:{port}; server_name local;
         location /proxied {{ {upstream} }}
+        location /foreign {{ set_real_ip_from 192.0.2.0/24; {upstream} }}
         location /custom {{
             set_real_ip_from 127.0.0.0/8; real_ip_header X-Hop;
             {upstream}
@@ -64,6 +65,7 @@ http {{
         listen 127.0.0.1:{port}; server_name forwarded;
         real_ip_header X-Forwarded-For;
         set_real_ip_from 127.0.0.1; set_real_ip_from 198.51.100.0/24;
+        set_real_ip_from 2001:db8:1::/48;
         location /proxied {{ {upstream} }}
     }}
     server {{
@@ -79,6 +81,7 @@ http {{
         chain = f"{client}, {proxy}"
         cases = [
             ("local", "/proxied", [("X-Real-IP", client)], peer),
+            ("local", "/foreign", [("X-Real-IP", client)], peer),
             ("local", "/custom", [("X-Hop", client)], client),
             ("trusted", "/proxied", [("X-Real-IP", client + ":8443")], client),
             ("trusted", "/proxied", [], peer),
@@ -89,6 +92,8 @@ http {{
             ("forwarded", "/proxied", [("X-Forwarded-For", client), ("X-Forwarded-For", proxy)], client),
             ("forwarded", "/proxied", [("X-Forwarded-For", f"invalid, {proxy}")], proxy),
             ("forwarded", "/proxied", [("X-Forwarded-For", f"{client}, 203.0.113.8")], "203.0.113.8"),
+            ("forwarded", "/proxied", [("X-Forwarded-For", f"{client}, 2001:db8:1::f")], client),
+            ("forwarded", "/proxied", [("X-Forwarded-For", f"{client}, 2001:db8:2::f")], "2001:db8:2::f"),
             ("last", "/proxied", [("X-Forwarded-For", chain)], proxy),
             ("trusted", "/index.html", [("X-Real-IP", client)], client),
         ]

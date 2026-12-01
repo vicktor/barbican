@@ -685,3 +685,27 @@ Map evaluation is lazy and cached during upstream request construction.
 The supported limits are 64 maps, 32 regexes per map, 16 nested evaluations
 and 8 KiB per expanded source. The upstream header budget also applies.
 Volatile maps and captures exported to other directives remain pending.
+
+### Trusted forwarding headers
+
+Use `set_real_ip_from` for the numeric addresses or CIDRs of your forwarding
+proxies. The default list is empty. A local list replaces its parent in
+HTTP, server and location scopes. Choose the address header with
+`real_ip_header` (default `X-Real-IP`).
+
+```nginx
+set_real_ip_from 127.0.0.1;
+real_ip_header X-Forwarded-For;
+real_ip_recursive on;
+```
+
+With a trusted transport peer, recursive lookup walks the list from right to
+left until it reaches the first untrusted address. With recursion off, it
+uses the rightmost address. A repeated X-Forwarded-For field continues the
+chain. Server policy runs after reading the request, then the selected
+location may establish the client if the server did not. The effective
+address supplies combined logs, upstream placement and `$remote_addr`.
+Use `$realip_remote_addr` in an upstream header to retain the transport
+peer. Each keep-alive request starts with its own transport identity.
+Numeric header values may include a port. Forwarded ports, hostname-based
+trust declarations and the PROXY protocol header source remain pending.

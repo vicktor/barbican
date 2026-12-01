@@ -96,7 +96,8 @@ Startup always validates the complete serving configuration.
 | `proxy_temp_path` | Supported within the stated scope | Temporary directory relative to prefix or absolute, optionally with one to three numeric directory levels. |
 | `proxy_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `quic` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `real_ip_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `real_ip_header` | Supported within the stated scope | Select the HTTP header containing the client address. Defaults to X-Real-IP. X-Forwarded-For supports repeated fields; custom fields use their first value. |
+| `real_ip_recursive` | Supported within the stated scope | Walk the address chain from the trusted end when enabled, or take the last address when disabled. |
 | `recursive_error_pages` | Supported within the stated scope | Enable bounded error-page chaining in http, server or location. Defaults to off. |
 | `return` | Supported within the stated scope | Unconditional server/location responses, redirect URLs and connection close (444). Supports request URI, host, scheme, query and method variables on bodyless requests. |
 | `rewrite` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -110,7 +111,7 @@ Startup always validates the complete serving configuration.
 | `server_name` | Supported within the stated scope | Exact names, empty names, leading/trailing wildcards, .domain and ordered PCRE2 patterns. |
 | `server_tokens` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `set` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `set_real_ip_from` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `set_real_ip_from` | Supported within the stated scope | Trust numeric IPv4 and IPv6 transport peers or CIDRs in http, server and location. A local list replaces inherited networks. |
 | `split_clients` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_certificate` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_certificate_key` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

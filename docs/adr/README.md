@@ -19,6 +19,7 @@
 | [015](015-buffered-origin-read-ahead.md) | Bound buffered read-ahead by configured count and byte size |
 | [016](016-origin-temporary-files.md) | Spill blocked origin responses to private, size-limited files |
 | [017](017-websocket-handoff.md) | Hand negotiated WebSocket connections to a bounded duplex relay |
+| [018](018-forwarded-client-identity.md) | Keep forwarded client identity within an HTTP request |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

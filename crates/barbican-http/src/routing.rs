@@ -13,6 +13,7 @@ pub(super) struct Routes {
     pub(super) config: Arc<StaticConfig>,
     files: Arc<[Option<Files>]>,
     pub(super) has_rewrite_or_errors: bool,
+    pub(super) has_real_ip: bool,
     pub(super) has_proxy: bool,
     pub(super) root_count: usize,
     pub(super) temp_dirs: Arc<HashMap<PathBuf, Arc<std::fs::File>>>,
@@ -127,6 +128,7 @@ impl Routes {
                 .files()
                 .iter()
                 .any(|f| f.return_rule.is_some() || !f.error_pages.is_empty()),
+            has_real_ip: config.files().iter().any(|f| f.real_ip.enabled()),
             has_proxy: config.files().iter().any(|f| f.proxy_pass.is_some()),
             endpoint: 0,
             config: Arc::new(config),
@@ -188,7 +190,7 @@ impl Routes {
     pub(super) fn lookup(
         &self,
         route: &mut RouteState<'_>,
-        parts: &hyper::http::request::Parts,
+        parts: &mut hyper::http::request::Parts,
         forced: Option<StatusCode>,
         issues: &mut super::diagnostics::Issues,
     ) -> Result<Target, StatusCode> {
@@ -204,6 +206,9 @@ impl Routes {
                 let mime = config.content_type(path.extension().as_deref());
                 return super::returned::evaluate(rule, route, parts, mime, forced)
                     .map(Target::Return);
+            }
+            if self.has_real_ip {
+                super::real_ip::Identity::apply(&config.real_ip, parts);
             }
             if let Some(pass) = &config.proxy_pass {
                 let uri = super::proxy::target(pass, route, parts)?;

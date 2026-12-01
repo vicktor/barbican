@@ -113,6 +113,8 @@ type ErrorPages = Arc<HashMap<http::StatusCode, Arc<crate::ErrorPage>>>;
 /// Effective static settings at a server or location.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StaticFiles {
+    /// Effective trusted client address policy.
+    pub real_ip: crate::RealIp,
     /// Effective destinations for diagnostics raised while processing this location.
     pub error_logs: Arc<Vec<crate::ErrorLog>>,
     /// Effective special-response mapping. Local declarations replace the inherited table.
@@ -634,6 +636,7 @@ fn compile_locations(
         ));
     }
     files.push(StaticFiles {
+        real_ip: effective.real_ip.clone(),
         error_logs: effective.error_logs.clone().unwrap_or_default(),
         error_pages: effective.error_pages.clone().unwrap_or_default(),
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
@@ -787,6 +790,7 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    real_ip: crate::RealIp,
     error_logs: Option<Arc<Vec<crate::ErrorLog>>>,
     error_pages: Option<ErrorPages>,
     recursive_error_pages: Option<bool>,
@@ -859,6 +863,7 @@ impl FileSettings {
 
     fn inherit(self, parent: &Self) -> Self {
         Self {
+            real_ip: self.real_ip.inherit(&parent.real_ip),
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
             try_files: self.try_files,
             proxy_redirects: self
@@ -938,6 +943,13 @@ impl FileSettings {
         groups: &crate::upstream::Groups,
     ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
+            b"set_real_ip_from" => self.real_ip.add(node, argument(node)?),
+            b"real_ip_header" => set_once(
+                &mut self.real_ip.source,
+                crate::real_ip::Source::parse(node, argument(node)?)?,
+                node,
+            ),
+            b"real_ip_recursive" => set_flag(&mut self.real_ip.recursive, node),
             b"proxy_hide_header" => {
                 crate::proxy_pass::add_response_header(&mut self.proxy_hide, node, argument(node)?)
             }

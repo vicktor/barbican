@@ -25,6 +25,8 @@ mod proxy_retry;
 pub use proxy_retry::{RetryCondition, RetryPolicy};
 mod proxy_pass;
 pub use proxy_pass::{ProxyBuffers, ProxyPass, ProxyRedirect};
+mod real_ip;
+pub use real_ip::RealIp;
 mod return_rule;
 mod routing;
 mod static_config;

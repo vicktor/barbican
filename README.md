@@ -49,7 +49,9 @@ Use `map` in the HTTP block to derive upstream headers, including the WebSocket
 origin headers on both servers. Upstream `hash` can also read a map result
 to choose a backend. [Map comparison](docs/validation.md#http-map-reference)
 
-The [real IP reference](docs/validation.md#trusted-client-address-reference) records how nginx handles trusted forwarding headers.
+Barbican can use trusted forwarding headers to identify clients. The origin and
+combined logs agreed with nginx for IPv4, IPv6 and repeated forwarded-for
+fields. [Real IP comparison](docs/validation.md#trusted-client-address-reference)
 
 ## Try it locally
 

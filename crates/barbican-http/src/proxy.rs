@@ -275,6 +275,12 @@ pub(super) fn request_options(
                 .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?,
             ProxyHeaderValue::Map(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
             ProxyHeaderValue::Origin => pass.host.as_bytes().to_vec(),
+            ProxyHeaderValue::OriginalRemote => {
+                match parts.extensions.get::<crate::real_ip::Identity>() {
+                    Some(identity) => identity.peer.to_string().into_bytes(),
+                    None => peer()?.into_bytes(),
+                }
+            }
             ProxyHeaderValue::Remote => peer()?.into_bytes(),
             ProxyHeaderValue::BinaryRemote => match parts
                 .extensions
@@ -284,17 +290,7 @@ pub(super) fn request_options(
                 std::net::IpAddr::V4(ip) => ip.octets().to_vec(),
                 std::net::IpAddr::V6(ip) => ip.octets().to_vec(),
             },
-            ProxyHeaderValue::Argument(name) => route
-                .query
-                .as_bytes()
-                .split(|b| *b == b'&')
-                .find_map(|arg| {
-                    let eq = arg.iter().position(|b| *b == b'=')?;
-                    arg[..eq]
-                        .eq_ignore_ascii_case(name)
-                        .then(|| arg[eq + 1..].to_vec())
-                })
-                .unwrap_or_default(),
+            ProxyHeaderValue::Argument(name) => argument(route.query.as_bytes(), name),
             ProxyHeaderValue::Client(name) => joined(&parts.headers, name),
             ProxyHeaderValue::Forwarded => {
                 let mut value = joined(
@@ -335,6 +331,18 @@ pub(super) fn request_options(
         fields.append(declaration.name.clone(), value);
     }
     Ok((fields, key))
+}
+
+fn argument(query: &[u8], name: &[u8]) -> Vec<u8> {
+    query
+        .split(|b| *b == b'&')
+        .find_map(|arg| {
+            let eq = arg.iter().position(|b| *b == b'=')?;
+            arg[..eq]
+                .eq_ignore_ascii_case(name)
+                .then(|| arg[eq + 1..].to_vec())
+        })
+        .unwrap_or_default()
 }
 
 fn joined(headers: &hyper::HeaderMap, name: &hyper::header::HeaderName) -> Vec<u8> {

@@ -56,7 +56,7 @@ impl Routes {
     pub(super) fn response(
         &self,
         host: &str,
-        parts: Parts,
+        mut parts: Parts,
         scope: &mut usize,
         issues: &mut crate::diagnostics::Issues,
     ) -> Result<StaticResponse, Box<crate::proxy::Upstream>> {
@@ -64,6 +64,9 @@ impl Routes {
             Ok(value) => value,
             Err(status) => return Ok(empty(status)),
         };
+        if self.has_real_ip {
+            super::real_ip::Identity::apply(&self.config.files()[server.files].real_ip, &mut parts);
+        }
         let original = parts.uri.clone();
         let route = RouteState {
             server,
@@ -95,7 +98,7 @@ impl Routes {
             let mut response = if let Some(response) = pending.take() {
                 response
             } else {
-                let target = self.lookup(&mut route, &parts, forced, issues);
+                let target = self.lookup(&mut route, &mut parts, forced, issues);
                 *scope = route.scope;
                 match render(target, &parts, forced, previous.is_some()) {
                     Ok(response) => response,

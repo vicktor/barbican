@@ -13,6 +13,7 @@ mod pool;
 mod proxy;
 mod proxy_body;
 mod ranges;
+mod real_ip;
 mod redirect;
 mod representation;
 mod returned;
@@ -222,7 +223,7 @@ async fn serve_connection(
         };
         let buffered = pending.len().min(end + body_bytes);
         let head = &pending[..end];
-        let reply = Reply::default();
+        let mut reply = Reply::new(&site, peer);
         scope.store(site.routes.listener().default_files(), Ordering::Relaxed);
         let mut sent = access::Sent::default();
         let timing = site.routes.has_proxy.then(exchange::Timing::new);
@@ -255,23 +256,22 @@ async fn serve_connection(
         };
         let result = exchange::frontend(send_response, timing.as_ref(), RESPONSE_TIMEOUT).await;
         if matches!(&result, Ok(Ok(_)))
-            && let Some(tunnel) = reply.tunnel.into_inner()
+            && let Some(tunnel) = reply.tunnel.take()
         {
             let _ = tunnel
                 .relay(&mut stream, &pending[buffered..], &mut sent.body)
                 .await;
         }
-        let status = if reply.silent_close.load(Ordering::Relaxed) {
-            444
-        } else if sent.status != 0 {
-            sent.status
-        } else if result.is_err() {
-            408
-        } else {
-            499
-        };
+        let status = reply.logged_status(sent.status, result.is_err());
+        let client = reply.client(peer);
         site.logs
-            .record(scope.load(Ordering::Relaxed), peer, head, status, sent.body)
+            .record(
+                scope.load(Ordering::Relaxed),
+                client,
+                head,
+                status,
+                sent.body,
+            )
             .await;
         if !matches!(result, Ok(Ok(_))) || !reply.reuse.load(Ordering::Relaxed) {
             return;
@@ -282,6 +282,7 @@ async fn serve_connection(
 
 #[derive(Default)]
 struct Reply {
+    identity: Option<real_ip::Identity>,
     reuse: AtomicBool,
     silent_close: AtomicBool,
     tunnel: std::sync::OnceLock<websocket::Tunnel>,
@@ -289,21 +290,54 @@ struct Reply {
 }
 
 impl Reply {
+    fn new(site: &Site, peer: IpAddr) -> Self {
+        Self {
+            identity: site
+                .routes
+                .has_real_ip
+                .then(|| real_ip::Identity::new(peer)),
+            ..Self::default()
+        }
+    }
+
+    fn logged_status(&self, status: u16, timed_out: bool) -> u16 {
+        if self.silent_close.load(Ordering::Relaxed) {
+            444
+        } else if status != 0 {
+            status
+        } else if timed_out {
+            408
+        } else {
+            499
+        }
+    }
+
+    fn client(&self, peer: IpAddr) -> IpAddr {
+        self.identity
+            .as_ref()
+            .map_or(peer, real_ip::Identity::effective)
+    }
+
     async fn serve(
         &self,
-        request: Request<Incoming>,
+        mut request: Request<Incoming>,
         site: &Arc<Site>,
         peer: IpAddr,
         head: &[u8],
         scope: &AtomicUsize,
         within_budget: bool,
     ) -> io::Result<Response<exchange::WireBody>> {
+        if let Some(identity) = &self.identity {
+            request.extensions_mut().insert(identity.clone());
+        }
         let mut response = handle(request, Arc::clone(site), &self.reuse, within_budget).await;
         if let Some(id) = response.extensions().get::<LogScope>() {
             scope.store(id.0, Ordering::Relaxed);
         }
         if let Some(issues) = response.extensions_mut().remove::<diagnostics::Issues>() {
-            site.logs.request_errors(issues, peer, head).await;
+            site.logs
+                .request_errors(issues, self.client(peer), head)
+                .await;
         }
         if response.status().as_u16() == 444 {
             self.silent_close.store(true, Ordering::Relaxed);
@@ -664,6 +698,7 @@ async fn serve_file(
     host: String,
 ) -> StaticResponse {
     if !site.routes.has_proxy
+        && !site.routes.has_real_ip
         && parts.method == Method::GET
         && !representation::has_range_or_condition(&parts.headers)
     {

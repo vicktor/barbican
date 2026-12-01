@@ -979,11 +979,13 @@ regex fallback. Both origins received the same selected field values.
 
 ### Trusted client address reference
 
-The nginx 1.28.0 real IP module was exercised on macOS with 13 requests.
+Barbican and nginx 1.28.0 received 16 requests with identical trust settings
+on macOS and Debian arm64.
 The origin reported both the effective client and the original TCP peer.
 Combined log addresses agreed on every request, including a static file.
 The cases cover an untrusted peer, location-specific trust, default and
 custom headers, IPv4 and IPv6 values with ports, invalid input, repeated
 forwarded-for headers, recursive and single-hop lookup, server processing
-before a location override, and keep-alive requests with changed headers.
+before a location override, an IPv6 hop inside and outside the configured /48, and keep-alive requests
+with changed headers.
 [Executable comparison](../tests/compat/real_ip.py)

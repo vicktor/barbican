@@ -25,6 +25,8 @@ pub enum ProxyHeaderValue {
     Origin,
     /// Peer IP address in `$remote_addr`.
     Remote,
+    /// Original transport peer before applying trusted real IP headers.
+    OriginalRemote,
     /// Raw IP address octets.
     BinaryRemote,
     /// First case-insensitive query argument of the given name.
@@ -103,6 +105,7 @@ impl ProxyHeaderValue {
             {
                 ProxyHeaderValue::Argument(v[4..].to_vec())
             }
+            Some(b"realip_remote_addr") => ProxyHeaderValue::OriginalRemote,
             Some(b"remote_addr") => ProxyHeaderValue::Remote,
             Some(b"proxy_add_x_forwarded_for") => ProxyHeaderValue::Forwarded,
             Some(b"proxy_host") => ProxyHeaderValue::Origin,
