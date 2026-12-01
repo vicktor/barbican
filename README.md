@@ -79,6 +79,8 @@ Place one `ssl_certificate` and one `ssl_certificate_key` in the same server
 with absolute PEM paths readable by the service account. Strict `-t` checks
 the pair. TLS 1.2 and 1.3 negotiate HTTP/1.1 in the [nginx comparison](tests/compat/tls_http.py). [Phase 4 progress](docs/roadmap.md#phase-4-implementation-status)
 
+The [SNI reference](tests/compat/tls_sni.py) measures which certificate nginx presents when the HTTP Host selects a different site.
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.

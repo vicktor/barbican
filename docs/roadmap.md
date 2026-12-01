@@ -109,6 +109,8 @@ The owner approved both persistent formats for history and ACME accounts.
 
 Dedicated TLS loopback listeners now pass the nginx 1.28.0 comparison for certificate/key pairing, TLS 1.2 and 1.3, HTTP/1.1 ALPN, persistent requests, HTTPS redirects and the scheme variable.
 
+The SNI reference compares the handshake certificate and response body independently for 16 combinations of SNI and Host.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
