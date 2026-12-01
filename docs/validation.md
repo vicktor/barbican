@@ -1193,3 +1193,13 @@ policies. Selective undo restored the original site bytes and removed all five
 fields from the live response. The existing HTTP/2, certificate renewal and
 crash-recovery checks also passed. Public TLS and header grades require separate
 evidence from the designated isolated endpoint. [Reproducible test](../tests/acme/site_templates.py)
+
+### Debian 13 ARM64 cross-check
+
+Source commit `2d0859b` also built from the locked, vendored dependencies in
+a Debian 13.8 ARM64 container with networking disabled. Both servers ran as an
+unprivileged user on loopback. The run covered migration reports, batch header
+rollback, method and private-path guards, 19 conditional requests per server
+and 11 response-header sets per server. The nginx reference was 1.28.0.
+These functional checks complement the macOS and GitHub runs. The production
+benchmark and package gates are tracked separately.

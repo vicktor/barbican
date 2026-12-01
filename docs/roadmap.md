@@ -293,7 +293,8 @@ The managed `hide` rule passed the same nginx comparison for hidden and backup
 paths, regular discovery files and tenant isolation. Removing either the hide
 or method block preserved the other measure and later operator-owned settings.
 Pebble renewed the certificate with all three measures active and the original site
-bytes were recovered after selective undo.
+bytes were recovered after selective undo. The method, hide and header comparisons
+also passed on Debian 13.8 ARM64. [Debian checks](validation.md#debian-13-arm64-cross-check)
 
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
