@@ -13,7 +13,7 @@ use hyper::{
     http::uri::PathAndQuery,
 };
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
-use tokio::time::{Instant, timeout_at};
+use tokio::time::timeout;
 
 /// Maximum buffered request or response body in the initial HTTP transport.
 pub const MAX_BODY: usize = 1024 * 1024;
@@ -26,6 +26,7 @@ pub struct Origin {
     host: HeaderValue,
     version: Version,
     read_timeout: Duration,
+    connect_timeout: Duration,
     overrides: HeaderMap,
     hide: Arc<[HeaderName]>,
     pass: Arc<[HeaderName]>,
@@ -40,6 +41,7 @@ impl Origin {
             host,
             version: Version::HTTP_10,
             read_timeout: DEFAULT_TIMEOUT,
+            connect_timeout: DEFAULT_TIMEOUT,
             overrides: HeaderMap::new(),
             hide: Arc::default(),
             pass: Arc::default(),
@@ -50,6 +52,13 @@ impl Origin {
     #[must_use]
     pub fn read_timeout(mut self, interval: Duration) -> Self {
         self.read_timeout = interval;
+        self
+    }
+
+    /// Set how long a new TCP connection to this origin may take.
+    #[must_use]
+    pub fn connect_timeout(mut self, interval: Duration) -> Self {
+        self.connect_timeout = interval;
         self
     }
 
@@ -170,9 +179,8 @@ impl Origin {
         retry: impl Fn(StatusCode) -> bool,
         cache: Option<&ConnectionCache>,
     ) -> Result<Response<Full<Bytes>>, ProxyError> {
-        let deadline = Instant::now() + DEFAULT_TIMEOUT;
         let cached = match cache {
-            Some(cache) => timeout_at(deadline, cache.take(self.address))
+            Some(cache) => timeout(DEFAULT_TIMEOUT, cache.take(self.address))
                 .await
                 .map_err(|_| ProxyError::ConnectTimeout)?,
             None => None,
@@ -180,7 +188,7 @@ impl Origin {
         let mut reused = cached.is_some();
         let mut live = match cached {
             Some(live) => live,
-            None => cache::Live::connect(self.address, deadline).await?,
+            None => cache::Live::connect(self.address, self.connect_timeout).await?,
         };
         let mut timers = io_time::Timeouts::new(DEFAULT_TIMEOUT, self.read_timeout);
         let response = loop {
@@ -196,7 +204,7 @@ impl Origin {
                     // Hyper returns the entire request only when it was never written.
                     if reused && let Some(unsent) = error.take_message() {
                         req = unsent;
-                        live = cache::Live::connect(self.address, deadline).await?;
+                        live = cache::Live::connect(self.address, self.connect_timeout).await?;
                         timers = io_time::Timeouts::new(DEFAULT_TIMEOUT, self.read_timeout);
                         reused = false;
                     } else {

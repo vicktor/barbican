@@ -867,3 +867,15 @@ granularity. A short 180 ms interval expired despite body fragments every
 80 ms. A chunked response with the same long gap retained the two received
 payload bytes and ended without a final chunk. The fixture checks the
 origin trace, status, framing and client-visible body.
+
+### Upstream connect timeouts
+
+The Debian arm64 differential used a temporary internal network containing
+only the test container. The reserved address 192.0.2.2 did not answer the TCP
+handshake. With a 100 ms HTTP-level setting, nginx returned 504 after 109 ms
+and Barbican after 106 ms. With a 600 ms server override the measurements
+were 612 ms and 606 ms. A location restored the shorter deadline. Both used
+the backup when `timeout` was enabled, returned 504 with `error` alone,
+and served the reachable origin immediately. These elapsed times are from
+one local run. CI creates a fresh Linux network namespace and runs the same
+six cases. [Executable comparison](../tests/compat/proxy_connect_time.py)

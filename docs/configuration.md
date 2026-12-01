@@ -581,3 +581,9 @@ Barbican keeps an existing timer if the new deadline differs by less than
 300 ms. A timeout after headers preserves the origin status, closes the client
 connection with incomplete framing and skips further origin attempts. The
 current transport holds the complete bounded body until it can deliver it.
+
+Use `proxy_connect_timeout` to set the deadline for establishing a new
+origin socket. The default is 60 seconds. A timeout uses the `timeout`
+condition in `proxy_next_upstream`. A prompt refusal uses `error`. A cached
+socket needs no new TCP handshake. A nearer server or location setting
+overrides the HTTP-level value.

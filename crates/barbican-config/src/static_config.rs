@@ -770,6 +770,7 @@ struct FileSettings {
     proxy_redirects: Option<Arc<Vec<crate::ProxyRedirect>>>,
     proxy_intercept: Option<bool>,
     proxy_tries: Option<u64>,
+    proxy_connect_timeout: Option<std::time::Duration>,
     proxy_read_timeout: Option<std::time::Duration>,
     proxy_retry_timeout: Option<std::time::Duration>,
     proxy_retry: Option<crate::RetryPolicy>,
@@ -794,6 +795,9 @@ impl FileSettings {
             pass.redirects = Arc::clone(rules);
         }
         pass.intercept_errors = self.proxy_intercept.unwrap_or(false);
+        if let Some(interval) = self.proxy_connect_timeout {
+            pass.connect_timeout = interval;
+        }
         if let Some(interval) = self.proxy_read_timeout {
             pass.read_timeout = interval;
         }
@@ -824,6 +828,7 @@ impl FileSettings {
             proxy_set: self.proxy_set.or_else(|| parent.proxy_set.clone()),
             proxy_intercept: self.proxy_intercept.or(parent.proxy_intercept),
             proxy_retry: self.proxy_retry.or_else(|| parent.proxy_retry.clone()),
+            proxy_connect_timeout: self.proxy_connect_timeout.or(parent.proxy_connect_timeout),
             proxy_read_timeout: self.proxy_read_timeout.or(parent.proxy_read_timeout),
             proxy_retry_timeout: self.proxy_retry_timeout.or(parent.proxy_retry_timeout),
             proxy_tries: self.proxy_tries.or(parent.proxy_tries),
@@ -904,6 +909,7 @@ impl FileSettings {
                 set_once(&mut self.proxy_intercept, enabled, node)
             }
             b"proxy_next_upstream" => crate::RetryPolicy::add(&mut self.proxy_retry, node),
+            b"proxy_connect_timeout" => set_duration(&mut self.proxy_connect_timeout, node),
             b"proxy_read_timeout" => set_duration(&mut self.proxy_read_timeout, node),
             b"proxy_next_upstream_timeout" => set_duration(&mut self.proxy_retry_timeout, node),
             b"proxy_next_upstream_tries" => {

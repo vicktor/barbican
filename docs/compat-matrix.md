@@ -77,7 +77,7 @@ Startup always validates the complete serving configuration.
 | `proxy_buffering` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_cache*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `proxy_connect_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `proxy_connect_timeout` | Supported within the stated scope | Deadline for opening a TCP connection to a selected origin. Defaults to 60 seconds. Inherited across http, server and location. |
 | `proxy_hide_header` | Supported within the stated scope | Hide literal end-to-end origin response fields in http, server or location. Local hide lists replace inherited hide lists. |
 | `proxy_http_version` | Supported within the stated scope | Upstream HTTP/1.0 (default) or HTTP/1.1, inherited from http, server and location. The default upstream Connection header remains close. |
 | `proxy_intercept_errors` | Supported within the stated scope | Apply configured error_page mappings to upstream error statuses when on. Defaults to off. Locally generated gateway failures enter normal error handling. |

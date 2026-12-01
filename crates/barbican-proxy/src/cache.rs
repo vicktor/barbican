@@ -16,7 +16,7 @@ use std::{
 use tokio::{
     net::TcpStream,
     sync::oneshot,
-    time::{Instant, sleep, timeout_at},
+    time::{Instant, sleep, timeout},
 };
 
 type Connection = http1::Connection<TokioIo<Socket>, Full<Bytes>>;
@@ -53,10 +53,10 @@ pub(super) struct Live {
 impl Live {
     pub(super) async fn connect(
         address: SocketAddr,
-        deadline: Instant,
+        interval: Duration,
     ) -> Result<Self, ProxyError> {
         let created = Instant::now();
-        let stream = timeout_at(deadline, TcpStream::connect(address))
+        let stream = timeout(interval, TcpStream::connect(address))
             .await
             .map_err(|_| ProxyError::ConnectTimeout)??;
         let progress = Arc::<Progress>::default();

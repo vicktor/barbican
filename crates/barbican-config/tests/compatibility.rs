@@ -144,6 +144,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "listen",
             "location",
             "pid",
+            "proxy_connect_timeout",
             "proxy_hide_header",
             "proxy_http_version",
             "proxy_intercept_errors",

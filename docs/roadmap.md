@@ -77,6 +77,9 @@ Origin read timeouts cover header completion, body progress, failover,
 incomplete transfers and response waits beyond 15 seconds. The current proxy
 buffers responses up to 1 MiB. [Timeout comparison](validation.md#upstream-read-timeout-reference)
 
+The TCP connect deadline and failover policy matched nginx in a Debian
+network with an unassigned test address and a live backup. [Connect timeout comparison](validation.md#upstream-connect-timeouts)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
