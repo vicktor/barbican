@@ -131,6 +131,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "error_log",
             "error_page",
             "events",
+            "hash",
             "http",
             "include",
             "index",

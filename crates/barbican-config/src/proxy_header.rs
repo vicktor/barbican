@@ -23,6 +23,10 @@ pub enum ProxyHeaderValue {
     Origin,
     /// Peer IP address in `$remote_addr`.
     Remote,
+    /// Raw IP address octets.
+    BinaryRemote,
+    /// First case-insensitive query argument of the given name.
+    Argument(Vec<u8>),
     /// Original X-Forwarded-For values followed by the peer IP.
     Forwarded,
 }
@@ -60,33 +64,7 @@ pub(crate) fn add(
     }
     HeaderValue::from_bytes(bytes)
         .map_err(|_| error(node, "use a valid single-line header value"))?;
-    let variable = bytes
-        .strip_prefix(b"${")
-        .and_then(|v| v.strip_suffix(b"}"))
-        .or_else(|| bytes.strip_prefix(b"$"));
-    let value = match variable {
-        Some(b"remote_addr") => ProxyHeaderValue::Remote,
-        Some(b"proxy_add_x_forwarded_for") => ProxyHeaderValue::Forwarded,
-        Some(b"proxy_host") => ProxyHeaderValue::Origin,
-        Some(v) if v.starts_with(b"http_") => {
-            let raw = &v[5..];
-            if raw.is_empty() || !raw.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_') {
-                return Err(error(
-                    node,
-                    "use one $http_field_name variable for a client header",
-                ));
-            }
-            let key = raw
-                .iter()
-                .map(|b| if *b == b'_' { b'-' } else { *b })
-                .collect::<Vec<_>>();
-            ProxyHeaderValue::Client(
-                HeaderName::from_bytes(&key)
-                    .map_err(|_| error(node, "use a valid client field name"))?,
-            )
-        }
-        _ => ProxyHeaderValue::Expression(PathExpression::parse(node, bytes)?),
-    };
+    let value = ProxyHeaderValue::compile(node, bytes)?;
     let fields = Arc::make_mut(list.get_or_insert_with(Arc::default));
     if fields.len() >= 64 {
         return Err(error(
@@ -96,4 +74,46 @@ pub(crate) fn add(
     }
     fields.push(ProxyHeader { name, value });
     Ok(())
+}
+
+impl ProxyHeaderValue {
+    pub(crate) fn compile(node: &Directive, bytes: &[u8]) -> Result<Self, ConfigError> {
+        let variable = bytes
+            .strip_prefix(b"${")
+            .and_then(|v| v.strip_suffix(b"}"))
+            .or_else(|| bytes.strip_prefix(b"$"));
+        Ok(match variable {
+            Some(b"binary_remote_addr") => ProxyHeaderValue::BinaryRemote,
+            Some(v)
+                if v.starts_with(b"arg_")
+                    && v.len() > 4
+                    && v[4..]
+                        .iter()
+                        .all(|b| b.is_ascii_alphanumeric() || *b == b'_') =>
+            {
+                ProxyHeaderValue::Argument(v[4..].to_vec())
+            }
+            Some(b"remote_addr") => ProxyHeaderValue::Remote,
+            Some(b"proxy_add_x_forwarded_for") => ProxyHeaderValue::Forwarded,
+            Some(b"proxy_host") => ProxyHeaderValue::Origin,
+            Some(v) if v.starts_with(b"http_") => {
+                let raw = &v[5..];
+                if raw.is_empty() || !raw.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_') {
+                    return Err(error(
+                        node,
+                        "use one $http_field_name variable for a client header",
+                    ));
+                }
+                let key = raw
+                    .iter()
+                    .map(|b| if *b == b'_' { b'-' } else { *b })
+                    .collect::<Vec<_>>();
+                ProxyHeaderValue::Client(
+                    HeaderName::from_bytes(&key)
+                        .map_err(|_| error(node, "use a valid client field name"))?,
+                )
+            }
+            _ => ProxyHeaderValue::Expression(PathExpression::parse(node, bytes)?),
+        })
+    }
 }

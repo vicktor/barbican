@@ -15,9 +15,9 @@ addresses and configurable upstream HTTP/1.0 or HTTP/1.1. The nginx comparison c
 request header overrides, response filtering, duplicate cookies, frontend keep-alive, redirect rewriting, origin error interception and configured gateway error pages. [Configuration example](docs/configuration.md#literal-http-reverse-proxy) ·
 [Proxy verification](docs/validation.md#http-reverse-proxy-reference)
 
-Named HTTP upstreams support weighted round robin, `least_conn`, IPv4/IPv6
-`ip_hash` affinity, per-peer
-`max_conns`, disabled peers and backup servers. With weights 3:1 both daemons chose the same peer for every request,
+Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
+and keyed `hash` with optional consistent placement. Peer settings include
+`max_conns`, `down` and `backup` for the supported algorithms. With weights 3:1 both daemons chose the same peer for every request,
 and the backup served the next request when the primary stopped listening.
 [Upstream verification](docs/validation.md#named-upstream-reference)
 

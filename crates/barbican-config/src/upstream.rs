@@ -12,7 +12,7 @@ pub enum Endpoint {
 }
 
 /// Peer selection method for a named upstream.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Balance {
     /// Smooth weighted round robin.
     #[default]
@@ -21,6 +21,13 @@ pub enum Balance {
     LeastConn,
     /// Stable origin based on client address.
     IpHash,
+    /// Hash a request key. Consistent mode uses a ketama ring.
+    Hash {
+        /// Compiled literal and variable fragments.
+        key: Vec<crate::ProxyHeaderValue>,
+        /// Maintain stable assignments when peers are added or removed.
+        consistent: bool,
+    },
 }
 
 /// Configured peers in declaration order.
@@ -37,6 +44,8 @@ pub struct UpstreamGroup {
 /// One origin within a named group.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Peer {
+    /// Exact configured server spelling used for consistent hash points.
+    pub identity: String,
     /// Numeric TCP socket.
     pub address: SocketAddr,
     /// Relative weight for smooth weighted round robin.
@@ -53,6 +62,7 @@ pub(crate) type Groups = HashMap<String, Arc<UpstreamGroup>>;
 
 pub(crate) fn groups(nodes: &[Directive]) -> Result<Groups, ConfigError> {
     let mut groups = Groups::new();
+    let mut ring_weights = 4096_u32;
     for node in nodes.iter().filter(|n| n.name.value == b"upstream") {
         let [word] = node.arguments.as_slice() else {
             return Err(error(node, "specify one literal upstream name"));
@@ -85,6 +95,8 @@ pub(crate) fn groups(nodes: &[Directive]) -> Result<Groups, ConfigError> {
                 } else {
                     Balance::IpHash
                 };
+            } else if child.name.value == b"hash" {
+                balance = hash(child)?;
             } else {
                 if peers.len() >= 64 {
                     return Err(error(child, "use at most 64 servers per upstream"));
@@ -95,7 +107,25 @@ pub(crate) fn groups(nodes: &[Directive]) -> Result<Groups, ConfigError> {
         if peers.iter().all(|p| p.backup) {
             return Err(error(node, "declare at least one primary upstream server"));
         }
-        if balance == Balance::IpHash && peers.iter().any(|peer| peer.backup) {
+        if matches!(
+            balance,
+            Balance::Hash {
+                consistent: true,
+                ..
+            }
+        ) {
+            ring_weights = ring_weights
+                .checked_sub(peers.iter().map(|p| p.weight).sum())
+                .ok_or_else(|| {
+                    error(
+                        node,
+                        "keep the total weight across consistent hash rings at or below 4096",
+                    )
+                })?;
+        }
+        if matches!(balance, Balance::IpHash | Balance::Hash { .. })
+            && peers.iter().any(|peer| peer.backup)
+        {
             return Err(error(
                 node,
                 "use round robin or least_conn for backup servers",
@@ -124,12 +154,16 @@ fn peer(node: &Directive) -> Result<Peer, ConfigError> {
     if node.name.value != b"server" || node.children.is_some() {
         return Err(invalid());
     }
+    let identity = std::str::from_utf8(&address.value)
+        .map_err(|_| invalid())?
+        .to_owned();
     let address = std::str::from_utf8(&address.value)
         .ok()
         .and_then(|s| s.parse::<SocketAddr>().ok())
         .filter(|a| a.port() != 0)
         .ok_or_else(invalid)?;
     let mut peer = Peer {
+        identity,
         address,
         weight: 1,
         max_conns: 0,
@@ -161,4 +195,42 @@ fn peer(node: &Directive) -> Result<Peer, ConfigError> {
         }
     }
     Ok(peer)
+}
+
+fn hash(node: &Directive) -> Result<Balance, ConfigError> {
+    let invalid = || {
+        error(
+            node,
+            "specify hash KEY with an optional consistent argument",
+        )
+    };
+    if node.children.is_some() {
+        return Err(invalid());
+    }
+    let (word, rest) = node.arguments.split_first().ok_or_else(invalid)?;
+    let consistent = match rest {
+        [] => false,
+        [flag] if flag.value == b"consistent" => true,
+        _ => return Err(invalid()),
+    };
+    let mut key = Vec::new();
+    let mut bytes = word.value.as_slice();
+    while !bytes.is_empty() {
+        if key.len() >= 128 {
+            return Err(error(node, "use at most 128 fragments in a hash key"));
+        }
+        let end = if bytes.starts_with(b"${") {
+            bytes.iter().position(|b| *b == b'}').ok_or_else(invalid)? + 1
+        } else if bytes.starts_with(b"$") {
+            1 + bytes[1..]
+                .iter()
+                .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+                .count()
+        } else {
+            bytes.iter().position(|b| *b == b'$').unwrap_or(bytes.len())
+        };
+        key.push(crate::ProxyHeaderValue::compile(node, &bytes[..end])?);
+        bytes = &bytes[end..];
+    }
+    Ok(Balance::Hash { key, consistent })
 }

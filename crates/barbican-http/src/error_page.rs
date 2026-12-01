@@ -100,10 +100,11 @@ impl Routes {
                 match render(target, &parts, forced, previous.is_some()) {
                     Ok(response) => response,
                     Err((pass, path)) => {
-                        let overrides = match crate::proxy::overrides(&pass, &route, &parts) {
-                            Ok(fields) => fields,
-                            Err(status) => return Ok(special(status, &parts.method)),
-                        };
+                        let (overrides, hash_key) =
+                            match crate::proxy::request_options(&pass, &route, &parts) {
+                                Ok(fields) => fields,
+                                Err(status) => return Ok(special(status, &parts.method)),
+                            };
                         let resume = (allow_mapping
                             && !self.config.files()[route.scope].error_pages.is_empty())
                         .then(|| Resume {
@@ -125,6 +126,7 @@ impl Routes {
                             parts,
                             forced,
                             overrides,
+                            hash_key,
                             resume,
                         }));
                     }

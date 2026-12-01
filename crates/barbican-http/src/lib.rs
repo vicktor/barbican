@@ -4,6 +4,7 @@
 mod access;
 mod diagnostics;
 mod error_page;
+mod hash_ring;
 mod lifecycle;
 mod listeners;
 mod pending;

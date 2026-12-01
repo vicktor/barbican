@@ -10,6 +10,7 @@ use std::{
 pub(super) struct Pool {
     group: Arc<UpstreamGroup>,
     total_weight: u32,
+    ring: Option<crate::hash_ring::Ring>,
     state: Mutex<Vec<PeerState>>,
 }
 
@@ -32,14 +33,50 @@ impl Pool {
             })
             .collect();
         let total_weight = group.peers.iter().map(|p| p.weight).sum();
+        let ring = matches!(
+            group.balance,
+            Balance::Hash {
+                consistent: true,
+                ..
+            }
+        )
+        .then(|| crate::hash_ring::Ring::new(&group.peers));
         Self {
             group,
             total_weight,
+            ring,
             state: Mutex::new(peers),
         }
     }
 
-    pub(super) fn select(&self, attempts: &mut Attempts) -> Option<Lease<'_>> {
+    pub(super) fn attempts<'a>(&self, client: IpAddr, key: &'a [u8]) -> Attempts<'a> {
+        Attempts {
+            client,
+            tried: 0,
+            hash: if self.group.balance == Balance::IpHash {
+                89
+            } else {
+                0
+            },
+            skipped: 0,
+            first_crc: if matches!(
+                self.group.balance,
+                Balance::Hash {
+                    consistent: false,
+                    ..
+                }
+            ) {
+                crate::hash_ring::crc32(0, key)
+            } else {
+                0
+            },
+            rehash: 0,
+            point: self.ring.as_ref().map_or(0, |r| r.start(key)),
+            key,
+        }
+    }
+
+    pub(super) fn select(&self, attempts: &mut Attempts<'_>) -> Option<Lease<'_>> {
         let mut state = self.state.lock().ok()?;
         let now = Instant::now();
         for backup in [false, true] {
@@ -49,8 +86,17 @@ impl Pool {
                     Balance::LeastConn if candidates.is_power_of_two() => {
                         candidates.trailing_zeros() as usize
                     }
-                    Balance::IpHash => self
-                        .ip_hash(attempts, candidates)
+                    Balance::Hash { .. } if attempts.key.is_empty() => {
+                        self.weighted(&mut state, candidates)
+                    }
+                    Balance::Hash {
+                        consistent: true, ..
+                    } => {
+                        let members = self.ring_candidates(attempts, candidates);
+                        self.weighted(&mut state, members)
+                    }
+                    Balance::IpHash | Balance::Hash { .. } => self
+                        .hash_peer(attempts, candidates)
                         .unwrap_or_else(|| self.weighted(&mut state, candidates)),
                     _ => self.weighted(&mut state, candidates),
                 };
@@ -66,11 +112,36 @@ impl Pool {
         None
     }
 
-    fn ip_hash(&self, attempts: &mut Attempts, candidates: u64) -> Option<usize> {
+    fn ring_candidates(&self, attempts: &mut Attempts<'_>, candidates: u64) -> u64 {
+        if let Some(ring) = &self.ring {
+            while attempts.skipped <= 20 {
+                let members = candidates & ring.members(attempts.point);
+                if members != 0 {
+                    return members;
+                }
+                attempts.point += 1;
+                attempts.skipped += 1;
+            }
+        }
+        candidates
+    }
+
+    fn hash_peer(&self, attempts: &mut Attempts<'_>, candidates: u64) -> Option<usize> {
         while self.group.peers.len() > 1 && attempts.skipped <= 20 {
-            let hash = match attempts.client {
-                IpAddr::V4(ip) => address_hash(attempts.hash, &ip.octets()[..3]),
-                IpAddr::V6(ip) => address_hash(attempts.hash, &ip.octets()),
+            let hash = if self.group.balance == Balance::IpHash {
+                match attempts.client {
+                    IpAddr::V4(ip) => address_hash(attempts.hash, &ip.octets()[..3]),
+                    IpAddr::V6(ip) => address_hash(attempts.hash, &ip.octets()),
+                }
+            } else {
+                let crc = if attempts.rehash == 0 {
+                    attempts.first_crc
+                } else {
+                    let seed = crate::hash_ring::crc32(0, attempts.rehash.to_string().as_bytes());
+                    crate::hash_ring::crc32(seed, attempts.key)
+                };
+                attempts.rehash += 1;
+                attempts.hash + ((crc >> 16) & 0x7fff)
             };
             attempts.hash = hash;
             let mut slot = hash % self.total_weight;
@@ -143,22 +214,15 @@ impl Pool {
     }
 }
 
-pub(super) struct Attempts {
+pub(super) struct Attempts<'a> {
     client: IpAddr,
     tried: u64,
     hash: u32,
     skipped: u8,
-}
-
-impl Attempts {
-    pub(super) fn new(client: IpAddr) -> Self {
-        Self {
-            client,
-            tried: 0,
-            hash: 89,
-            skipped: 0,
-        }
-    }
+    first_crc: u32,
+    rehash: u32,
+    point: usize,
+    key: &'a [u8],
 }
 
 fn address_hash(seed: u32, bytes: &[u8]) -> u32 {

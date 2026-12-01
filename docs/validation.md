@@ -773,3 +773,13 @@ including when a forwarded-for header named another address. With A held at
 its limit, another IPv4 request reached B, then returned to A after release.
 Debian also bound clients to four other loopback addresses and checked that
 changing the last IPv4 octet retained the assignment within the same /24.
+
+### Key-based upstream placement
+
+The differential runs nginx and Barbican on the same frontend port with the
+same live origins. It checks all 656 individual selections per daemon. The
+64 keys combine a request header, hostname and query argument. Reversing
+request order retained every assignment. Both hash modes selected alternate
+peers for disabled entries and used weighted round robin for empty keys.
+Adding a third consistent-hash peer moved keys only to the new peer.
+Run `python3 tests/compat/upstream_hash.py --nginx /path/to/nginx --barbican /path/to/barbican`.

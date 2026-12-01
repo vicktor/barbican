@@ -51,6 +51,7 @@ jobs:
       - run: python3 tests/compat/config_syntax.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"
       - run: python3 tests/compat/binary_upgrade.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"
       - run: python3 tests/compat/upstream_http.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
+      - run: python3 tests/compat/upstream_hash.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/proxy_http.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/static_http.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"
       - run: sudo python3 tests/service/systemd.py --barbican "$PWD/target/debug/barbican"
