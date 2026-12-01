@@ -1,8 +1,8 @@
 //! Native HTTP-01 ordering and account-signed revocation.
 use crate::{Error, http01::Challenges};
 use instant_acme::{
-    Account, AuthorizationStatus, ChallengeType, Identifier, NewOrder, OrderStatus, RetryPolicy,
-    RevocationReason, RevocationRequest,
+    Account, AuthorizationStatus, CertificateIdentifier, ChallengeType, Identifier, NewOrder,
+    OrderStatus, RetryPolicy, RevocationReason, RevocationRequest,
 };
 use rcgen::{CertificateParams, DistinguishedName, KeyPair, PublicKeyData, RsaKeySize};
 use rustls::{
@@ -44,10 +44,40 @@ pub async fn issue_http(
     key_type: KeyType,
     listener: TcpListener,
 ) -> Result<Certificate, Error> {
+    standalone(account, domains, key_type, listener, None).await
+}
+
+/// Obtain a fresh leaf and key, linking the predecessor on CAs that advertise ARI.
+///
+/// # Errors
+/// Returns an error for an invalid predecessor, rejected replacement or failed issuance.
+pub async fn renew_http(
+    account: &Account,
+    domains: &[String],
+    key_type: KeyType,
+    listener: TcpListener,
+    predecessor: &str,
+) -> Result<Certificate, Error> {
+    let old = leaf(predecessor)?;
+    let id = CertificateIdentifier::try_from(&old)
+        .ok()
+        .map(CertificateIdentifier::into_owned);
+    ParsedCertificate::try_from(&old)
+        .map_err(|_| Error::Invalid("invalid predecessor certificate"))?;
+    standalone(account, domains, key_type, listener, id).await
+}
+
+async fn standalone(
+    account: &Account,
+    domains: &[String],
+    key_type: KeyType,
+    listener: TcpListener,
+    predecessor: Option<CertificateIdentifier<'_>>,
+) -> Result<Certificate, Error> {
     let names = names(domains)?;
     let table = Challenges::default();
     tokio::select! {
-        result = tokio::time::timeout(Duration::from_secs(300), issue(account, &names, key_type, &table)) =>
+        result = tokio::time::timeout(Duration::from_secs(300), issue(account, &names, key_type, &table, predecessor)) =>
             result.map_err(|_| Error::Remote("order deadline"))?,
         result = table.serve(listener) => Err(result.err().unwrap_or(Error::Invalid("HTTP-01 listener stopped"))),
     }
@@ -79,12 +109,20 @@ async fn issue(
     names: &BTreeSet<String>,
     key_type: KeyType,
     table: &Challenges,
+    predecessor: Option<CertificateIdentifier<'_>>,
 ) -> Result<Certificate, Error> {
     let ids: Vec<_> = names.iter().cloned().map(Identifier::Dns).collect();
-    let mut order = account
-        .new_order(&NewOrder::new(&ids))
-        .await
-        .map_err(|_| Error::Remote("new order"))?;
+    let request = NewOrder::new(&ids);
+    let response = if let Some(id) = predecessor {
+        match account.new_order(&NewOrder::new(&ids).replaces(id)).await {
+            // instant-acme checks the directory before sending a linked request.
+            Err(instant_acme::Error::Unsupported(_)) => account.new_order(&request).await,
+            other => other,
+        }
+    } else {
+        account.new_order(&request).await
+    };
+    let mut order = response.map_err(|_| Error::Remote("new order"))?;
     let mut authorizations = order.authorizations();
     let mut seen = BTreeSet::new();
     while let Some(auth) = authorizations.next().await {
@@ -170,7 +208,7 @@ async fn issue(
     })
 }
 
-fn leaf(pem: &str) -> Result<CertificateDer<'static>, Error> {
+pub(super) fn leaf(pem: &str) -> Result<CertificateDer<'static>, Error> {
     CertificateDer::from_pem_slice(pem.as_bytes())
         .map_err(|_| Error::Invalid("invalid PEM certificate"))
 }

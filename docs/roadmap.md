@@ -125,6 +125,8 @@ The native ACME library registers and restores P-256 accounts from private v1 me
 
 The native library now completes standalone HTTP-01 issuance for multiple names and account-signed revocation. Pebble confirmed three distinct key sizes/algorithms, a valid certificate for each name, and revocation reason 4. Managed installation and renewal scheduling remain open.
 
+The native ACME library queried real ARI windows, selected an in-window renewal time, used a 30-day expiry fallback for an inverted window, skipped ARI for an expired leaf, and renewed with a fresh key. Pebble recorded the new order as a replacement. The timer and managed deployment remain pending. [Renewal comparison](../tests/acme/native_renewal.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

@@ -1,6 +1,8 @@
 //! Exercise the standalone ACME certificate lifecycle on loopback.
 #![forbid(unsafe_code)]
-use barbican_acme::{KeyType, RevocationReason, account, issue_http, revoke};
+use barbican_acme::{
+    KeyType, RevocationReason, account, issue_http, renew_http, renewal_plan, revoke,
+};
 use std::{fs, io::Write, os::unix::fs::OpenOptionsExt, path::Path};
 use tokio::net::TcpListener;
 
@@ -22,6 +24,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .await?;
     let dir = Path::new(output);
+    if action == "plan" {
+        let [now] = domains else {
+            return Err("plan requires a Unix timestamp".into());
+        };
+        let plan = renewal_plan(
+            &active,
+            &fs::read_to_string(dir.join("chain.pem"))?,
+            now.parse()?,
+        )
+        .await?;
+        println!("{}", serde_json::to_string(&plan)?);
+        return Ok(());
+    }
     if action == "revoke" {
         revoke(
             &active,
@@ -32,13 +47,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let key = match action.as_str() {
-        "p256" => KeyType::P256,
+        "p256" | "replace" => KeyType::P256,
         "rsa2048" => KeyType::Rsa2048,
         "rsa3072" => KeyType::Rsa3072,
         _ => return Err("unknown key algorithm".into()),
     };
     let listener = TcpListener::bind(("127.0.0.1", port.parse::<u16>()?)).await?;
-    let certificate = issue_http(&active, domains, key, listener).await?;
+    let certificate = if action == "replace" {
+        let (old, names) = domains
+            .split_first()
+            .ok_or("replace requires the old chain and names")?;
+        renew_http(&active, names, key, listener, &fs::read_to_string(old)?).await?
+    } else {
+        issue_http(&active, domains, key, listener).await?
+    };
     for (name, data) in [
         ("key.pem", certificate.key.as_bytes()),
         ("chain.pem", certificate.chain.as_bytes()),

@@ -22,7 +22,8 @@ exceptions = [
 multiple-versions = "deny"
 # instant-acme uses base64 0.22, while rcgen's pem dependency requires 0.23.
 # Its AWS-LC ring compatibility features need untrusted 0.7; webpki requires 0.9.
-skip = [{ crate = "base64@0.22.1" }, { crate = "untrusted@0.7.1" }]
+# The X.509 parser derives use syn 2; workspace derives also use syn 3.
+skip = [{ crate = "base64@0.22.1" }, { crate = "untrusted@0.7.1" }, { crate = "syn@2.0.119" }]
 wildcards = "deny"
 deny = [{ name = "openssl" }, { name = "openssl-sys" }, { name = "native-tls" }]
 

@@ -91,7 +91,7 @@ Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against
 
 Use `barbican history --json` to list configuration transaction identifiers and states. A fresh installation returns `[]`. [Administration commands](docs/administration.md)
 
-The native ACME library can restore accounts after restart. Two separate local CAs accepted signed orders with the original keys, including after an interrupted registration. [Account recovery test](tests/acme/native_account.py) Its standalone HTTP-01 responder has issued two-name certificates with ECDSA P-256, RSA-2048 and RSA-3072. Pebble confirmed revocation of all three. [Native lifecycle test](tests/acme/native_lifecycle.py)
+The native ACME library can restore accounts after restart. Two separate local CAs accepted signed orders with the original keys, including after an interrupted registration. [Account recovery test](tests/acme/native_account.py) Its standalone HTTP-01 responder has issued two-name certificates with ECDSA P-256, RSA-2048 and RSA-3072. Pebble confirmed revocation of all three. [Native lifecycle test](tests/acme/native_lifecycle.py) The library also reads the CA renewal window and links replacement orders to the previous certificate. [Renewal test](tests/acme/native_renewal.py)
 
 ## Try it locally
 

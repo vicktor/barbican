@@ -3,12 +3,14 @@
 
 mod http01;
 mod issuance;
+mod renewal;
 mod store;
 mod transport;
 
 pub use instant_acme::RevocationReason;
 use instant_acme::{Account, Key};
-pub use issuance::{Certificate, KeyType, issue_http, revoke};
+pub use issuance::{Certificate, KeyType, issue_http, renew_http, revoke};
+pub use renewal::{RenewalPlan, ScheduleSource, renewal_plan};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde::{Deserialize, Serialize};
 use std::{io, path::Path};
