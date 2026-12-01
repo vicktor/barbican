@@ -256,6 +256,10 @@ Ordered IPv4 and IPv6 access rules passed the nginx differential for first
 match, scope inheritance, trusted real-IP selection, IPv4-mapped IPv6, rewrite
 returns and mixed traffic. Eleven security response-header comparisons covered
 inheritance, duplicate CSP, internal error pages, conditional and range responses.
+The first `secure` measure applies and selectively removes browser headers using
+feature-specific comments and v1 history. The byte comparison preserves later
+application edits. [Selective undo](../tests/admin/secure_headers.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

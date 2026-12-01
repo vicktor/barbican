@@ -4,7 +4,9 @@ use barbican_admin::{Change, Desired, ExpectedFile, Journal};
 use std::fmt::Write;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Operation {
+pub(super) enum Operation {
+    SecureHeaders,
+    UndoHeaders,
     Enable,
     Disable,
     Remove,
@@ -13,7 +15,7 @@ enum Operation {
 
 pub(crate) struct ChangeSite {
     pub(super) name: String,
-    operation: Operation,
+    pub(super) operation: Operation,
     pub(super) state: PathBuf,
     pub(super) socket: PathBuf,
     pub(super) dry: bool,
@@ -21,7 +23,7 @@ pub(crate) struct ChangeSite {
 }
 
 impl ChangeSite {
-    pub(super) fn parse(
+    pub(crate) fn parse(
         op: &str,
         mut args: impl Iterator<Item = OsString>,
         opts: &mut Options,
@@ -32,6 +34,7 @@ impl ChangeSite {
             .ok_or("expected site name")?;
         let (state, socket) = crate::managed::administration_paths();
         let operation = match op {
+            "secure" => Operation::SecureHeaders,
             "edit" => Operation::Edit,
             "enable" => Operation::Enable,
             "disable" => Operation::Disable,
@@ -46,6 +49,8 @@ impl ChangeSite {
             dry: false,
             json: false,
         };
+        let mut feature = false;
+        let mut yes = false;
         while let Some(flag) = args.next() {
             let mut value = || {
                 args.next()
@@ -53,6 +58,16 @@ impl ChangeSite {
                     .ok_or("expected a path")
             };
             match flag.to_str() {
+                Some("--only" | "--undo") if op == "secure" && !feature => {
+                    if value()? != "headers" {
+                        return Err("select the implemented headers measure".into());
+                    }
+                    feature = true;
+                    if flag == "--undo" {
+                        req.operation = Operation::UndoHeaders;
+                    }
+                }
+                Some("--yes") if op == "secure" => yes = true,
                 Some("-p") => opts.prefix = value()?.into(),
                 Some("-c") => opts.config = value()?.into(),
                 Some("--socket") => req.socket = value()?.into(),
@@ -61,6 +76,9 @@ impl ChangeSite {
                 Some("--json") => req.json = true,
                 _ => return Err("unsupported site operation flag".into()),
             }
+        }
+        if op == "secure" && (!feature || (!req.dry && !yes)) {
+            return Err("use secure DOMAIN --only headers or --undo headers; preview with --dry-run or acknowledge browser policy changes with --yes".into());
         }
         Ok(req)
     }
@@ -85,8 +103,12 @@ impl ChangeSite {
         Ok(())
     }
 
-    fn action(&self) -> Result<&'static str> {
+    pub(super) fn action(&self) -> Result<&'static str> {
         Ok(match (self.operation, self.dry) {
+            (Operation::SecureHeaders, true) => "would_secure",
+            (Operation::SecureHeaders, false) => "secured",
+            (Operation::UndoHeaders, true) => "would_undo",
+            (Operation::UndoHeaders, false) => "undone",
             (Operation::Edit, _) => return Err("unexpected edit operation".into()),
             (Operation::Enable, true) => "would_enable",
             (Operation::Enable, false) => "enabled",
@@ -101,7 +123,10 @@ impl ChangeSite {
         let filename = format!("{}.conf", self.name);
         let available = Path::new("sites-available").join(&filename);
         let link = Path::new("sites-enabled").join(&filename);
-        if self.operation == Operation::Edit {
+        if matches!(
+            self.operation,
+            Operation::Edit | Operation::SecureHeaders | Operation::UndoHeaders
+        ) {
             return super::edit::run(opts, self, &available);
         }
         if self.operation == Operation::Remove

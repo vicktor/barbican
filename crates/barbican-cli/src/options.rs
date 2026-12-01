@@ -48,19 +48,21 @@ pub struct Options {
 }
 
 impl Options {
-    pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, String> {
-        let mut options = Self {
+    fn initial() -> Self {
+        Self {
             action: Action::Run,
             config: "barbican.conf".into(),
             prefix: "/etc/barbican".into(),
             globals: None,
             quiet: false,
-        };
+        }
+    }
+    pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, String> {
+        let mut options = Self::initial();
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             if arg == "history" {
-                let mut state = std::env::var_os("BARBICAN_STATE_DIR")
-                    .map_or_else(|| PathBuf::from("/var/lib/barbican"), PathBuf::from);
+                let (mut state, _) = crate::managed::administration_paths();
                 let mut json = false;
                 while let Some(flag) = args.next() {
                     if flag == "--json" {
@@ -96,7 +98,15 @@ impl Options {
                 options.action = crate::sites::parse(args, &mut options)?;
                 break;
             }
-            if let Some(flag @ ("secure" | "audit" | "doctor" | "wizard" | "migrate" | "tunnel")) =
+            if arg == "secure" {
+                options.action = Action::SiteChange(crate::sites::ChangeSite::parse(
+                    "secure",
+                    args,
+                    &mut options,
+                )?);
+                break;
+            }
+            if let Some(flag @ ("audit" | "doctor" | "wizard" | "migrate" | "tunnel")) =
                 arg.to_str()
             {
                 options.action = Action::Admin(flag.into());

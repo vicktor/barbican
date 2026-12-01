@@ -269,6 +269,24 @@ Import reads stable Certbot archive revisions and copies the key and chain. Webr
 
 ## Security profiles and auditing (phase 6)
 
+### Apply or undo security headers
+
+Preview one managed application with `barbican secure DOMAIN --only headers --dry-run`.
+Review the diff, then apply with `--yes`. The measure adds missing nosniff,
+same-origin framing, referrer, permissions and CSP Report-Only fields. Existing
+operator-defined values take precedence. Review browser features such as
+embedding, camera and microphone access before applying. CSP reporting to a
+collector requires an operator-configured reporting endpoint.
+
+Use `secure DOMAIN --undo headers --dry-run` to preview selective removal,
+then pass `--yes` to apply. Undo retains unrelated edits made since activation.
+A v1 transaction ID allows complete rollback of either operation. When a new
+server header shadows inherited declarations, the managed block retains their
+current values. Reapply after editing the HTTP-level header policy. A split
+HTTP/HTTPS site applies the measure to its TLS application. [Format and tests](adr/033-managed-security-measures.md)
+
+### Remaining profile scope
+
 `secure <domain>` (or --all) supports --profile modern|intermediate|strict,
 --only features, --dry-run and --undo [feature]. Features:
 

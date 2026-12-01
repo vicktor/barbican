@@ -143,7 +143,19 @@ pub(super) fn run(opts: &Options, req: &ChangeSite, path: &Path) -> Result<()> {
     sites::inventory(&opts.prefix, Some(name))?;
     let (before, mode) = sites::configuration(&opts.prefix, name)?;
     let range = sites::managed_section(&before)?.ok_or("expected a managed site file")?;
-    let new = working_copy(&before[range.clone()])?;
+    let secure = req.operation != super::change::Operation::Edit;
+    let new = if secure {
+        Endpoint::snapshot(path, &before)?;
+        super::secure::headers(
+            opts,
+            path,
+            name,
+            &before[range.clone()],
+            req.operation == super::change::Operation::UndoHeaders,
+        )?
+    } else {
+        working_copy(&before[range.clone()])?
+    };
     if new[..] == before[range.clone()] {
         return req.output("unchanged", None, "");
     }
@@ -163,7 +175,11 @@ pub(super) fn run(opts: &Options, req: &ChangeSite, path: &Path) -> Result<()> {
         .count();
     let diff = preview(path, &before[range], &new, preceding)?;
     if req.dry {
-        return req.output("would_edit", None, &diff);
+        return req.output(
+            if secure { req.action()? } else { "would_edit" },
+            None,
+            &diff,
+        );
     }
     let mut journal = Journal::open(state, &opts.prefix)?;
     journal.ensure_ready()?;
@@ -195,5 +211,9 @@ pub(super) fn run(opts: &Options, req: &ChangeSite, path: &Path) -> Result<()> {
             .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
         },
     )?;
-    req.output("edited", record.as_ref().map(|r| r.id.as_str()), &diff)
+    req.output(
+        if secure { req.action()? } else { "edited" },
+        record.as_ref().map(|r| r.id.as_str()),
+        &diff,
+    )
 }

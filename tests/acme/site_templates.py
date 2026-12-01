@@ -289,10 +289,24 @@ def run(args, automatic):
                     base / "sites-available" / (name + ".conf")
                 ).read_text() == begin + expected + end
                 verify_redirect_and_h2(kind)
+            static_file = base / "sites-available/static.example.test.conf"
+            before_secure = static_file.read_bytes()
+            if automatic:
+                assert (
+                    cli("secure", "static.example.test", "--only", "headers", "--yes")["action"]
+                    == "secured"
+                )
+                verify_redirect_and_h2("static")
             old_leaf = fetch("static.example.test")[0]
             renewed = cli("cert", "renew", "static.example.test", "--force")
             assert fetch("static.example.test")[0] != old_leaf
             assert renewed["certificates"][0]["action"] == "renewed"
+            if automatic:
+                assert (
+                    cli("secure", "static.example.test", "--undo", "headers", "--yes")["action"]
+                    == "undone"
+                )
+                assert static_file.read_bytes() == before_secure
             for kind in KINDS:
                 verify(kind)
                 verify_redirect_and_h2(kind)

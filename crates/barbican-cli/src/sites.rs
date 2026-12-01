@@ -14,6 +14,7 @@ use tokio::runtime::Runtime;
 mod change;
 mod edit;
 mod https;
+mod secure;
 pub(super) use change::ChangeSite;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;

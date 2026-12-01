@@ -32,6 +32,8 @@ Use `allow` and `deny` to restrict HTTP content by client IPv4 or IPv6 address. 
 
 The `add_header` directive supports literal security headers such as CSP Report-Only, HSTS and Referrer-Policy. The nginx comparison covers inheritance, repeated fields and `always` on errors. [Security response headers](docs/configuration.md#add-security-response-headers)
 
+For a managed site, `barbican secure DOMAIN --only headers --dry-run` previews missing browser security headers. Apply with `--yes`. Use `--undo headers` to remove that measure and preserve later application edits. [Apply or undo security headers](docs/administration.md#apply-or-undo-security-headers)
+
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
 and keyed `hash` with optional consistent placement. Peer settings include
 `max_conns`, `down` and `backup` for the supported algorithms. With weights 3:1 both daemons chose the same peer for every request,
