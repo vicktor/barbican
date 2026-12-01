@@ -221,20 +221,25 @@ async fn serve_connection(
         scope.store(site.routes.listener().default_files(), Ordering::Relaxed);
         let mut sent = access::Sent::default();
         let silent_close = AtomicBool::new(false);
-        let service = service_fn(|request| async {
-            let mut response =
-                handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS).await;
-            if let Some(id) = response.extensions().get::<LogScope>() {
-                scope.store(id.0, Ordering::Relaxed);
+        let service = service_fn(|mut request: Request<Incoming>| {
+            if site.routes.has_proxy {
+                request.extensions_mut().insert(peer);
             }
-            if let Some(issues) = response.extensions_mut().remove::<diagnostics::Issues>() {
-                site.logs.request_errors(issues, peer, head).await;
+            async {
+                let mut response =
+                    handle(request, Arc::clone(&site), &reuse, number < MAX_REQUESTS).await;
+                if let Some(id) = response.extensions().get::<LogScope>() {
+                    scope.store(id.0, Ordering::Relaxed);
+                }
+                if let Some(issues) = response.extensions_mut().remove::<diagnostics::Issues>() {
+                    site.logs.request_errors(issues, peer, head).await;
+                }
+                if response.status().as_u16() == 444 {
+                    silent_close.store(true, Ordering::Relaxed);
+                    return Err(io::Error::other("connection closed by return 444"));
+                }
+                Ok::<_, io::Error>(response)
             }
-            if response.status().as_u16() == 444 {
-                silent_close.store(true, Ordering::Relaxed);
-                return Err(io::Error::other("connection closed by return 444"));
-            }
-            Ok::<_, io::Error>(response)
         });
         let send_response = async {
             let _response = site.responses.acquire().await.map_err(io::Error::other)?;

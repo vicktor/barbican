@@ -7,6 +7,8 @@ use std::sync::Arc;
 /// Destination and optional prefix replacement for one proxy location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyPass {
+    /// Effective upstream request header declarations.
+    pub request_headers: Arc<Vec<crate::ProxyHeader>>,
     /// Additional origin fields hidden from the client.
     pub hide_headers: Arc<[HeaderName]>,
     /// Origin fields to expose, overriding hidden fields.
@@ -79,6 +81,7 @@ impl ProxyPass {
         };
         Ok(Self {
             http11: false,
+            request_headers: Arc::default(),
             hide_headers: Arc::default(),
             pass_headers: Arc::default(),
             endpoint: SocketAddr::new(ip, port),

@@ -717,3 +717,11 @@ fields when configured. A child hide list replaced the parent hide list and
 removed both Set-Cookie fields. A separate child pass list re-enabled a field
 hidden by its parent while restoring default filtering for Server, Date and
 X-Pad. Case-insensitive names and the two cookies were checked on the wire.
+
+The request-header comparison inspected the fields at the TCP origin. In the
+inheriting location both daemons replaced Host with the lowercase hostname,
+preserved the original authority in a custom header, appended 127.0.0.1 to
+the incoming forwarded-for chain and generated two values for the same
+field. They omitted the configured empty fields and an absent client header.
+In the sibling with one local override, both restored the normal Host and
+Connection defaults and forwarded the original unrelated client fields.

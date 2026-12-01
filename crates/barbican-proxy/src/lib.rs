@@ -23,6 +23,7 @@ pub struct Origin {
     address: SocketAddr,
     host: HeaderValue,
     version: Version,
+    overrides: HeaderMap,
     hide: Arc<[HeaderName]>,
     pass: Arc<[HeaderName]>,
 }
@@ -35,6 +36,7 @@ impl Origin {
             address,
             host,
             version: Version::HTTP_10,
+            overrides: HeaderMap::new(),
             hide: Arc::default(),
             pass: Arc::default(),
         }
@@ -45,6 +47,11 @@ impl Origin {
     pub fn http11(mut self) -> Self {
         self.version = Version::HTTP_11;
         self
+    }
+
+    /// Configure trusted request field overrides, including empty values for suppression.
+    pub fn set_headers(&mut self, values: HeaderMap) {
+        self.overrides = values;
     }
 
     /// Apply the effective response header lists from the current location.
@@ -83,6 +90,27 @@ impl Origin {
         }
         headers.insert(HOST, self.host.clone());
         headers.insert(CONNECTION, HeaderValue::from_static("close"));
+        for key in self.overrides.keys() {
+            if matches!(
+                key.as_str(),
+                "transfer-encoding"
+                    | "content-length"
+                    | "expect"
+                    | "upgrade"
+                    | "te"
+                    | "trailer"
+                    | "keep-alive"
+                    | "proxy-connection"
+            ) {
+                return Err(ProxyError::ConnectionHeader);
+            }
+            headers.remove(key);
+            for value in self.overrides.get_all(key) {
+                if !value.is_empty() {
+                    headers.append(key, value.clone());
+                }
+            }
+        }
         let mut req = Request::new(Full::new(body));
         *req.method_mut() = method;
         *req.uri_mut() = path.into();

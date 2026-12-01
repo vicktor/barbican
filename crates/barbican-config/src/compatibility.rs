@@ -318,6 +318,10 @@ pub fn markdown() -> String {
 
 const STATIC_RULES: &[(&str, &str)] = &[
     (
+        "proxy_set_header",
+        "Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Framing and upgrades are reserved.",
+    ),
+    (
         "proxy_hide_header",
         "Hide literal end-to-end origin response fields in http, server or location. Local hide lists replace inherited hide lists.",
     ),
@@ -411,4 +415,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex rewrite if set client_max_body_size client_body_timeout client_header_timeout send_timeout keepalive_timeout keepalive_requests large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn map geo real_ip_header set_real_ip_from stub_status proxy_set_header proxy_buffering proxy_buffers proxy_read_timeout proxy_connect_timeout proxy_send_timeout proxy_redirect proxy_cache* proxy_next_upstream proxy_ssl_* upstream least_conn ip_hash hash keepalive fastcgi_pass fastcgi_param fastcgi_index fastcgi_split_path_info fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param ssl_certificate ssl_certificate_key ssl_protocols ssl_ciphers ssl_prefer_server_ciphers ssl_session_cache ssl_session_timeout ssl_session_tickets ssl_stapling ssl_stapling_verify ssl_trusted_certificate ssl_client_certificate ssl_verify_client ssl_dhparam stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_acme barbican_acme_email barbican_sandbox barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env autoindex rewrite if set client_max_body_size client_body_timeout client_header_timeout send_timeout keepalive_timeout keepalive_requests large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn map geo real_ip_header set_real_ip_from stub_status proxy_buffering proxy_buffers proxy_read_timeout proxy_connect_timeout proxy_send_timeout proxy_redirect proxy_cache* proxy_next_upstream proxy_ssl_* upstream least_conn ip_hash hash keepalive fastcgi_pass fastcgi_param fastcgi_index fastcgi_split_path_info fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param ssl_certificate ssl_certificate_key ssl_protocols ssl_ciphers ssl_prefer_server_ciphers ssl_session_cache ssl_session_timeout ssl_session_tickets ssl_stapling ssl_stapling_verify ssl_trusted_certificate ssl_client_certificate ssl_verify_client ssl_dhparam stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_acme barbican_acme_email barbican_sandbox barbican_security_headers barbican_connect_allow";

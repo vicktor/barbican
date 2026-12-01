@@ -128,7 +128,7 @@ impl Routes {
     }
 
     pub(super) fn needs_host(&self) -> bool {
-        self.has_rewrite_or_errors || self.listener().multiple_servers()
+        self.has_proxy || self.has_rewrite_or_errors || self.listener().multiple_servers()
     }
 
     pub(super) fn resolve(

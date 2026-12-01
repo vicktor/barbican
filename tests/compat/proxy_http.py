@@ -32,6 +32,8 @@ class Origin(BaseHTTPRequestHandler):
         self.server.requests.put((self.command, self.path, self.request_version,
                                   self.headers.get("Host"), self.headers.get("Connection"),
                                   self.headers.get("X-Example"), data))
+        if self.path.startswith("/request-headers/"):
+            self.server.header_sets.put({key.lower(): self.headers.get_all(key) for key in self.headers.keys()})
         self.send_response(404 if self.path.startswith("/service/missing") else 201)
         self.send_header("Content-Length", str(len(BODY)))
         self.send_header("Content-Type", "application/octet-stream")
@@ -85,6 +87,30 @@ def response_headers(client, backend):
         assert backend.requests.get(timeout=3)[1] == f"/headers/{path}"
 
 
+def request_headers(client, backend, authority, port):
+    host = f"FrOnT.Test:{port}"
+    sent = {"Host": host, "X-Mode": "client", "X-Remove": "private", "X-Forwarded-For": "192.0.2.1",
+            "X-Observed": "input", "X-Pair": "old"}
+    for kind in ["inherit", "replace"]:
+        path = f"/request-headers/{kind}?q=1"
+        client.request("GET", path, headers=sent)
+        reply = client.getresponse()
+        assert reply.status == 201 and reply.read() == BODY
+        actual = backend.header_sets.get(timeout=3)
+        assert backend.requests.get(timeout=3)[1] == path
+        if kind == "inherit":
+            expected = {"host": ["front.test"], "x-mode": ["on"], "x-from": [host], "x-peer": ["127.0.0.1"],
+                        "x-origin-host": [authority], "x-forwarded-for": ["192.0.2.1, 127.0.0.1"],
+                        "x-copy": ["input"], "x-target": [f"http://front.test{path}"], "x-pair": ["one", "two"]}
+            for field in ("x-remove", "connection", "x-missing"):
+                assert field not in actual, (field, actual)
+        else:
+            expected = {"host": [authority], "connection": ["close"], "x-mode": ["child"],
+                        "x-remove": ["private"], "x-forwarded-for": ["192.0.2.1"], "x-pair": ["old"]}
+            assert "x-from" not in actual
+        assert all(actual.get(k) == v for k, v in expected.items()), (kind, actual, expected)
+
+
 def version_scopes(binary, name, base, port, authority, backend):
     fixture = base / "versions.conf"
     fixture.write_text(f"""
@@ -126,6 +152,7 @@ def exercise(binary, name):
         (base / "html").mkdir()
         (base / "html/index.html").write_bytes(b"ready")
         backend.requests = queue.Queue()
+        backend.header_sets = queue.Queue()
         server = threading.Thread(target=backend.serve_forever)
         server.start()
         try:
@@ -140,6 +167,23 @@ http {{
     server {{
         listen 127.0.0.1:{port};
         root html;
+        location /request-headers/ {{
+            proxy_set_header Host $host;
+            proxy_set_header Connection "";
+            proxy_set_header X-Mode on;
+            proxy_set_header X-From $http_host;
+            proxy_set_header X-Copy $http_x_observed;
+            proxy_set_header X-Missing $http_x_absent;
+            proxy_set_header X-Peer $remote_addr;
+            proxy_set_header X-Origin-Host $proxy_host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Target "$scheme://$host$request_uri";
+            proxy_set_header X-Remove "";
+            proxy_set_header X-Pair one;
+            proxy_set_header X-Pair two;
+            location /request-headers/inherit {{ proxy_pass http://{authority}; }}
+            location /request-headers/replace {{ proxy_set_header X-Mode child; proxy_pass http://{authority}; }}
+        }}
         location = /headers/default {{ proxy_pass http://{authority}; }}
         location /headers/ {{
             proxy_hide_header X-Origin;
@@ -197,6 +241,7 @@ http {{
                     assert reply.status == 201 and reply.read() == BODY
                     actual = backend.requests.get(timeout=3)
                     assert actual[:5] == ("GET", path, version, authority, "close"), actual
+                request_headers(client, backend, authority, port)
                 response_headers(client, backend)
                 concurrent_requests(port, backend)
                 backend.shutdown()
@@ -208,7 +253,7 @@ http {{
         finally:
             backend.shutdown()
             server.join(timeout=3)
-    print(f"{name}: verified fifteen serial and 16 concurrent origin requests, frontend connection reuse and refused upstream -> 502.")
+    print(f"{name}: verified seventeen serial and 16 concurrent origin requests, frontend connection reuse and refused upstream -> 502.")
 
 
 if __name__ == "__main__":

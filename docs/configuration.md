@@ -434,3 +434,19 @@ Declarations can repeat at http, server and location scope. Hide and pass
 lists inherit independently. A local list replaces its parent and a pass
 entry wins if both effective lists contain a name. Hiding Set-Cookie removes
 every occurrence. Transport framing and X-Accel-Redirect are reserved.
+
+Use `proxy_set_header NAME VALUE;` to generate request fields for the origin.
+A scope inherits its parent's entire set until it declares its own first
+override. Empty values suppress a field, including a missing client variable.
+Repeated declarations with the same name send repeated values. For example:
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+Whole-field values also support `$http_field_name`, `$remote_addr` and
+`$proxy_host`. Literal templates can combine `$scheme`, `$host`,
+`$request_uri`, `$request_method`, `$uri` and `$args`. The expanded
+overrides have an 8 KiB aggregate budget. The transport controls framing.

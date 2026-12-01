@@ -1,0 +1,99 @@
+//! Compile upstream request header overrides at their declaration site.
+use crate::{ConfigError, Directive, PathExpression, static_config::error};
+use http::{HeaderName, HeaderValue};
+use std::sync::Arc;
+
+/// One configured field in an upstream request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProxyHeader {
+    /// Case-insensitive HTTP field name.
+    pub name: HeaderName,
+    /// Value source. An empty expansion suppresses the header.
+    pub value: ProxyHeaderValue,
+}
+
+/// Compiled value of a `proxy_set_header` declaration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProxyHeaderValue {
+    /// Literal bytes and existing request variables such as `$host` and `$scheme`.
+    Expression(PathExpression),
+    /// Original client header selected with `$http_name`.
+    Client(HeaderName),
+    /// Configured upstream authority in `$proxy_host`.
+    Origin,
+    /// Peer IP address in `$remote_addr`.
+    Remote,
+    /// Original X-Forwarded-For values followed by the peer IP.
+    Forwarded,
+}
+
+pub(crate) fn add(
+    list: &mut Option<Arc<Vec<ProxyHeader>>>,
+    node: &Directive,
+) -> Result<(), ConfigError> {
+    let [key, word] = node.arguments.as_slice() else {
+        return Err(error(node, "specify proxy_set_header NAME VALUE"));
+    };
+    if node.children.is_some() {
+        return Err(error(node, "terminate proxy_set_header with a semicolon"));
+    }
+    let name = HeaderName::from_bytes(&key.value)
+        .map_err(|_| error(node, "use a literal HTTP request field name"))?;
+    let bytes = word.value.as_slice();
+    if matches!(
+        name.as_str(),
+        "content-length"
+            | "transfer-encoding"
+            | "expect"
+            | "upgrade"
+            | "trailer"
+            | "te"
+            | "keep-alive"
+            | "proxy-connection"
+    ) || (name.as_str() == "connection"
+        && !(bytes.is_empty() || bytes.eq_ignore_ascii_case(b"close")))
+    {
+        return Err(error(
+            node,
+            "leave framing to the transport and use close or an empty value for Connection",
+        ));
+    }
+    HeaderValue::from_bytes(bytes)
+        .map_err(|_| error(node, "use a valid single-line header value"))?;
+    let variable = bytes
+        .strip_prefix(b"${")
+        .and_then(|v| v.strip_suffix(b"}"))
+        .or_else(|| bytes.strip_prefix(b"$"));
+    let value = match variable {
+        Some(b"remote_addr") => ProxyHeaderValue::Remote,
+        Some(b"proxy_add_x_forwarded_for") => ProxyHeaderValue::Forwarded,
+        Some(b"proxy_host") => ProxyHeaderValue::Origin,
+        Some(v) if v.starts_with(b"http_") => {
+            let raw = &v[5..];
+            if raw.is_empty() || !raw.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_') {
+                return Err(error(
+                    node,
+                    "use one $http_field_name variable for a client header",
+                ));
+            }
+            let key = raw
+                .iter()
+                .map(|b| if *b == b'_' { b'-' } else { *b })
+                .collect::<Vec<_>>();
+            ProxyHeaderValue::Client(
+                HeaderName::from_bytes(&key)
+                    .map_err(|_| error(node, "use a valid client field name"))?,
+            )
+        }
+        _ => ProxyHeaderValue::Expression(PathExpression::parse(node, bytes)?),
+    };
+    let fields = Arc::make_mut(list.get_or_insert_with(Arc::default));
+    if fields.len() >= 64 {
+        return Err(error(
+            node,
+            "use at most 64 request header declarations per scope",
+        ));
+    }
+    fields.push(ProxyHeader { name, value });
+    Ok(())
+}

@@ -51,7 +51,9 @@ mapping, binary uploads, duplicate cookies, origin 404 and unavailable origin
 origin also sees the configured HTTP/1.0 or HTTP/1.1 version across inherited
 and overridden http, server and location settings. Response field filtering
 has differential coverage for independent hide/pass lists, precedence,
-duplicate cookies and forwarding the origin Server and Date.
+duplicate cookies and forwarding the origin Server and Date. Request header
+overrides cover inheritance, repeated fields, suppression, the original Host,
+the peer address and the forwarded-for chain.
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements

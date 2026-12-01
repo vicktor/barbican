@@ -12,7 +12,7 @@ listeners. The minimum static HTTP phase has passed its compatibility checks. Th
 
 Phase 3 now serves HTTP reverse-proxy locations with numeric upstream
 addresses and configurable upstream HTTP/1.0 or HTTP/1.1. The nginx comparison covers prefix replacement, binary POST,
-response header filtering and duplicate cookies, frontend keep-alive and upstream connection
+request header overrides, response filtering, duplicate cookies, frontend keep-alive and upstream connection
 failure. [Configuration example](docs/configuration.md#literal-http-reverse-proxy) ·
 [Proxy verification](docs/validation.md#http-reverse-proxy-reference)
 

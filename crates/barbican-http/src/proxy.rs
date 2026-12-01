@@ -18,6 +18,7 @@ pub(super) struct Upstream {
     pub(super) path: PathAndQuery,
     pub(super) parts: Parts,
     pub(super) forced: Option<StatusCode>,
+    pub(super) overrides: hyper::HeaderMap,
 }
 
 impl Upstream {
@@ -32,11 +33,12 @@ impl Upstream {
             Arc::clone(&self.pass.hide_headers),
             Arc::clone(&self.pass.pass_headers),
         );
-        let origin = if self.pass.http11 {
+        let mut origin = if self.pass.http11 {
             origin.http11()
         } else {
             origin
         };
+        origin.set_headers(self.overrides);
         let mut response = match origin
             .exchange(method.clone(), self.path, self.parts.headers, body)
             .await
@@ -100,4 +102,76 @@ pub(super) fn target(
         uri.push_str(&route.query);
     }
     uri.parse().map_err(|_| StatusCode::BAD_REQUEST)
+}
+
+pub(super) fn overrides(
+    pass: &ProxyPass,
+    route: &RouteState<'_>,
+    parts: &Parts,
+) -> Result<hyper::HeaderMap, StatusCode> {
+    use barbican_config::ProxyHeaderValue;
+    let mut fields = hyper::HeaderMap::new();
+    if pass.request_headers.is_empty() {
+        return Ok(fields);
+    }
+    let path = route.path.normalized();
+    let original = parts.uri.path_and_query().map_or("/", |v| v.as_str());
+    let mut budget = 8192_usize;
+    for declaration in pass.request_headers.iter() {
+        let join_values = |name: &hyper::header::HeaderName, sep: &[u8]| {
+            let values = parts
+                .headers
+                .get_all(name)
+                .iter()
+                .map(HeaderValue::as_bytes)
+                .collect::<Vec<_>>();
+            values.join(sep)
+        };
+        let peer = || {
+            parts
+                .extensions
+                .get::<std::net::IpAddr>()
+                .map(ToString::to_string)
+                .ok_or(StatusCode::INTERNAL_SERVER_ERROR)
+        };
+        let value = match &declaration.value {
+            ProxyHeaderValue::Expression(expr) => expr
+                .expand_request(
+                    &path,
+                    route.query.as_bytes(),
+                    route.host,
+                    original.as_bytes(),
+                    parts.method.as_str().as_bytes(),
+                    budget,
+                )
+                .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?,
+            ProxyHeaderValue::Origin => pass.host.as_bytes().to_vec(),
+            ProxyHeaderValue::Remote => peer()?.into_bytes(),
+            ProxyHeaderValue::Client(name) => join_values(
+                name,
+                if name == hyper::header::COOKIE {
+                    b"; "
+                } else {
+                    b", "
+                },
+            ),
+            ProxyHeaderValue::Forwarded => {
+                let mut value = join_values(
+                    &hyper::header::HeaderName::from_static("x-forwarded-for"),
+                    b", ",
+                );
+                if !value.is_empty() {
+                    value.extend_from_slice(b", ");
+                }
+                value.extend_from_slice(peer()?.as_bytes());
+                value
+            }
+        };
+        budget = budget
+            .checked_sub(value.len() + declaration.name.as_str().len())
+            .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?;
+        let value = HeaderValue::from_bytes(&value).map_err(|_| StatusCode::BAD_REQUEST)?;
+        fields.append(declaration.name.clone(), value);
+    }
+    Ok(fields)
 }

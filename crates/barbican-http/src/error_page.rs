@@ -47,11 +47,16 @@ impl Routes {
             let mut response = match render(target, &parts, forced, previous.is_some()) {
                 Ok(response) => response,
                 Err((pass, path)) => {
+                    let overrides = match crate::proxy::overrides(&pass, &route, &parts) {
+                        Ok(fields) => fields,
+                        Err(status) => return Ok(special(status, &parts.method)),
+                    };
                     return Err(Box::new(crate::proxy::Upstream {
                         pass,
                         path,
                         parts,
                         forced,
+                        overrides,
                     }));
                 }
             };
