@@ -37,7 +37,16 @@
 - Pass the agreed corpus and source-location gates and complete a 3,601-second
   parser fuzz campaign. See docs/phase-1-status.md.
 
-### Phase 2 (in progress)
+### Phase 2 — minimum static HTTP
+
+- Complete the differential and measurement gate for the documented static
+  configuration. Publish paired native Debian gallery and 1 KiB trials. The
+  90% release throughput target remains open on arm64.
+- Replace a standalone or systemd-supervised binary using SIGUSR2, retaining
+  the bound sockets and the old generation until graceful takeover. Preserve
+  dropped Linux credentials across exec and restore the old PID on failure.
+- Serve generated HTML for static lookup errors and record transmitted bytes
+  in combined logs, including zero response body bytes for HEAD.
 
 - Serve multiple numeric loopback addresses with per-socket virtual hosts and transactional listener-set reload.
 

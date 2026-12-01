@@ -8,7 +8,7 @@ A Rust web server and reverse proxy targeting nginx configuration compatibility 
 Debian 13 (x86_64/aarch64), with macOS supported for development.
 
 **Pre-alpha.** Barbican serves static HTML over HTTP/1 on configurable loopback
-listeners. Phase 2 is in progress. The server runs unprivileged on macOS and Linux.
+listeners. The minimum static HTTP phase has passed its compatibility checks. The server runs unprivileged on macOS and Linux.
 
 ## Try it locally
 
@@ -40,11 +40,10 @@ The response carries status 206 and a Content-Range header.
 
 The [Debian static benchmark](benches/README.md#debian-static-http-comparison)
 measures complete galleries and the 1 KiB HTTP/1.1 release workload against
-nginx at 32, 128 and 256 active connections. With the previous Barbican release on
-the same runners, 1 KiB throughput improved by 7–13% on amd64 and 2–8% on
-arm64. That reached 76–80% and 57–62% of nginx, respectively. The release
-target is 90% on both architectures.
-[Measured results](docs/validation.md#same-host-comparison-with-the-previous-barbican-release)
+nginx at 32, 128 and 256 active connections. With four nginx workers, gallery throughput
+reached 98–104% of nginx across the two native runners. For 1 KiB responses
+amd64 reached 95–106% and arm64 reached 57–61%. The 90% release target
+remains open on arm64. [Raw trials and results](docs/validation.md#final-phase-2-static-comparison)
 
 | Implemented | Verified behavior |
 | --- | --- |

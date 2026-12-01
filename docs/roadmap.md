@@ -18,7 +18,7 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 | 8 | Debian packaging, SBOM, reproducibility, migration docs, benchmarks | Measured release gates on both Linux architectures |
 | Later | HTTP/3, caching, proxy-wasm, reverse tunnel, active health checks, additional DNS providers and wizard | Separate ADRs and acceptance tests |
 
-### Phase 2 implementation status
+### Phase 2 acceptance
 
 Static serving, persistent connections, name and location selection, configured
 MIME tables, ranges, conditional requests, combined access logging, PID files
@@ -31,12 +31,12 @@ activation with an unprivileged service account. The Linux root-start path drops
 Literal and capture-based aliases have differential coverage. Terminal `return` responses cover bodies, redirects and 444. Custom error pages cover local and named targets, external redirects, status
 overrides and bounded recursion. `error_log` has differential coverage for file and stderr routing, severity thresholds, internal redirects and rotation. File and directory
 probes, status fallbacks, URI redirects and named locations have `try_files` comparisons.
-The [Debian comparison](validation.md#debian-static-performance) is published.
-The 1 KiB HTTP/1.1 workload met the 90% target on one native amd64 runner;
-the same binaries reached 76–79% on another. The paired benchmark subsequently measured improvements
-in 1 KiB throughput on both architectures, reaching 76–80% of nginx on
-amd64 and 57–62% on arm64. The documented native benchmark satisfies the measurement portion of
-phase 2. The cross-architecture target remains a release requirement.
+The native Debian comparison and differential suites complete the phase 2 gate
+for the [documented minimum static server](validation.md#phase-2-acceptance).
+On the final paired run the gallery reached 98–104% of nginx across both
+architectures. The 1 KiB release threshold passed on amd64 and failed on arm64.
+[Results and release limits](validation.md#final-phase-2-static-comparison)
+
 Explicit TCP backlogs have startup and live-reload differential coverage.
 Ordered literal index lists, inheritance and index redirects have nginx
 comparisons. Per-socket Host selection, listener-set reload and bind-failure

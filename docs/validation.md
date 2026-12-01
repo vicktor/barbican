@@ -633,3 +633,52 @@ download. The successor served both ports, reloaded via systemctl and retained
 an active unit with zero restarts. Removing the activated socket from the
 replacement configuration exercised rollback.
 [Hosted systemd test](https://github.com/vicktor/barbican/actions/runs/46542818264/job/142285662437)
+
+## Phase 2 acceptance
+
+The gate covers the minimum static HTTP server. The following comparisons use
+the same configuration and requests for nginx 1.28.0 and Barbican. The
+[directive matrix](compat-matrix.md) records the supported forms.
+
+| Requirement | Executed comparison |
+| --- | --- |
+| Listen, server names and locations | IPv4/IPv6 address isolation, per-socket defaults, wildcard and regex names, nested exact/prefix/^~/ordered regex selection, and named internal jumps. See [routing](../tests/compat/routing_http.py) and [listener sets](../tests/compat/listen_endpoints.py). |
+| Static content | GET/HEAD, literal roots, prefix and capture aliases, ordered indexes, file and directory probes, URI and named fallbacks, returns and error pages. See the [static suite](../tests/compat/static_http.py). |
+| Representations | 131 MIME cases and 112 conditional and range cases, including multipart ranges, HEAD and same-size file replacement. |
+| Logging | Combined records with timestamps, escaping, per-location destinations, transmitted byte counts and rotation. Error severity, inheritance and reopen have a separate differential. |
+| Signals and reload | Stop interrupts a stalled transfer. Quit drains it. HUP preserves it across successful reload, and retains the old configuration on failure. USR1 reopens renamed logs. USR2 transfers sockets, restores the old PID on failure and drains the old generation on takeover. |
+| Linux service | Packaged direct and activated units, readiness, supervised reload, MainPID handoff, rollback and zero restarts. A root-started successor runs under the configured account and reuses low ports. |
+| Measurement | Native Debian 13 amd64 and arm64 runs measure both the complete gallery and 1 KiB HTTP/1.1 at 32, 128 and 256 active connections. Raw trials accompany the [Debian comparison](#debian-static-performance). |
+
+The CLI serves numeric loopback endpoints. Wildcard binds, Unix-domain HTTP
+listeners, TLS, custom log formats, precompressed static files and other
+unimplemented forms remain outside this minimum-server gate. The release
+throughput target remains 90% of nginx on the 1 KiB workload on both
+architectures. The project still needs release-wide resource, transport and
+security validation before production use.
+
+### Final phase 2 static comparison
+
+The native Debian 13 jobs measured commit `cdbef33` against nginx 1.28.0
+and control `4c64d99` on the same hosts. Each host used four logical CPUs,
+four nginx workers and six rounds in alternating server order. All 108 trials
+per architecture completed. The client verified the five gallery assets and
+each 1 KiB response. The table shows ratios of median throughput.
+
+| Architecture and workload | 32 active | 128 active | 256 active |
+| --- | ---: | ---: | ---: |
+| amd64, galleries/s | 98.4% | 98.4% | 100.2% |
+| arm64, galleries/s | 103.7% | 101.0% | 97.9% |
+| amd64, 1 KiB requests/s | 94.8% | 106.4% | 105.1% |
+| arm64, 1 KiB requests/s | 57.3% | 61.1% | 60.5% |
+
+For 1 KiB the change from the same-host Barbican control ranged from −2.5%
+to +0.1% on amd64 and +0.4% to +1.2% on arm64. The benchmark workflow failed
+its release threshold on arm64. The minimum static phase required a documented
+comparison and passing differential tests. Those checks are complete for the
+forms listed above. The release-wide 90% throughput requirement remains open.
+
+[Benchmark run](https://github.com/vicktor/barbican/actions/runs/46543103358) ·
+[amd64 raw trials](../benches/results/2026-12-01-debian13-phase2-amd64.json) ·
+[arm64 raw trials](../benches/results/2026-12-01-debian13-phase2-arm64.json) ·
+[Compatibility and Rust CI](https://github.com/vicktor/barbican/actions/runs/46543484055)
