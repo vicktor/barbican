@@ -134,6 +134,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "http",
             "include",
             "index",
+            "least_conn",
             "listen",
             "location",
             "pid",

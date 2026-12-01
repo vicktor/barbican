@@ -483,3 +483,9 @@ generation. A peer marked `down` receives no traffic. If connecting to a
 primary fails, Barbican tries the remaining eligible primaries before trying
 standbys. A refusal occurs before any request bytes reach the peer. The
 group supports up to 64 numeric TCP peers and weights from 1 to 65535.
+
+Put `least_conn;` inside an upstream to minimize active connections relative
+to each peer's weight. Equal loads use weighted round robin. An optional
+`max_conns=N` on a server caps its concurrent origin exchanges under either
+algorithm. Zero (the default) is unlimited. At capacity, requests may use
+backup peers. When the entire group is occupied, the request receives 502.

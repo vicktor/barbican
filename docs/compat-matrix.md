@@ -56,7 +56,7 @@ Startup always validates the complete serving configuration.
 | `keepalive_requests` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `keepalive_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `large_client_header_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `least_conn` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `least_conn` | Supported within the stated scope | Select an eligible upstream peer by active connections divided by weight. Weighted round robin breaks ties. Per-peer max_conns applies to primary and backup peers. |
 | `limit_conn` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_conn_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -101,7 +101,7 @@ Startup always validates the complete serving configuration.
 | `secure_link` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `send_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `sendfile` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `server` | Supported within the stated scope | Name-based virtual servers grouped by listen address and port. Inside an upstream, numeric TCP peers support weight, backup and down. |
+| `server` | Supported within the stated scope | Name-based virtual servers grouped by listen address and port. Inside an upstream, numeric TCP peers support weight, max_conns, backup and down. |
 | `server_name` | Supported within the stated scope | Exact names, empty names, leading/trailing wildcards, .domain and ordered PCRE2 patterns. |
 | `server_tokens` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `set` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

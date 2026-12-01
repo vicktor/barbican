@@ -90,9 +90,9 @@ impl Upstream {
             || ProxyError::Socket(std::io::Error::other("no available upstream peer"));
         let pool = self.pool.as_ref().ok_or_else(unavailable)?;
         let mut tried = 0_u64;
-        while let Some((index, address)) = pool.select(tried) {
-            tried |= 1_u64 << index;
-            let mut origin = self.origin(address);
+        while let Some(mut peer) = pool.select(tried) {
+            tried |= 1_u64 << peer.index;
+            let mut origin = self.origin(peer.address());
             origin.set_headers(self.overrides.clone());
             let response = origin
                 .exchange(
@@ -104,7 +104,7 @@ impl Upstream {
                 .await;
             if matches!(response, Err(ProxyError::Socket(_))) {
                 // Socket errors are produced only by connect, before request bytes are written.
-                pool.failed(index);
+                peer.failed = true;
             } else {
                 return response;
             }

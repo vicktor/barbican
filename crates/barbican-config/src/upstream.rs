@@ -14,6 +14,8 @@ pub enum Endpoint {
 /// Configured peers in declaration order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UpstreamGroup {
+    /// Select the lowest active connection count relative to weight.
+    pub least_conn: bool,
     /// Case-insensitive lookup key.
     pub name: String,
     /// Primary and standby entries, including disabled ones.
@@ -27,6 +29,8 @@ pub struct Peer {
     pub address: SocketAddr,
     /// Relative weight for smooth weighted round robin.
     pub weight: u32,
+    /// Maximum simultaneous origin exchanges, or zero for unlimited.
+    pub max_conns: u64,
     /// Use only when no primary is available.
     pub backup: bool,
     /// Administratively disabled peer.
@@ -53,18 +57,30 @@ pub(crate) fn groups(nodes: &[Directive]) -> Result<Groups, ConfigError> {
         let children = node
             .children
             .as_ref()
-            .filter(|c| (1..=64).contains(&c.len()))
-            .ok_or_else(|| {
-                error(
-                    node,
-                    "declare between one and 64 server entries in an upstream block",
-                )
-            })?;
-        let peers = children.iter().map(peer).collect::<Result<Vec<_>, _>>()?;
+            .ok_or_else(|| error(node, "declare server entries inside the upstream block"))?;
+        let mut least_conn = false;
+        let mut peers = Vec::new();
+        for child in children {
+            if child.name.value == b"least_conn" {
+                if child.children.is_some() || !child.arguments.is_empty() {
+                    return Err(error(
+                        child,
+                        "use least_conn without arguments followed by a semicolon",
+                    ));
+                }
+                least_conn = true;
+            } else {
+                if peers.len() >= 64 {
+                    return Err(error(child, "use at most 64 servers per upstream"));
+                }
+                peers.push(peer(child)?);
+            }
+        }
         if peers.iter().all(|p| p.backup) {
             return Err(error(node, "declare at least one primary upstream server"));
         }
         let group = Arc::new(UpstreamGroup {
+            least_conn,
             name: name.clone(),
             peers,
         });
@@ -79,7 +95,7 @@ fn peer(node: &Directive) -> Result<Peer, ConfigError> {
     let invalid = || {
         error(
             node,
-            "use server with a numeric IP and port, optional weight=1..65535, backup or down",
+            "use server with a numeric IP and port, optional weight=1..65535, max_conns=number, backup or down",
         )
     };
     let (address, flags) = node.arguments.split_first().ok_or_else(invalid)?;
@@ -94,6 +110,7 @@ fn peer(node: &Directive) -> Result<Peer, ConfigError> {
     let mut peer = Peer {
         address,
         weight: 1,
+        max_conns: 0,
         backup: false,
         down: false,
     };
@@ -101,6 +118,15 @@ fn peer(node: &Directive) -> Result<Peer, ConfigError> {
         match flag.value.as_slice() {
             b"backup" => peer.backup = true,
             b"down" => peer.down = true,
+            limit if limit.starts_with(b"max_conns=") => {
+                let digits = &limit[b"max_conns=".len()..];
+                peer.max_conns = std::str::from_utf8(digits)
+                    .ok()
+                    .filter(|s| s.bytes().all(|c| c.is_ascii_digit()))
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .and_then(|n| u64::try_from(n).ok())
+                    .ok_or_else(invalid)?;
+            }
             other => {
                 peer.weight = other
                     .strip_prefix(b"weight=")

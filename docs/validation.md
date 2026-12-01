@@ -754,3 +754,13 @@ Run `python3 tests/compat/upstream_http.py --nginx /path/to/nginx`.
 Barbican passed the same sequence and failover assertions through its normal
 CLI on macOS and Debian 13 arm64. The CI differential runs both executables. Add
 `--barbican /path/to/barbican` to the command above to repeat the comparison.
+
+### Active connections in an upstream group
+
+The origin harness holds the response body open after sending its headers.
+With weights 3:1, four overlapping requests reached A, B, A and A under
+`least_conn`. Releasing B alone sent two successive probes to B. With two
+primary peers and one backup capped at one active exchange each, the first
+three requests reached A, B and C. The next received 502 until A completed
+its response, after which A served the next probe. The cap sequence runs
+under both weighted round robin and least connections.
