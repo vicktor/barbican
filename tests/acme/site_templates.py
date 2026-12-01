@@ -370,6 +370,11 @@ def run(args, automatic):
                 assert len(certs) == len(KINDS) and all(
                     c["status"] in ("ok", "warning") for c in certs
                 )
+                keys = [row for row in report["checks"] if row["check"] == "key_permissions"]
+                assert len(keys) == len(KINDS) and all(
+                    k["status"] == "ok" and f"authenticated service UID {os.geteuid()}," in k["detail"]
+                    for k in keys
+                )
                 key = base / "managed-certificates/static.example.test.key.pem"
                 initial = key.stat()
                 payload = key.read_bytes()

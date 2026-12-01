@@ -519,7 +519,11 @@ compares the control socket reply with the daemon PID, and connects to the
 configured loopback ports. A managed certificate needs either active daemon
 renewal or a renewal timer. On Linux with systemd the command queries
 `barbican-renew.timer` when the daemon does not own renewal. An unavailable
-scheduler or approaching expiry produces a warning.
+scheduler or approaching expiry produces a warning. For each native ACME
+key, `key_permissions` verifies the private store owner against the service
+UID reported by the kernel on the control connection. Different owners
+produce an error. When the service is unreachable, the check can report
+the on-disk permissions but cannot confirm the live custodian.
 
 The `content_directory_mode` check reports each configured document root
 and alias base once. A missing path, a final symlink or a world-write bit

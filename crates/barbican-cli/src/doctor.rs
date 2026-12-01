@@ -81,6 +81,36 @@ fn protected_file(path: &Path, keys: bool) -> Check {
     )
 }
 
+fn managed_key(path: &Path, store_uid: u32, service_uid: Option<u32>) -> Check {
+    let (level, detail) = if fs::symlink_metadata(path).is_ok_and(|m| {
+        m.is_file() && m.nlink() == 1 && m.mode() & 0o7777 == 0o600 && m.uid() == store_uid
+    }) {
+        match service_uid {
+            Some(uid) if uid == store_uid => {
+                ("ok", format!("authenticated service UID {uid}, mode 0600"))
+            }
+            Some(uid) => (
+                "error",
+                format!("store UID {store_uid} differs from authenticated service UID {uid}"),
+            ),
+            None => (
+                "warning",
+                format!("store UID {store_uid}, mode 0600; service UID unavailable"),
+            ),
+        }
+    } else {
+        (
+            "error",
+            format!("requires store UID {store_uid}, one link and mode 0600"),
+        )
+    };
+    Check::new(
+        "key_permissions",
+        level,
+        format!("{}: {detail}", path.display()),
+    )
+}
+
 fn content_directories(config: &StaticConfig, checks: &mut Vec<Check>) {
     // Match the serving path's handling of trailing separators on alias directories.
     let roots: BTreeSet<PathBuf> = config
@@ -204,21 +234,25 @@ fn scheduler(daemon: Option<bool>, managed: bool) -> Check {
     }
 }
 
-fn local_service(config: &StaticConfig, req: &Request, checks: &mut Vec<Check>) -> Option<bool> {
+fn local_service(
+    config: &StaticConfig,
+    req: &Request,
+    checks: &mut Vec<Check>,
+) -> Option<(barbican_control::rpc::Reply, u32)> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
     let reply = rt.map_err(|e| e.to_string()).and_then(|rt| {
-        managed::verify::daemon(&rt, &req.socket, config).map_err(|e| e.to_string())
+        managed::verify::daemon_with_uid(&rt, &req.socket, config).map_err(|e| e.to_string())
     });
-    let automatic = match reply {
-        Ok(peer) => {
+    let identity = match reply {
+        Ok((peer, uid)) => {
             checks.push(Check::new(
                 "control",
                 "ok",
                 format!("pid {}, generation {}", peer.pid, peer.generation),
             ));
-            Some(peer.auto_renew)
+            Some((peer, uid))
         }
         Err(e) => {
             checks.push(Check::new("control", "error", e));
@@ -233,7 +267,7 @@ fn local_service(config: &StaticConfig, req: &Request, checks: &mut Vec<Check>) 
             listener.listen.to_string(),
         ));
     }
-    automatic
+    identity
 }
 
 fn configuration(opts: &Options, req: &Request, checks: &mut Vec<Check>) -> Result<(), String> {
@@ -251,6 +285,8 @@ fn configuration(opts: &Options, req: &Request, checks: &mut Vec<Check>) -> Resu
         }
     }
     content_directories(&config, checks);
+    let service = local_service(&config, req, checks);
+    let uid = service.as_ref().map(|(_, uid)| *uid);
     let identities: BTreeSet<_> = config
         .listeners()
         .iter()
@@ -258,16 +294,7 @@ fn configuration(opts: &Options, req: &Request, checks: &mut Vec<Check>) -> Resu
         .collect();
     for (cert, key) in identities {
         let check = match managed::key_custodian(&opts.prefix, cert, key) {
-            Ok(Some(uid)) => {
-                let good = fs::symlink_metadata(key).is_ok_and(|m| {
-                    m.is_file() && m.nlink() == 1 && m.mode() & 0o7777 == 0o600 && m.uid() == uid
-                });
-                Check::new(
-                    "key_permissions",
-                    if good { "ok" } else { "error" },
-                    format!("{} requires service UID {uid} and mode 0600", key.display()),
-                )
-            }
+            Ok(Some(store_uid)) => managed_key(key, store_uid, uid),
             Ok(None) => protected_file(key, true),
             Err(e) => Check::new("key_permissions", "error", e.to_string()),
         };
@@ -276,7 +303,7 @@ fn configuration(opts: &Options, req: &Request, checks: &mut Vec<Check>) -> Resu
     if let Err(error) = barbican_http::check_tls(&config) {
         checks.push(Check::new("tls", "error", error.to_string()));
     }
-    let automatic = local_service(&config, req, checks);
+    let automatic = service.map(|(reply, _)| reply.auto_renew);
     match certificates(&config, &opts.prefix, checks) {
         Ok(managed) => checks.push(scheduler(automatic, managed)),
         Err(error) => checks.push(Check::new("certificate", "error", error)),
@@ -343,4 +370,29 @@ pub(super) fn run(opts: &Options, req: &Request) -> Result<(), String> {
         return Err("doctor found errors".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    #[test]
+    fn managed_key_checks_live_custody() -> std::io::Result<()> {
+        let path = std::env::temp_dir().join(format!("barbican-doctor-key-{}", std::process::id()));
+        let key = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)?;
+        let owner = key.metadata()?.uid();
+        let correct = managed_key(&path, owner, Some(owner));
+        let stopped = managed_key(&path, owner, None);
+        let different = managed_key(&path, owner, Some(owner.wrapping_add(1)));
+        fs::remove_file(path)?;
+        assert_eq!(correct.level, "ok");
+        assert_eq!(stopped.level, "warning");
+        assert_eq!(different.level, "error");
+        Ok(())
+    }
 }
