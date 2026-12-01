@@ -111,7 +111,7 @@ impl Upstream {
             let mut origin = self.origin(peer.address());
             origin.set_headers(self.overrides.clone());
             let response = origin
-                .exchange_with_retry(
+                .exchange_using(
                     method.clone(),
                     self.path.clone(),
                     self.parts.headers.clone(),
@@ -121,6 +121,7 @@ impl Upstream {
                             && policy.allows(RetryCondition::Status(status))
                             && attempts.can_retry()
                     },
+                    pool.cache.as_ref(),
                 )
                 .await;
             let (condition, sent) = match &response {

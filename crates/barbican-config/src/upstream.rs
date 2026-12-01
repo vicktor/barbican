@@ -35,6 +35,8 @@ pub enum Balance {
 pub struct UpstreamGroup {
     /// Selection algorithm shared by the group.
     pub balance: Balance,
+    /// Idle connection cache for this group.
+    pub keepalive: Option<crate::Keepalive>,
     /// Case-insensitive lookup key.
     pub name: String,
     /// Primary and standby entries, including disabled ones.
@@ -86,7 +88,11 @@ pub(crate) fn groups(nodes: &[Directive]) -> Result<Groups, ConfigError> {
             .ok_or_else(|| error(node, "declare server entries inside the upstream block"))?;
         let mut balance = Balance::default();
         let mut peers = Vec::new();
+        let mut keepalive = crate::upstream_keepalive::Settings::default();
         for child in children {
+            if keepalive.apply(child)? {
+                continue;
+            }
             if matches!(child.name.value.as_slice(), b"least_conn" | b"ip_hash") {
                 if child.children.is_some() || !child.arguments.is_empty() {
                     return Err(error(
@@ -136,6 +142,7 @@ pub(crate) fn groups(nodes: &[Directive]) -> Result<Groups, ConfigError> {
             ));
         }
         let group = Arc::new(UpstreamGroup {
+            keepalive: keepalive.finish(),
             balance,
             name: name.clone(),
             peers,

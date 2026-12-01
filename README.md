@@ -25,7 +25,8 @@ with `proxy_next_upstream_tries`, including attempts to reach a backup.
 `proxy_next_upstream` selects which failures and HTTP statuses trigger another
 attempt. A POST, PATCH or LOCK already sent requires explicit `non_idempotent`
 before Barbican can replay it. `proxy_next_upstream_timeout` bounds the
-window for starting another attempt. The [upstream keep-alive reference](docs/validation.md#upstream-persistent-connection-reference) measures socket reuse and retirement in nginx.
+window for starting another attempt. A named upstream can reuse HTTP/1.1 connections
+across locations. The [nginx comparison](docs/validation.md#upstream-persistent-connection-reference) covers idle eviction and connection retirement.
 [Upstream verification](docs/validation.md#named-upstream-reference)
 
 ## Try it locally
@@ -151,7 +152,7 @@ as nginx resolves them. -T preserves raw file contents, including non-UTF-8 byte
 
 Strict -t validates the supported static configuration and rejects unimplemented
 semantics. Explicit barbican_compat lenient checks syntax and loading with
-warnings. Startup always requires a supported configuration. TLS, upstream connection pooling and the administration CLI are scheduled for later work.
+warnings. Startup always requires a supported configuration. TLS and the administration CLI are scheduled for later phases.
 See [parser scope and limits](docs/configuration.md), [phase 1 status](docs/phase-1-status.md)
 and [executed verification](docs/validation.md). No 100% compatibility claim is made.
 

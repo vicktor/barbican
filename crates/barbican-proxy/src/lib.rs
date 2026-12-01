@@ -1,20 +1,18 @@
 //! Bounded HTTP/1 exchanges with a configured reverse-proxy origin.
 #![forbid(unsafe_code)]
 
+mod cache;
+pub use cache::ConnectionCache;
+
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
     HeaderMap, Method, Request, Response, StatusCode, Version,
     body::Bytes,
-    client::conn::http1,
     header::{CONNECTION, CONTENT_LENGTH, EXPECT, HOST, HeaderName, HeaderValue},
     http::uri::PathAndQuery,
 };
-use hyper_util::rt::TokioIo;
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
-use tokio::{
-    net::TcpStream,
-    time::{Instant, timeout_at},
-};
+use tokio::time::{Instant, timeout_at};
 
 /// Maximum buffered request or response body in the initial HTTP transport.
 pub const MAX_BODY: usize = 1024 * 1024;
@@ -91,9 +89,26 @@ impl Origin {
         &self,
         method: Method,
         path: PathAndQuery,
+        headers: HeaderMap,
+        body: Bytes,
+        retry: impl Fn(StatusCode) -> bool,
+    ) -> Result<Response<Full<Bytes>>, ProxyError> {
+        self.exchange_using(method, path, headers, body, retry, None)
+            .await
+    }
+
+    /// Issue an exchange using the selected named group's idle connection cache.
+    ///
+    /// # Errors
+    /// Returns the transport and retry errors documented by `exchange_with_retry`.
+    pub async fn exchange_using(
+        &self,
+        method: Method,
+        path: PathAndQuery,
         mut headers: HeaderMap,
         body: Bytes,
         retry: impl Fn(StatusCode) -> bool,
+        cache: Option<&ConnectionCache>,
     ) -> Result<Response<Full<Bytes>>, ProxyError> {
         if body.len() > MAX_BODY {
             return Err(ProxyError::RequestSize);
@@ -136,60 +151,80 @@ impl Origin {
         *req.uri_mut() = path.into();
         *req.headers_mut() = headers;
         *req.version_mut() = self.version;
-        self.send(req, retry).await
+        self.send(req, retry, cache).await
     }
 
     async fn send(
         &self,
-        req: Request<Full<Bytes>>,
+        mut req: Request<Full<Bytes>>,
         retry: impl Fn(StatusCode) -> bool,
+        cache: Option<&ConnectionCache>,
     ) -> Result<Response<Full<Bytes>>, ProxyError> {
         let deadline = Instant::now() + DEADLINE;
-        let stream = timeout_at(deadline, TcpStream::connect(self.address))
-            .await
-            .map_err(|_| ProxyError::ConnectTimeout)??;
-        let (mut client, connection) = http1::Builder::new()
-            .max_buf_size(8192)
-            .max_headers(64)
-            .handshake(TokioIo::new(stream))
-            .await?;
-        let recv = async move {
-            let (mut parts, incoming) = timeout_at(deadline, client.send_request(req))
+        let cached = match cache {
+            Some(cache) => timeout_at(deadline, cache.take(self.address))
                 .await
-                .map_err(|_| ProxyError::Timeout)??
-                .into_parts();
-            drop(client);
-            if retry(parts.status) {
-                return Err(ProxyError::RetryStatus(parts.status));
-            }
-            if parts.status == StatusCode::SWITCHING_PROTOCOLS
-                || parts.headers.contains_key("x-accel-redirect")
-            {
-                return Err(ProxyError::UnsupportedResponse);
-            }
-            strip_connection_headers(&mut parts.headers)?;
-            for header in DEFAULT_HIDDEN
-                .iter()
-                .copied()
-                .chain(self.hide.iter().map(HeaderName::as_str))
-            {
-                if !self.pass.iter().any(|name| name.as_str() == header) {
-                    parts.headers.remove(header);
+                .map_err(|_| ProxyError::ConnectTimeout)?,
+            None => None,
+        };
+        let mut reused = cached.is_some();
+        let mut live = match cached {
+            Some(live) => live,
+            None => cache::Live::connect(self.address, deadline).await?,
+        };
+        let response = loop {
+            let result = live
+                .driver
+                .drive(timeout_at(deadline, live.client.try_send_request(req)))
+                .await
+                .map_err(|_| ProxyError::Timeout)?;
+            match result {
+                Ok(response) => break response,
+                Err(mut error) => {
+                    // Hyper returns the entire request only when it was never written.
+                    if reused && let Some(unsent) = error.take_message() {
+                        req = unsent;
+                        live = cache::Live::connect(self.address, deadline).await?;
+                        reused = false;
+                    } else {
+                        return Err(ProxyError::Http(error.into_error()));
+                    }
                 }
             }
-            let bytes = timeout_at(deadline, Limited::new(incoming, MAX_BODY).collect())
-                .await
-                .map_err(|_| ProxyError::BodyTimeout)?
-                .map_err(ProxyError::Body)?
-                .to_bytes();
-            Ok(Response::from_parts(parts, Full::new(bytes)))
         };
-        tokio::pin!(recv);
-        tokio::select! {
-            result = &mut recv => result,
-            // The request and body channels preserve which stage failed.
-            _ = connection => recv.await,
+        let (mut parts, incoming) = response.into_parts();
+        if retry(parts.status) {
+            return Err(ProxyError::RetryStatus(parts.status));
         }
+        if parts.status == StatusCode::SWITCHING_PROTOCOLS
+            || parts.headers.contains_key("x-accel-redirect")
+        {
+            return Err(ProxyError::UnsupportedResponse);
+        }
+        strip_connection_headers(&mut parts.headers)?;
+        for header in DEFAULT_HIDDEN
+            .iter()
+            .copied()
+            .chain(self.hide.iter().map(HeaderName::as_str))
+        {
+            if !self.pass.iter().any(|name| name.as_str() == header) {
+                parts.headers.remove(header);
+            }
+        }
+        let bytes = live
+            .driver
+            .drive(timeout_at(
+                deadline,
+                Limited::new(incoming, MAX_BODY).collect(),
+            ))
+            .await
+            .map_err(|_| ProxyError::BodyTimeout)?
+            .map_err(ProxyError::Body)?
+            .to_bytes();
+        if let Some(cache) = cache {
+            cache.put(self.address, live);
+        }
+        Ok(Response::from_parts(parts, Full::new(bytes)))
     }
 }
 

@@ -68,7 +68,9 @@ have paired origin traces for six methods, seven HTTP statuses, upstream
 disconnects, invalid response headers and a primary that withholds its body.
 A three-origin comparison verifies that the retry window starts at the first
 attempt and preserves the response from an attempt already in progress.
-The [nginx persistent-connection reference](validation.md#upstream-persistent-connection-reference) records TCP reuse, eviction and retirement for the next transport milestone.
+Named upstreams now reuse HTTP connections across locations. Both daemons
+matched on idle cache eviction, request count, age, idle timeout, and an
+active exchange alongside a full cache. [Connection comparison](validation.md#upstream-persistent-connection-reference)
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements

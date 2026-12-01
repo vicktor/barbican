@@ -424,7 +424,7 @@ produces 502. An expired upstream deadline produces 504. Proxy exchanges
 always contact the origin separately for each client request.
 
 The first implementation accepts fixed-length request bodies. DNS names,
-TLS origins, WebSockets, upstream connection reuse and streaming bodies are pending.
+TLS origins, WebSockets and streaming bodies are pending.
 Put `try_files` in a separate location that falls back to the proxy.
 Origin Location and Refresh fields use nginx's default prefix rewrite. A local
 replacement in Location uses the public host and listening port. Refresh
@@ -539,3 +539,33 @@ applies across primary and backup peers. A response from an origin already
 contacted can finish after the window expires. A value of zero (the default)
 disables this retry limit. A bare integer denotes seconds, and units such as
 `250ms` and `1s500ms` are supported. HTTP, server and location settings inherit.
+
+### Persistent HTTP connections to an origin
+
+Use `keepalive` inside a named upstream and enable persistent HTTP at the
+origin-facing location. For example:
+
+```nginx
+upstream app {
+    least_conn;
+    server 127.0.0.1:9001;
+    server 127.0.0.1:9002;
+    keepalive 16;
+    keepalive_requests 1000;
+    keepalive_timeout 60s;
+    keepalive_time 1h;
+}
+```
+
+With `proxy_pass http://app;`, set `proxy_http_version 1.1;` and
+`proxy_set_header Connection "";`. The group can keep up to 16 idle sockets
+across its peer addresses in this example. When the list fills, the least
+recently used idle socket closes. Active exchanges can exceed the idle capacity.
+Locations using the same group share its sockets within the serving generation.
+Declare the balancing method before `keepalive`.
+
+The last three directives show the defaults. The request limit closes a
+socket after serving that many requests. The idle timeout closes an unused
+socket even when no new request arrives. The age limit is checked when
+returning the socket after an exchange. These settings apply to connections
+from Barbican to the origin.

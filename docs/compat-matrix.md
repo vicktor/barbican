@@ -52,9 +52,10 @@ Startup always validates the complete serving configuration.
 | `index` | Supported within the stated scope | Up to 128 ordered literal ASCII filenames per scope. Repeated directives append; a child list overrides its parent. Defaults to index.html. |
 | `ip_hash` | Supported within the stated scope | Client-IP affinity in named HTTP upstreams. Uses the first three IPv4 bytes or all 16 IPv6 bytes, configured weights and bounded reselection for unavailable peers. |
 | `js_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `keepalive` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `keepalive_requests` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `keepalive_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `keepalive` | Supported within the stated scope | Upstream context: cache idle sockets across peer addresses using least-recently-used eviction. |
+| `keepalive_requests` | Supported within the stated scope | Upstream context: retire a persistent origin socket after this number of exchanges. The frontend directive is unsupported. |
+| `keepalive_time` | Supported within the stated scope | Upstream context: retire the connection after an exchange when its age exceeds this limit. |
+| `keepalive_timeout` | Supported within the stated scope | Upstream context: close an idle origin socket after this interval. The frontend directive is unsupported. |
 | `large_client_header_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `least_conn` | Supported within the stated scope | Select an eligible upstream peer by active connections divided by weight. Weighted round robin breaks ties. Per-peer max_conns applies to primary and backup peers. |
 | `limit_conn` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

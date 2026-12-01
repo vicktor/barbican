@@ -25,6 +25,8 @@ mod return_rule;
 mod routing;
 mod static_config;
 pub use return_rule::ReturnRule;
+mod upstream_keepalive;
+pub use upstream_keepalive::Keepalive;
 mod upstream;
 pub use upstream::{Balance, Endpoint, Peer, UpstreamGroup};
 mod try_files;

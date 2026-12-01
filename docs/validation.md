@@ -838,11 +838,15 @@ units, descending order and overflow.
 
 ### Upstream persistent connection reference
 
-Run `python3 tests/compat/upstream_keepalive.py --nginx /path/to/nginx`.
-Against nginx 1.28.0 on macOS, two proxy locations in one group reused
+Run `python3 tests/compat/upstream_keepalive.py --nginx /path/to/nginx --barbican /path/to/barbican`.
+In the paired tests, two proxy locations in one group reused
 the same origin TCP socket. A separate group to the same address opened
 a different socket. Alternating between two origins produced six connections
 with a one-slot cache and two with a two-slot cache. A three-request limit
 split seven requests across three connections. The origin observed the
 150 ms idle timeout without a follow-up request. A connection past its
 maximum age was still reused once, then closed after that exchange.
+Both daemons opened a second connection while the first was occupied, then
+retired the idle connection when the first completed in a one-slot group.
+Both replaced sockets after an explicit origin close and after an origin
+closed unexpectedly between requests.

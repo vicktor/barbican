@@ -11,6 +11,7 @@ pub(super) struct Pool {
     group: Arc<UpstreamGroup>,
     total_weight: u32,
     enabled_peers: u32,
+    pub(super) cache: Option<barbican_proxy::ConnectionCache>,
     started: Instant,
     ring: Option<crate::hash_ring::Ring>,
     state: Mutex<Vec<PeerState>>,
@@ -46,6 +47,9 @@ impl Pool {
         )
         .then(|| crate::hash_ring::Ring::new(&group.peers));
         Self {
+            cache: group.keepalive.map(|k| {
+                barbican_proxy::ConnectionCache::new(k.capacity, k.requests, k.idle, k.age)
+            }),
             enabled_peers: group.peers.iter().map(|p| u32::from(!p.down)).sum(),
             group,
             total_weight,
