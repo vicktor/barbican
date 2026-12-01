@@ -740,3 +740,13 @@ mixed-case location prefix, and rewrote Refresh without expanding its relative
 URL. The implicit and explicit defaults agreed. The no-URI form retained the
 origin path, off preserved the origin URL, and the first inherited literal
 rule won. Unmatched relative and foreign redirects passed through unchanged.
+
+### Named upstream reference
+
+nginx 1.28.0 on macOS and Debian arm64 produced the same twelve-request
+sequence with weights 3:1: `AABAAABAAABA`. Requests alternated between two
+locations sharing the group, with the group's name in the upstream Host
+field. The peer marked down received no requests. In a separate group the
+primary served the first request. After its listening socket closed, the
+backup served the next two requests on the existing frontend connection.
+Run `python3 tests/compat/upstream_http.py --nginx /path/to/nginx`.

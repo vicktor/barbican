@@ -55,7 +55,8 @@ duplicate cookies and forwarding the origin Server and Date. Request header
 overrides cover inheritance, repeated fields, suppression, the original Host,
 the peer address and the forwarded-for chain. Origin status interception
 and local gateway error pages have HTTP differential coverage. Default and
-literal proxy redirect rewriting have paired Location and Refresh checks.
+literal proxy redirect rewriting have paired Location and Refresh checks. A
+separate nginx reference records weighted peer selection and backup failover.
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements

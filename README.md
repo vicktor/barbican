@@ -15,6 +15,9 @@ addresses and configurable upstream HTTP/1.0 or HTTP/1.1. The nginx comparison c
 request header overrides, response filtering, duplicate cookies, frontend keep-alive, redirect rewriting, origin error interception and configured gateway error pages. [Configuration example](docs/configuration.md#literal-http-reverse-proxy) ·
 [Proxy verification](docs/validation.md#http-reverse-proxy-reference)
 
+The [upstream reference](docs/validation.md#named-upstream-reference) records
+nginx’s weighted distribution and failover for the next implementation milestone.
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.
