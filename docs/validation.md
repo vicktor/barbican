@@ -783,3 +783,15 @@ request order retained every assignment. Both hash modes selected alternate
 peers for disabled entries and used weighted round robin for empty keys.
 Adding a third consistent-hash peer moved keys only to the new peer.
 Run `python3 tests/compat/upstream_hash.py --nginx /path/to/nginx --barbican /path/to/barbican`.
+
+### Passive upstream failures
+
+Run `python3 tests/compat/upstream_failures.py --nginx /path/to/nginx --barbican /path/to/barbican`.
+Four groups share the same primary socket. The test stops and restarts the
+primary twice on its original port. With thresholds of one, two and zero,
+the first restart sent traffic to the standby, primary and primary respectively.
+After the second restart, only the zero-threshold group used the primary
+immediately. A fourth, single-peer group returned 502 during both outages
+and served the primary immediately after each restart. After the configured
+two-second failure window, all four groups served the primary. The fixture
+also checks the exit status of eight valid and invalid parameter forms with `-t`.

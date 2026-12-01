@@ -411,7 +411,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "server",
-        "Name-based virtual servers grouped by listen address and port. Inside an upstream, numeric TCP peers support weight, max_conns, backup and down.",
+        "Name-based virtual servers grouped by listen address and port. Inside an upstream, numeric TCP peers support weight, max_conns, max_fails, fail_timeout, backup and down.",
     ),
     (
         "listen",

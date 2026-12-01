@@ -504,3 +504,11 @@ expands to empty. An empty key selects by weighted round robin. Each ring
 uses 160 points per unit of weight, with a combined configuration limit of
 4096 weight units across consistent groups. Point placement uses the exact
 configured server address and port.
+
+Use `max_fails=N` and `fail_timeout=T` on an upstream server to control
+when a failed peer can receive traffic again. Defaults are one failure and
+ten seconds. A refused connection counts as a failure. Once the threshold
+is reached, requests use other eligible peers until the interval expires.
+A successful probe restores the peer. Use `max_fails=0` to disable failure
+accounting. A group containing just one server always tries that server.
+Specify the timeout in whole seconds or descending time units such as `1m30s`.

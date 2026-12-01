@@ -7,6 +7,7 @@
 mod alias;
 mod ast;
 pub mod compatibility;
+mod duration;
 mod error_log;
 pub use error_log::{ErrorLog, LogLevel};
 mod error_page;

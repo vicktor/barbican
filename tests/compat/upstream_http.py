@@ -32,8 +32,8 @@ class Peer(BaseHTTPRequestHandler):
         pass
 
 
-def origin(stack, label):
-    server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Peer))
+def origin(stack, label, port=0):
+    server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", port), Peer))
     server.label = label
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
     thread.start()

@@ -50,6 +50,10 @@ pub struct Peer {
     pub address: SocketAddr,
     /// Relative weight for smooth weighted round robin.
     pub weight: u32,
+    /// Failed attempts before temporary exclusion, or zero to disable accounting.
+    pub max_fails: u64,
+    /// Failure window and period before another probe.
+    pub fail_timeout: std::time::Duration,
     /// Maximum simultaneous origin exchanges, or zero for unlimited.
     pub max_conns: u64,
     /// Use only when no primary is available.
@@ -147,7 +151,7 @@ fn peer(node: &Directive) -> Result<Peer, ConfigError> {
     let invalid = || {
         error(
             node,
-            "use server with a numeric IP and port, optional weight=1..65535, max_conns=number, backup or down",
+            "use server with a numeric IP and port, optional weight=1..65535, max_conns, max_fails, fail_timeout, backup or down",
         )
     };
     let (address, flags) = node.arguments.split_first().ok_or_else(invalid)?;
@@ -166,6 +170,8 @@ fn peer(node: &Directive) -> Result<Peer, ConfigError> {
         identity,
         address,
         weight: 1,
+        max_fails: 1,
+        fail_timeout: std::time::Duration::from_secs(10),
         max_conns: 0,
         backup: false,
         down: false,
@@ -175,12 +181,13 @@ fn peer(node: &Directive) -> Result<Peer, ConfigError> {
             b"backup" => peer.backup = true,
             b"down" => peer.down = true,
             limit if limit.starts_with(b"max_conns=") => {
-                let digits = &limit[b"max_conns=".len()..];
-                peer.max_conns = std::str::from_utf8(digits)
-                    .ok()
-                    .filter(|s| s.bytes().all(|c| c.is_ascii_digit()))
-                    .and_then(|s| s.parse::<i64>().ok())
-                    .and_then(|n| u64::try_from(n).ok())
+                peer.max_conns = count(&limit[b"max_conns=".len()..]).ok_or_else(invalid)?;
+            }
+            limit if limit.starts_with(b"max_fails=") => {
+                peer.max_fails = count(&limit[b"max_fails=".len()..]).ok_or_else(invalid)?;
+            }
+            duration if duration.starts_with(b"fail_timeout=") => {
+                peer.fail_timeout = crate::duration::seconds(&duration[b"fail_timeout=".len()..])
                     .ok_or_else(invalid)?;
             }
             other => {
@@ -233,4 +240,12 @@ fn hash(node: &Directive) -> Result<Balance, ConfigError> {
         bytes = &bytes[end..];
     }
     Ok(Balance::Hash { key, consistent })
+}
+
+fn count(bytes: &[u8]) -> Option<u64> {
+    std::str::from_utf8(bytes)
+        .ok()
+        .filter(|s| s.bytes().all(|c| c.is_ascii_digit()))
+        .and_then(|s| s.parse::<i64>().ok())
+        .and_then(|n| u64::try_from(n).ok())
 }

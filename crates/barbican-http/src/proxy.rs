@@ -110,8 +110,13 @@ impl Upstream {
                 .await;
             if matches!(response, Err(ProxyError::Socket(_))) {
                 // Socket errors are produced only by connect, before request bytes are written.
-                peer.failed = true;
+                peer.completed(false);
             } else {
+                if response.is_ok() {
+                    peer.completed(true);
+                } else if matches!(response, Err(ProxyError::Timeout | ProxyError::Http(_))) {
+                    peer.completed(false);
+                }
                 return response;
             }
         }

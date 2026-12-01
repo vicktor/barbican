@@ -4,12 +4,13 @@ use std::cmp::Ordering;
 use std::{
     net::{IpAddr, SocketAddr},
     sync::{Arc, Mutex},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 pub(super) struct Pool {
     group: Arc<UpstreamGroup>,
     total_weight: u32,
+    started: Instant,
     ring: Option<crate::hash_ring::Ring>,
     state: Mutex<Vec<PeerState>>,
 }
@@ -19,7 +20,9 @@ struct PeerState {
     active: u64,
     current: i64,
     effective: i64,
-    failed: Option<Instant>,
+    failures: u64,
+    checked: Option<u64>,
+    last_failure: Option<u64>,
 }
 
 impl Pool {
@@ -44,6 +47,7 @@ impl Pool {
         Self {
             group,
             total_weight,
+            started: Instant::now(),
             ring,
             state: Mutex::new(peers),
         }
@@ -78,7 +82,7 @@ impl Pool {
 
     pub(super) fn select(&self, attempts: &mut Attempts<'_>) -> Option<Lease<'_>> {
         let mut state = self.state.lock().ok()?;
-        let now = Instant::now();
+        let now = self.started.elapsed().as_secs();
         for backup in [false, true] {
             let candidates = self.candidates(&state, attempts.tried, backup, now);
             if candidates != 0 {
@@ -101,11 +105,19 @@ impl Pool {
                     _ => self.weighted(&mut state, candidates),
                 };
                 attempts.tried |= 1_u64 << index;
-                state[index].active += 1;
+                let peer = &self.group.peers[index];
+                let state = &mut state[index];
+                state.active += 1;
+                if state
+                    .checked
+                    .is_none_or(|t| now - t > peer.fail_timeout.as_secs())
+                {
+                    state.checked = Some(now);
+                }
                 return Some(Lease {
                     pool: self,
                     index,
-                    failed: false,
+                    result: None,
                 });
             }
         }
@@ -161,7 +173,7 @@ impl Pool {
         None
     }
 
-    fn candidates(&self, state: &[PeerState], tried: u64, backup: bool, now: Instant) -> u64 {
+    fn candidates(&self, state: &[PeerState], tried: u64, backup: bool, now: u64) -> u64 {
         let mut candidates = 0;
         let mut minimum: Option<(u64, u64)> = None;
         for (i, (peer, state)) in self.group.peers.iter().zip(state).enumerate() {
@@ -169,9 +181,11 @@ impl Pool {
                 || peer.down
                 || tried & (1_u64 << i) != 0
                 || (peer.max_conns != 0 && state.active >= peer.max_conns)
-                || state
-                    .failed
-                    .is_some_and(|time| now.duration_since(time) < Duration::from_secs(10))
+                || (peer.max_fails != 0
+                    && state.failures >= peer.max_fails
+                    && state
+                        .checked
+                        .is_some_and(|t| now - t <= peer.fail_timeout.as_secs()))
             {
                 continue;
             }
@@ -234,11 +248,15 @@ fn address_hash(seed: u32, bytes: &[u8]) -> u32 {
 /// Reserve a connection slot from selection until the exchange finishes or is cancelled.
 pub(super) struct Lease<'a> {
     pool: &'a Pool,
-    pub(super) index: usize,
-    pub(super) failed: bool,
+    index: usize,
+    result: Option<bool>,
 }
 
 impl Lease<'_> {
+    pub(super) fn completed(&mut self, success: bool) {
+        self.result = Some(success);
+    }
+
     pub(super) fn address(&self) -> SocketAddr {
         self.pool.group.peers[self.index].address
     }
@@ -249,9 +267,22 @@ impl Drop for Lease<'_> {
         if let Ok(mut states) = self.pool.state.lock() {
             let state = &mut states[self.index];
             state.active -= 1;
-            if self.failed && self.pool.group.peers.len() > 1 {
-                state.failed = Some(Instant::now());
-                state.effective = 0;
+            if self.pool.group.peers.len() == 1 {
+                return;
+            }
+            let peer = &self.pool.group.peers[self.index];
+            match self.result {
+                Some(false) if peer.max_fails != 0 => {
+                    let now = self.pool.started.elapsed().as_secs();
+                    state.last_failure = Some(now);
+                    state.checked = Some(now);
+                    state.failures = state.failures.saturating_add(1);
+                    let reduction = u64::from(peer.weight) / peer.max_fails;
+                    state.effective =
+                        (state.effective - i64::try_from(reduction).unwrap_or(i64::MAX)).max(0);
+                }
+                Some(true) if state.last_failure < state.checked => state.failures = 0,
+                _ => {}
             }
         }
     }

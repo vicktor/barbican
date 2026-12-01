@@ -61,7 +61,8 @@ Weighted least-connections selection and per-peer connection caps have
 differential coverage with live, partially delivered responses. IP affinity
 matches nginx over IPv4 and IPv6, including fallback from a capped peer.
 Key hashing and consistent placement matched the backend selected by nginx
-for every request in the same-port comparison.
+for every request in the same-port comparison. Passive failure tracking has
+paired refusal, restart and timed readmission tests for single and multi-peer groups.
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements

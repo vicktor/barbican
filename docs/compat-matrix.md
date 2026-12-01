@@ -101,7 +101,7 @@ Startup always validates the complete serving configuration.
 | `secure_link` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `send_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `sendfile` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `server` | Supported within the stated scope | Name-based virtual servers grouped by listen address and port. Inside an upstream, numeric TCP peers support weight, max_conns, backup and down. |
+| `server` | Supported within the stated scope | Name-based virtual servers grouped by listen address and port. Inside an upstream, numeric TCP peers support weight, max_conns, max_fails, fail_timeout, backup and down. |
 | `server_name` | Supported within the stated scope | Exact names, empty names, leading/trailing wildcards, .domain and ordered PCRE2 patterns. |
 | `server_tokens` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `set` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
