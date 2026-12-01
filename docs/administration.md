@@ -20,11 +20,10 @@ the barbican group; operations needing a reply do not rely on signals alone.
 
 ## Phase 4 storage and control review
 
-ADR 005 requires the owner's approval before fixing the on-disk history and
-ACME account formats. The proposed v1 layout has two independently versioned
-records.
+The owner approved the two independently versioned records on 2026-12-01.
+[ADR 022](adr/022-persistent-administration-formats.md) records the decision.
 
-| Record | Proposed representation | Recovery or operational use |
+| Record | Approved representation | Recovery or operational use |
 | --- | --- | --- |
 | Configuration transaction | One private directory under `/var/lib/barbican/history/<id>/`, with a versioned JSON manifest and exact file bytes stored separately | Reconstruct the prior bytes, file type, link target, ownership and mode, including a previously absent path |
 | ACME account | Versioned JSON metadata scoped to the CA directory and account identifier, with a separate owner-only PKCS#8 key file (0600) | Reopen the same account after restart, keeping staging and production accounts distinct |

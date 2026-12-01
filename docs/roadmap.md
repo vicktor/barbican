@@ -101,7 +101,11 @@ Request-local `set` assignments now run in declaration order with conditional re
 
 Bounded PCRE2 URI rewrites now support continuation, `last`, `break`, `redirect` and `permanent`. The [paired rewrite comparison](validation.md#uri-rewrite-flags) checks file selection, generated status and Location, query ordering, proxy targets and cyclic dispatch.
 
-Phase 4 starts with the [storage and control review](administration.md#phase-4-storage-and-control-review) required by ADR 005. The proposed persistent formats await owner approval.
+### Phase 4 implementation status
+
+The owner approved both persistent formats for history and ACME accounts.
+[Storage decision](adr/022-persistent-administration-formats.md) · [Administration contract](administration.md#phase-4-storage-and-control-review)
+
 
 ## Release requirements
 

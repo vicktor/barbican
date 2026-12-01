@@ -73,6 +73,9 @@ Use `rewrite` for internal URI changes or HTTP redirects. Fifteen cases
 matched nginx, including paths received by proxied origins after `break` and
 `last`. [Rewrite comparison](docs/validation.md#uri-rewrite-flags)
 
+Phase 4 is underway. The owner has approved the on-disk formats for
+configuration history and ACME accounts. [Phase 4 progress](docs/roadmap.md#phase-4-implementation-status)
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.
