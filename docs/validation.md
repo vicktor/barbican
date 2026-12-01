@@ -725,3 +725,11 @@ the incoming forwarded-for chain and generated two values for the same
 field. They omitted the configured empty fields and an absent client header.
 In the sibling with one local override, both restored the normal Host and
 Connection defaults and forwarded the original unrelated client fields.
+
+Origin error handling matched nginx in four live response cases. An intercepted
+404 rendered the configured local file as 418, an explicit off forwarded the
+origin's 404, and a 410 without a mapping retained the origin body. A mapped
+401 retained both WWW-Authenticate challenges. After the origin stopped,
+both servers used the same local 502 page for GET, HEAD and POST, preserved
+POST in a named fallback, and terminated a recursive gateway error with 500.
+The baseline without any mapping returned 502.

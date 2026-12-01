@@ -19,10 +19,11 @@ pub(super) struct Upstream {
     pub(super) parts: Parts,
     pub(super) forced: Option<StatusCode>,
     pub(super) overrides: hyper::HeaderMap,
+    pub(super) resume: Option<crate::error_page::Resume>,
 }
 
 impl Upstream {
-    pub(super) async fn execute(mut self) -> StaticResponse {
+    pub(super) async fn execute(mut self) -> (StaticResponse, Option<crate::error_page::Resume>) {
         let body = self
             .parts
             .extensions
@@ -51,18 +52,19 @@ impl Upstream {
                     ProxyError::RequestTarget => StatusCode::METHOD_NOT_ALLOWED,
                     _ => StatusCode::BAD_GATEWAY,
                 };
-                return special(status, &method);
+                return (special(status, &method), self.resume);
             }
         };
         *response.version_mut() = Version::HTTP_11;
-        if let Some(status) = self.forced {
+        let intercept = self.pass.intercept_errors && response.status().as_u16() >= 300;
+        if !intercept && let Some(status) = self.forced {
             *response.status_mut() = status;
         }
         response
             .headers_mut()
             .entry(SERVER)
             .or_insert(HeaderValue::from_static("Barbican"));
-        response
+        (response, if intercept { self.resume } else { None })
     }
 }
 

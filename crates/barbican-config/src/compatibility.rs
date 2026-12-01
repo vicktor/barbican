@@ -318,6 +318,10 @@ pub fn markdown() -> String {
 
 const STATIC_RULES: &[(&str, &str)] = &[
     (
+        "proxy_intercept_errors",
+        "Apply configured error_page mappings to upstream error statuses when on. Defaults to off. Locally generated gateway failures enter normal error handling.",
+    ),
+    (
         "proxy_set_header",
         "Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Framing and upgrades are reserved.",
     ),

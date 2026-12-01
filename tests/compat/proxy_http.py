@@ -34,7 +34,17 @@ class Origin(BaseHTTPRequestHandler):
                                   self.headers.get("X-Example"), data))
         if self.path.startswith("/request-headers/"):
             self.server.header_sets.put({key.lower(): self.headers.get_all(key) for key in self.headers.keys()})
-        self.send_response(404 if self.path.startswith("/service/missing") else 201)
+        status = 201
+        if self.path.startswith("/service/missing"):
+            status = 404
+        elif self.path.startswith("/service/locked"):
+            status = 401
+        elif self.path.startswith("/service/gone"):
+            status = 410
+        self.send_response(status)
+        if status == 401:
+            self.send_header("WWW-Authenticate", 'Basic realm="unit"')
+            self.send_header("WWW-Authenticate", 'Bearer realm="origin"')
         self.send_header("Content-Length", str(len(BODY)))
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("X-Origin", "backend")
@@ -111,6 +121,34 @@ def request_headers(client, backend, authority, port):
         assert all(actual.get(k) == v for k, v in expected.items()), (kind, actual, expected)
 
 
+def intercepted_errors(client, backend):
+    for path, status, body in [
+            ("/errors/intercept", 418, b"local fallback"),
+            ("/errors/pass", 404, BODY),
+            ("/errors/unmapped", 410, BODY),
+            ("/errors/auth", 401, b"local fallback")]:
+        client.request("GET", path)
+        reply = client.getresponse()
+        assert (reply.status, reply.read()) == (status, body), path
+        assert (reply.getheader("X-Origin") == "backend") == (body == BODY)
+        if status == 401:
+            assert reply.headers.get_all("WWW-Authenticate") == ['Basic realm="unit"', 'Bearer realm="origin"'], reply.getheaders()
+        backend.requests.get(timeout=3)
+
+
+def gateway_errors(client):
+    for method, path, status, body in [
+            ("GET", "/errors/intercept", 502, b"local fallback"),
+            ("HEAD", "/errors/pass", 502, b""),
+            ("POST", "/errors/pass", 502, b"local fallback"),
+            ("POST", "/named-error", 503, b"POST"),
+            ("GET", "/cycle", 500, None)]:
+        client.request(method, path, body=b"payload" if method == "POST" else None)
+        reply = client.getresponse()
+        actual = reply.read()
+        assert reply.status == status and (actual == body if body is not None else b"500" in actual), (method, path, reply.status, actual)
+
+
 def version_scopes(binary, name, base, port, authority, backend):
     fixture = base / "versions.conf"
     fixture.write_text(f"""
@@ -151,6 +189,7 @@ def exercise(binary, name):
         (base / "logs").mkdir()
         (base / "html").mkdir()
         (base / "html/index.html").write_bytes(b"ready")
+        (base / "html/fallback.txt").write_bytes(b"local fallback")
         backend.requests = queue.Queue()
         backend.header_sets = queue.Queue()
         server = threading.Thread(target=backend.serve_forever)
@@ -167,6 +206,19 @@ http {{
     server {{
         listen 127.0.0.1:{port};
         root html;
+        location /errors/ {{
+            error_page 404 =418 /fallback.txt;
+            error_page 401 /fallback.txt;
+            error_page 502 /fallback.txt;
+            proxy_intercept_errors on;
+            location /errors/intercept {{ proxy_pass http://{authority}/service/missing; }}
+            location /errors/pass {{ proxy_intercept_errors off; proxy_pass http://{authority}/service/missing; }}
+            location /errors/unmapped {{ proxy_pass http://{authority}/service/gone; }}
+            location /errors/auth {{ proxy_pass http://{authority}/service/locked; }}
+        }}
+        location = /named-error {{ error_page 502 = @offline; proxy_pass http://{authority}; }}
+        location @offline {{ return 503 $request_method; }}
+        location = /cycle {{ recursive_error_pages on; error_page 502 /cycle; proxy_pass http://{authority}; }}
         location /request-headers/ {{
             proxy_set_header Host $host;
             proxy_set_header Connection "";
@@ -241,6 +293,7 @@ http {{
                     assert reply.status == 201 and reply.read() == BODY
                     actual = backend.requests.get(timeout=3)
                     assert actual[:5] == ("GET", path, version, authority, "close"), actual
+                intercepted_errors(client, backend)
                 request_headers(client, backend, authority, port)
                 response_headers(client, backend)
                 concurrent_requests(port, backend)
@@ -250,10 +303,11 @@ http {{
                 reply = client.getresponse()
                 assert reply.status == 502 and reply.getheader("X-Origin") is None
                 reply.read()
+                gateway_errors(client)
         finally:
             backend.shutdown()
             server.join(timeout=3)
-    print(f"{name}: verified seventeen serial and 16 concurrent origin requests, frontend connection reuse and refused upstream -> 502.")
+    print(f"{name}: verified 21 serial and 16 concurrent origin requests plus six origin-refusal cases, including custom error pages.")
 
 
 if __name__ == "__main__":

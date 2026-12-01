@@ -426,7 +426,7 @@ always contact the origin separately for each client request.
 The first implementation accepts fixed-length request bodies. DNS names,
 TLS origins, WebSockets, upstream pools and streaming bodies are pending.
 Put `try_files` in a separate location that falls back to the proxy.
-Automatic proxy redirects and upstream-specific error handling are pending.
+Automatic proxy redirect rewriting is pending.
 
 Use `proxy_hide_header` to remove an end-to-end response field, and
 `proxy_pass_header` to expose one, including an upstream Server or Date.
@@ -450,3 +450,11 @@ Whole-field values also support `$http_field_name`, `$remote_addr` and
 `$proxy_host`. Literal templates can combine `$scheme`, `$host`,
 `$request_uri`, `$request_method`, `$uri` and `$args`. The expanded
 overrides have an 8 KiB aggregate budget. The transport controls framing.
+
+Origin responses normally pass through with their status and body. Setting
+`proxy_intercept_errors on;` lets a matching `error_page` render a local
+document or route to a named location. Unmapped origin errors still pass
+through. Gateway failures raised by Barbican use the effective error pages
+even with interception disabled. URI redirects convert POST to GET and preserve
+HEAD. Named handlers retain the method. The internal redirect limit applies
+across the entire exchange.

@@ -7,6 +7,8 @@ use std::sync::Arc;
 /// Destination and optional prefix replacement for one proxy location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyPass {
+    /// Apply configured error pages to upstream error responses.
+    pub intercept_errors: bool,
     /// Effective upstream request header declarations.
     pub request_headers: Arc<Vec<crate::ProxyHeader>>,
     /// Additional origin fields hidden from the client.
@@ -80,6 +82,7 @@ impl ProxyPass {
             Some((replacement.to_owned(), path.len()))
         };
         Ok(Self {
+            intercept_errors: false,
             http11: false,
             request_headers: Arc::default(),
             hide_headers: Arc::default(),

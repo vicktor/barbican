@@ -666,20 +666,41 @@ async fn read_response(
         let mut scope = site.routes.listener().default_files();
         let mut issues = diagnostics::Issues::default();
         let routed = site.routes.response(&host, parts, &mut scope, &mut issues);
-        (routed, site.logs.needs_scope.then_some(scope), issues)
+        (routed, site, host, scope, issues)
     })
     .await;
-    let Ok((routed, scope, issues)) = lookup else {
+    let Ok((mut outcome, site, host, mut scope, mut issues)) = lookup else {
         return empty(StatusCode::INTERNAL_SERVER_ERROR);
     };
-    let mut response = match routed {
-        Ok(response) => response,
-        Err(upstream) => upstream.execute().await,
+    let mut response = loop {
+        let upstream = match outcome {
+            Ok(response) => break response,
+            Err(upstream) => upstream,
+        };
+        let (response, resume) = upstream.execute().await;
+        let Some(resume) = resume else {
+            break response;
+        };
+        let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
+            break empty(StatusCode::SERVICE_UNAVAILABLE);
+        };
+        let routes = site.routes.clone();
+        let host = host.clone();
+        let next = tokio::task::spawn_blocking(move || {
+            let _read = permit;
+            let next = resume.apply(&routes, &host, response, &mut scope, &mut issues);
+            (next, scope, issues)
+        })
+        .await;
+        let Ok(result) = next else {
+            return empty(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        (outcome, scope, issues) = result;
     };
     if !issues.0.is_empty() {
         response.extensions_mut().insert(issues);
     }
-    if let Some(scope) = scope {
+    if site.logs.needs_scope {
         response.extensions_mut().insert(LogScope(scope));
     }
     response

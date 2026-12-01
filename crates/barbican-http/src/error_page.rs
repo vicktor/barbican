@@ -13,11 +13,50 @@ use hyper::{
 };
 use std::borrow::Cow;
 
+/// State retained only when an upstream response may enter a configured error page.
+pub(super) struct Resume {
+    parts: Parts,
+    path: RequestPath,
+    query: String,
+    scope: usize,
+    remaining: u8,
+}
+
+impl Resume {
+    pub(super) fn apply(
+        self,
+        routes: &Routes,
+        host: &str,
+        response: StaticResponse,
+        scope: &mut usize,
+        issues: &mut crate::diagnostics::Issues,
+    ) -> Result<StaticResponse, Box<crate::proxy::Upstream>> {
+        let Ok(server) = routes.listener().server(host) else {
+            return Ok(empty(StatusCode::INTERNAL_SERVER_ERROR));
+        };
+        let route = RouteState {
+            server,
+            host: if host.is_empty() {
+                &server.primary_name
+            } else {
+                host.as_bytes()
+            },
+            path: self.path,
+            query: Cow::Owned(self.query),
+            scope: self.scope,
+            remaining: self.remaining,
+        };
+        let mut response = response;
+        response.extensions_mut().insert(Special);
+        routes.process(route, self.parts, scope, issues, Some(response))
+    }
+}
+
 impl Routes {
     pub(super) fn response(
         &self,
         host: &str,
-        mut parts: Parts,
+        parts: Parts,
         scope: &mut usize,
         issues: &mut crate::diagnostics::Issues,
     ) -> Result<StaticResponse, Box<crate::proxy::Upstream>> {
@@ -26,7 +65,7 @@ impl Routes {
             Err(status) => return Ok(empty(status)),
         };
         let original = parts.uri.clone();
-        let mut route = RouteState {
+        let route = RouteState {
             server,
             host: if host.is_empty() {
                 &server.primary_name
@@ -38,26 +77,51 @@ impl Routes {
             scope: *scope,
             remaining: 11,
         };
+        self.process(route, parts, scope, issues, None)
+    }
+
+    fn process(
+        &self,
+        mut route: RouteState<'_>,
+        mut parts: Parts,
+        scope: &mut usize,
+        issues: &mut crate::diagnostics::Issues,
+        mut pending: Option<StaticResponse>,
+    ) -> Result<StaticResponse, Box<crate::proxy::Upstream>> {
         let mut forced = None;
         let mut previous = None;
         let mut allow_mapping = true;
         loop {
-            let target = self.lookup(&mut route, &parts, forced, issues);
-            *scope = route.scope;
-            let mut response = match render(target, &parts, forced, previous.is_some()) {
-                Ok(response) => response,
-                Err((pass, path)) => {
-                    let overrides = match crate::proxy::overrides(&pass, &route, &parts) {
-                        Ok(fields) => fields,
-                        Err(status) => return Ok(special(status, &parts.method)),
-                    };
-                    return Err(Box::new(crate::proxy::Upstream {
-                        pass,
-                        path,
-                        parts,
-                        forced,
-                        overrides,
-                    }));
+            let mut response = if let Some(response) = pending.take() {
+                response
+            } else {
+                let target = self.lookup(&mut route, &parts, forced, issues);
+                *scope = route.scope;
+                match render(target, &parts, forced, previous.is_some()) {
+                    Ok(response) => response,
+                    Err((pass, path)) => {
+                        let overrides = match crate::proxy::overrides(&pass, &route, &parts) {
+                            Ok(fields) => fields,
+                            Err(status) => return Ok(special(status, &parts.method)),
+                        };
+                        let resume = (allow_mapping
+                            && !self.config.files()[route.scope].error_pages.is_empty())
+                        .then(|| Resume {
+                            parts: parts.clone(),
+                            path: route.path,
+                            query: route.query.into_owned(),
+                            scope: route.scope,
+                            remaining: route.remaining,
+                        });
+                        return Err(Box::new(crate::proxy::Upstream {
+                            pass,
+                            path,
+                            parts,
+                            forced,
+                            overrides,
+                            resume,
+                        }));
+                    }
                 }
             };
             if let Some(prior) = previous.take() {
@@ -131,6 +195,8 @@ impl Routes {
                 };
                 if parts.method != Method::HEAD {
                     parts.method = Method::GET;
+                    parts.extensions.remove::<crate::proxy::Payload>();
+                    parts.headers.remove(hyper::header::CONTENT_LENGTH);
                 }
             }
             Some(b'@') => {
@@ -197,6 +263,13 @@ fn render(
 }
 
 fn inherit_headers(mut prior: StaticResponse, response: &mut StaticResponse) {
+    if prior.status() == StatusCode::UNAUTHORIZED {
+        for challenge in prior.headers().get_all(hyper::header::WWW_AUTHENTICATE) {
+            response
+                .headers_mut()
+                .append(hyper::header::WWW_AUTHENTICATE, challenge.clone());
+        }
+    }
     if !response.headers().contains_key(LOCATION)
         && response
             .extensions()

@@ -611,6 +611,7 @@ fn compile_locations(
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
         proxy_pass: effective.proxy_pass.clone().map(|mut pass| {
             pass.request_headers = effective.proxy_set.clone().unwrap_or_default();
+            pass.intercept_errors = effective.proxy_intercept.unwrap_or(false);
             pass.http11 = effective.proxy_http11.unwrap_or(false);
             pass.hide_headers = effective
                 .proxy_hide
@@ -765,6 +766,7 @@ struct FileSettings {
     recursive_error_pages: Option<bool>,
     proxy_pass: Option<crate::ProxyPass>,
     proxy_set: Option<Arc<Vec<crate::ProxyHeader>>>,
+    proxy_intercept: Option<bool>,
     proxy_http11: Option<bool>,
     proxy_hide: Option<Arc<Vec<http::HeaderName>>>,
     proxy_allow: Option<Arc<Vec<http::HeaderName>>>,
@@ -785,6 +787,7 @@ impl FileSettings {
             try_files: self.try_files,
             proxy_pass: self.proxy_pass,
             proxy_set: self.proxy_set.or_else(|| parent.proxy_set.clone()),
+            proxy_intercept: self.proxy_intercept.or(parent.proxy_intercept),
             proxy_http11: self.proxy_http11.or(parent.proxy_http11),
             proxy_hide: self.proxy_hide.or_else(|| parent.proxy_hide.clone()),
             proxy_allow: self.proxy_allow.or_else(|| parent.proxy_allow.clone()),
@@ -847,6 +850,14 @@ impl FileSettings {
                 crate::proxy_pass::add_response_header(&mut self.proxy_allow, node, argument(node)?)
             }
             b"proxy_set_header" => crate::proxy_header::add(&mut self.proxy_set, node),
+            b"proxy_intercept_errors" => {
+                let enabled = match argument(node)? {
+                    b"on" => true,
+                    b"off" => false,
+                    _ => return Err(error(node, "specify proxy_intercept_errors on or off")),
+                };
+                set_once(&mut self.proxy_intercept, enabled, node)
+            }
             b"proxy_http_version" => {
                 let http11 = match argument(node)? {
                     b"1.0" => false,
