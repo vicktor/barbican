@@ -3,15 +3,28 @@
 import argparse
 from contextlib import closing
 from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "acme"))
 from certbot_webroot import ports, process
+
+
+class RecoveringOrigin(BaseHTTPRequestHandler):
+    def do_HEAD(self):
+        self.server.probes += 1
+        self.send_response(503 if self.server.probes == 1 else 200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *_):
+        pass
 
 
 def run(args):
@@ -41,9 +54,9 @@ def run(args):
         )
         config = ["-p", str(base) + "/", "-c", conf]
 
-        def secure(*args_, ok=True):
+        def secure(*args_, ok=True, target="app.test"):
             result = subprocess.run(
-                [args.barbican, "secure", "app.test", *args_, *config, "--json"],
+                [args.barbican, "secure", target, *args_, *config, "--json"],
                 env=env,
                 capture_output=True,
                 timeout=10,
@@ -115,10 +128,81 @@ def run(args):
             assert secure(*undo, "--yes")["action"] == "unchanged"
             assert headers("app.test", "/").get("X-Content-Type-Options") is None
             secure(*apply, "--yes")
+            assert secure(*undo, "--yes")["action"] == "undone"
+            originals = {site: site.read_bytes()}
+            for name in ("b.test", "disabled.test", "operator.test"):
+                path = site.with_name(name + ".conf")
+                data = originals[site].replace(b"app.test", name.encode())
+                if name == "operator.test":
+                    data = data.replace(b"# barbican:begin site v1\n", b"").replace(
+                        b"# barbican:end site\n", b""
+                    )
+                path.write_bytes(data)
+                originals[path] = data
+                if name != "disabled.test":
+                    (base / "sites-enabled" / path.name).symlink_to(
+                        "../sites-available/" + path.name
+                    )
+            previous = set((state / "history").iterdir())
+            last = site.with_name("disabled.test.conf")
+            last.write_bytes(
+                originals[last].replace(
+                    b"location / {", b"# barbican:begin secure headers v2\nlocation / {"
+                )
+            )
+            secure(*apply, "--yes", target="--all", ok=False)
+            assert site.read_bytes() == originals[site]
+            assert previous == set((state / "history").iterdir())
+            last.write_bytes(originals[last])
+            preview = secure(*apply, "--dry-run", target="--all")
+            assert all(p.read_bytes() == data for p, data in originals.items())
+            assert all(
+                (p.name in preview["diff"]) == (p.name != "operator.test.conf") for p in originals
+            )
+            result = secure(*apply, "--yes", target="--all")
+            assert set((state / "history").iterdir()) - previous == {
+                state / "history" / result["id"]
+            }
+            assert secure(*apply, "--yes", target="--all")["action"] == "unchanged"
+            verify()
+            assert headers("b.test", "/").get("X-Content-Type-Options") == "nosniff"
+            assert headers("operator.test", "/").get("X-Content-Type-Options") is None
+            assert not (base / "sites-enabled" / last.name).exists()
+            assert secure(*undo, "--yes", target="--all")["action"] == "undone"
+            assert all(p.read_bytes() == data for p, data in originals.items())
+            with HTTPServer(("127.0.0.1", 0), RecoveringOrigin) as origin:
+                origin.probes = 0
+                thread = Thread(target=origin.serve_forever, daemon=True)
+                thread.start()
+                backend = site.with_name("b.test.conf")
+                proxy = f"proxy_pass http://127.0.0.1:{origin.server_port};".encode()
+                proxy_file = originals[backend].replace(b"return 200 modified;", proxy)
+                backend.write_bytes(proxy_file)
+                previous = set((state / "history").iterdir())
+                try:
+                    secure(*apply, "--yes", target="--all", ok=False)
+                    assert origin.probes == 2  # Failed candidate and healthy restored application.
+                    [record] = set((state / "history").iterdir()) - previous
+                    assert (
+                        json.loads((record / "manifest.json").read_text())["status"]
+                        == "rolled_back"
+                    )
+                    assert backend.read_bytes() == proxy_file
+                    assert all(
+                        p.read_bytes() == data for p, data in originals.items() if p != backend
+                    )
+                    assert headers("app.test", "/").get("X-Content-Type-Options") is None
+                finally:
+                    origin.shutdown()
+                    thread.join(timeout=3)
+                backend.write_bytes(originals[backend])
+            secure(*apply, "--yes", target="--all")
         check = subprocess.run([args.nginx, *config, "-t"], capture_output=True)
         assert check.returncode == 0, check.stderr
         with process([args.nginx, *config, "-g", "daemon off;"], http, base / "nginx.log"):
             verify()
+            assert headers("b.test", "/").get("X-Content-Type-Options") == "nosniff"
+            assert headers("operator.test", "/").get("X-Content-Type-Options") is None
         print(
             "Security headers matched nginx, preserved custom and inherited fields, and undid only the feature's bytes."
         )

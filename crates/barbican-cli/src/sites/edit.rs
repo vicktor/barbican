@@ -136,11 +136,16 @@ fn validate_candidate(
     Ok(())
 }
 
-pub(super) fn run(opts: &Options, req: &ChangeSite, path: &Path) -> Result<()> {
-    let name = &req.name;
-    let state = &req.state;
-    let socket = &req.socket;
-    sites::inventory(&opts.prefix, Some(name))?;
+struct Plan {
+    name: String,
+    path: PathBuf,
+    before: Zeroizing<Vec<u8>>,
+    mode: u32,
+    after: Zeroizing<Vec<u8>>,
+    diff: String,
+}
+
+fn plan(opts: &Options, req: &ChangeSite, name: &str, path: &Path) -> Result<Option<Plan>> {
     let (before, mode) = sites::configuration(&opts.prefix, name)?;
     let range = sites::managed_section(&before)?.ok_or("expected a managed site file")?;
     let secure = req.operation != super::change::Operation::Edit;
@@ -157,7 +162,7 @@ pub(super) fn run(opts: &Options, req: &ChangeSite, path: &Path) -> Result<()> {
         working_copy(&before[range.clone()])?
     };
     if new[..] == before[range.clone()] {
-        return req.output("unchanged", None, "");
+        return Ok(None);
     }
     if !new.ends_with(b"\n") {
         return Err("edited block must end with a newline".into());
@@ -169,51 +174,109 @@ pub(super) fn run(opts: &Options, req: &ChangeSite, path: &Path) -> Result<()> {
         .prefix
         .join("sites-enabled")
         .join(format!("{name}.conf"));
-    validate_candidate(opts, path, &candidate, &link, state)?;
+    validate_candidate(opts, path, &candidate, &link, &req.state)?;
     let preceding = before[..range.start]
         .split_inclusive(|&b| b == b'\n')
         .count();
     let diff = preview(path, &before[range], &new, preceding)?;
-    if req.dry {
-        return req.output(
-            if secure { req.action()? } else { "would_edit" },
-            None,
-            &diff,
-        );
+    Ok(Some(Plan {
+        name: name.to_owned(),
+        path: path.to_owned(),
+        before,
+        mode,
+        after: candidate,
+        diff,
+    }))
+}
+
+pub(super) fn run(opts: &Options, req: &ChangeSite) -> Result<()> {
+    let selected = (req.name != "--all").then_some(req.name.as_str());
+    // A batch must see the same site inventory throughout planning and activation.
+    let batch_journal = if selected.is_none() && !req.dry {
+        let journal = Journal::open(&req.state, &opts.prefix)?;
+        journal.ensure_ready()?;
+        Some(journal)
+    } else {
+        None
+    };
+    let inventory = sites::inventory(&opts.prefix, selected)?;
+    let secure = req.operation != super::change::Operation::Edit;
+    let mut plans = Vec::new();
+    let mut bytes = 0;
+    for site in inventory {
+        if selected.is_none() && !site.managed {
+            continue;
+        }
+        let path = Path::new("sites-available").join(format!("{}.conf", site.name));
+        if let Some(item) = plan(opts, req, &site.name, &path)? {
+            bytes += item.before.len() + item.after.len();
+            if plans.len() >= 128 || bytes > 32 * 1024 * 1024 {
+                return Err("site changes exceed the single transaction limit".into());
+            }
+            plans.push(item);
+        }
     }
-    let mut journal = Journal::open(state, &opts.prefix)?;
+    if plans.is_empty() {
+        return req.output("unchanged", None, "");
+    }
+    let action = if secure {
+        req.action()?
+    } else if req.dry {
+        "would_edit"
+    } else {
+        "edited"
+    };
+    let diff: String = plans.iter().map(|plan| plan.diff.as_str()).collect();
+    if req.dry {
+        return req.output(action, None, &diff);
+    }
+    let mut journal = match batch_journal {
+        Some(journal) => journal,
+        None => Journal::open(&req.state, &opts.prefix)?,
+    };
     journal.ensure_ready()?;
-    sites::inventory(&opts.prefix, Some(name))?;
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    let config = super::protected_config(opts, state, None)?;
-    let peer = verify::daemon(&rt, socket, &config)?;
-    let record = journal.apply_checked(
-        &[Change {
-            path: path.to_owned(),
+    let config = super::protected_config(opts, &req.state, None)?;
+    let peer = verify::daemon(&rt, &req.socket, &config)?;
+    let changes: Vec<_> = plans
+        .iter_mut()
+        .map(|p| Change {
+            path: p.path.clone(),
             desired: Desired::File {
-                bytes: candidate,
-                mode,
+                bytes: std::mem::take(&mut p.after),
+                mode: p.mode,
             },
-        }],
-        &[ExpectedFile {
-            path,
-            file: Some((&before, mode)),
-        }],
-        || {
-            (|| -> Result<()> {
-                let (bytes, _) = sites::configuration(&opts.prefix, name)?;
-                validate_candidate(opts, path, &bytes, &link, state)?;
-                let cfg = verify::reload(&rt, opts, socket, &peer.instance)?;
-                Endpoint::snapshot(path, &bytes)?.check(&rt, &cfg, opts)
-            })()
-            .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
-        },
-    )?;
-    req.output(
-        if secure { req.action()? } else { "edited" },
-        record.as_ref().map(|r| r.id.as_str()),
-        &diff,
-    )
+        })
+        .collect();
+    let expected: Vec<_> = plans
+        .iter()
+        .map(|p| ExpectedFile {
+            path: &p.path,
+            file: Some((&p.before, p.mode)),
+        })
+        .collect();
+    let record = journal.apply_checked(&changes, &expected, || {
+        (|| -> Result<()> {
+            let mut endpoints = Vec::with_capacity(plans.len());
+            for p in &plans {
+                sites::inventory(&opts.prefix, Some(&p.name))?;
+                let (bytes, _) = sites::configuration(&opts.prefix, &p.name)?;
+                let link = opts
+                    .prefix
+                    .join("sites-enabled")
+                    .join(format!("{}.conf", p.name));
+                validate_candidate(opts, &p.path, &bytes, &link, &req.state)?;
+                endpoints.push(Endpoint::snapshot(&p.path, &bytes)?);
+            }
+            let cfg = verify::reload(&rt, opts, &req.socket, &peer.instance)?;
+            for endpoint in endpoints {
+                endpoint.check(&rt, &cfg, opts)?;
+            }
+            Ok(())
+        })()
+        .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
+    })?;
+    req.output(action, record.as_ref().map(|r| r.id.as_str()), &diff)
 }

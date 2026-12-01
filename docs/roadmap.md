@@ -258,7 +258,9 @@ returns and mixed traffic. Eleven security response-header comparisons covered
 inheritance, duplicate CSP, internal error pages, conditional and range responses.
 The first `secure` measure applies and selectively removes browser headers using
 feature-specific comments and v1 history. The byte comparison preserves later
-application edits. [Selective undo](../tests/admin/secure_headers.py)
+application edits. Batch apply and undo across enabled and disabled managed sites
+use one transaction. A 503 from the second application restored every file and
+the previous live headers. [Selective undo](../tests/admin/secure_headers.py)
 
 `doctor` distinguishes a stopped service, a pending journal entry, insecure
 key or state permissions and certificate expiry. [Doctor checks](../tests/admin/doctor.py)

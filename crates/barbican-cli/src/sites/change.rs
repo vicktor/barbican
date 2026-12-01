@@ -42,7 +42,11 @@ impl ChangeSite {
             _ => return Err("unknown site operation".into()),
         };
         let mut req = Self {
-            name: sites::name(&name).map_err(|e| e.to_string())?,
+            name: if op == "secure" && name == "--all" {
+                name
+            } else {
+                sites::name(&name).map_err(|e| e.to_string())?
+            },
             operation,
             state,
             socket,
@@ -127,7 +131,7 @@ impl ChangeSite {
             self.operation,
             Operation::Edit | Operation::SecureHeaders | Operation::UndoHeaders
         ) {
-            return super::edit::run(opts, self, &available);
+            return super::edit::run(opts, self);
         }
         if self.operation == Operation::Remove
             && !super::present(&opts.prefix.join(&available))?

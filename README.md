@@ -32,7 +32,7 @@ Use `allow` and `deny` to restrict HTTP content by client IPv4 or IPv6 address. 
 
 The `add_header` directive supports literal security headers such as CSP Report-Only, HSTS and Referrer-Policy. The nginx comparison covers inheritance, repeated fields and `always` on errors. [Security response headers](docs/configuration.md#add-security-response-headers)
 
-For a managed site, `barbican secure DOMAIN --only headers --dry-run` previews missing browser security headers. Apply with `--yes`. Use `--undo headers` to remove that measure and preserve later application edits. [Apply or undo security headers](docs/administration.md#apply-or-undo-security-headers)
+For a managed site, `barbican secure DOMAIN --only headers --dry-run` previews missing browser security headers. Apply with `--yes`. Use `--undo headers` to remove that measure and preserve later application edits. Use `secure --all` in place of a domain to preview or commit the same measure across managed sites in one transaction. [Apply or undo security headers](docs/administration.md#apply-or-undo-security-headers)
 
 Run `barbican doctor --json` to check the local daemon, listener reachability, key permissions, certificate expiry, renewal scheduling and pending site recovery. The command reports a stopped service without starting it. [Operational diagnostics](docs/administration.md#check-the-local-installation)
 

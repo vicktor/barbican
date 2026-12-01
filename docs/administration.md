@@ -285,6 +285,15 @@ server header shadows inherited declarations, the managed block retains their
 current values. Reapply after editing the HTTP-level header policy. A split
 HTTP/HTTPS site applies the measure to its TLS application. [Format and tests](adr/033-managed-security-measures.md)
 
+Use `barbican secure --all --only headers --dry-run` to review the paths and
+changes for every managed site, including disabled sites. Apply with `--yes`
+or remove just these blocks with `secure --all --undo headers --yes`.
+Each changed site keeps its activation state. The command skips unmanaged
+files, commits one v1 transaction and reloads once. A failed health check
+restores the original files and checks the restored generation. A batch that
+exceeds the journal limit of 128 changed files or 32 MiB of snapshots fails
+before writing any site. [Batch and rollback tests](../tests/admin/secure_headers.py)
+
 ### Remaining profile scope
 
 `secure <domain>` (or --all) supports --profile modern|intermediate|strict,
