@@ -40,7 +40,7 @@ class Origin(BaseHTTPRequestHandler):
 KINDS = ("static", "php", "laravel", "wordpress", "proxy", "python", "redirect")
 
 
-def verify_security_transport(issuer, http, https, secured, redirect_status=308):
+def verify_security_transport(issuer, http, https, secured, redirect_status=308, hsts=False):
     expected = {
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "SAMEORIGIN",
@@ -49,11 +49,11 @@ def verify_security_transport(issuer, http, https, secured, redirect_status=308)
         "Content-Security-Policy-Report-Only": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'",
     }
 
-    def check_fields(response, enabled):
+    def check_fields(response, enabled, transport=False):
         for field, value in expected.items():
             assert response.headers.get_all(field, []) == ([value] if enabled else []), field
         assert response.getheader("Content-Security-Policy") is None
-        assert response.getheader("Strict-Transport-Security") is None
+        assert response.headers.get_all("Strict-Transport-Security", []) == (["max-age=300"] if transport else [])
 
     for version, label in (
         (ssl.TLSVersion.TLSv1_2, "TLSv1.2"),
@@ -75,7 +75,7 @@ def verify_security_transport(issuer, http, https, secured, redirect_status=308)
                     with HTTPResponse(sock, method="HEAD") as reply:
                         reply.begin()
                         assert reply.status == status
-                        check_fields(reply, protected)
+                        check_fields(reply, protected, hsts and host != "php.example.test")
     conn = HTTPConnection("127.0.0.1", http, timeout=5)
     try:
         conn.request("HEAD", "/", headers={"Host": "static.example.test"})
@@ -407,6 +407,8 @@ def run(args, automatic):
                         == action
                     )
                 verify_redirect_and_h2("static", 301)
+                cli("secure", "static.example.test", "--only", "hsts", "--yes")
+                verify_security_transport(issuer, http, https, True, 301, hsts=True)
             old_leaf = fetch("static.example.test")[0]
             renewed = cli("cert", "renew", "static.example.test", "--force")
             assert fetch("static.example.test")[0] != old_leaf
@@ -428,6 +430,8 @@ def run(args, automatic):
                     cli("secure", "static.example.test", "--undo", "redirect", "--yes")["action"]
                     == "undone"
                 )
+                verify_security_transport(issuer, http, https, False, hsts=True)
+                cli("secure", "static.example.test", "--undo", "hsts", "--yes")
                 assert static_file.read_bytes() == before_secure
                 verify_security_transport(issuer, http, https, False)
             for kind in KINDS:

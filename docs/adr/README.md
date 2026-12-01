@@ -35,6 +35,7 @@
 | [031](031-request-rate-zones.md) | Share bounded per-client request rate state across listeners and reloads |
 | [032](032-staged-site-transactions.md) | Recover HTTP-01 site provisioning under one history ID |
 | [033](033-managed-security-measures.md) | Undo an individual site security measure using feature-specific comments |
+| [034](034-shared-header-inheritance.md) | Share inherited response headers between browser policy and HSTS |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

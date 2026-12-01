@@ -1,4 +1,5 @@
 //! Plan changes inside per-measure ownership markers.
+pub(super) mod headers;
 pub(super) mod redirect;
 use super::{Options, Path, Result};
 use barbican_config::{Directive, LoadedConfig};
@@ -7,6 +8,7 @@ use zeroize::Zeroizing;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Measure {
     Headers,
+    Hsts,
     Hide,
     Methods,
     Redirect,
@@ -16,6 +18,7 @@ impl Measure {
     fn name(self) -> &'static str {
         match self {
             Self::Headers => "headers",
+            Self::Hsts => "hsts",
             Self::Methods => "methods",
             Self::Redirect => "redirect",
             Self::Hide => "hide",
@@ -60,34 +63,9 @@ const HIDE_GUARD: &str = concat!(
 const HIDE_BEGIN: &[u8] = b"\n# barbican:begin secure hide v1\n";
 const HIDE_END: &[u8] = b"# barbican:end secure hide\n";
 
-const HEADER_BEGIN: &[u8] = b"# barbican:begin secure headers v1\n";
-const HEADER_END: &[u8] = b"# barbican:end secure headers\n";
-const HEADERS: &[(&str, &str)] = &[
-    ("X-Content-Type-Options", "nosniff"),
-    ("X-Frame-Options", "SAMEORIGIN"),
-    ("Referrer-Policy", "strict-origin-when-cross-origin"),
-    (
-        "Permissions-Policy",
-        "camera=(), microphone=(), geolocation=()",
-    ),
-    (
-        "Content-Security-Policy-Report-Only",
-        "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'",
-    ),
-];
-
-fn validate_block(path: &Path, content: &[u8], measure: Measure) -> Result<()> {
+fn validate_block(content: &[u8], measure: Measure) -> Result<()> {
     match measure {
-        Measure::Headers => {
-            let block = barbican_config::parse(path, content)?;
-            if block
-                .directives
-                .iter()
-                .any(|d| d.name.value != b"add_header" || d.children.is_some())
-            {
-                return Err("managed header block contains unrelated configuration".into());
-            }
-        }
+        Measure::Headers | Measure::Hsts => return Err("expected a standalone guard".into()),
         Measure::Redirect => redirect::validate(content)?,
         Measure::Hide => {
             if content
@@ -111,20 +89,45 @@ fn validate_block(path: &Path, content: &[u8], measure: Measure) -> Result<()> {
     Ok(())
 }
 
-fn without_blocks(path: &Path, original: &[u8], measure: Measure) -> Result<Zeroizing<Vec<u8>>> {
-    let begin = format!("# barbican:begin secure {}", measure.name());
-    let end = format!("# barbican:end secure {}", measure.name());
+fn strip_blocks(
+    path: &Path,
+    original: &[u8],
+    feature: &str,
+    mut inspect: impl FnMut(&[u8]) -> Result<()>,
+) -> Result<Zeroizing<Vec<u8>>> {
+    let mut bytes = Zeroizing::new(original.to_vec());
+    for range in block_ranges(path, original, feature, |v| inspect(v))?
+        .into_iter()
+        .rev()
+    {
+        bytes.drain(range);
+    }
+    Ok(bytes)
+}
+
+fn block_ranges(
+    path: &Path,
+    original: &[u8],
+    feature: &str,
+    mut inspect: impl FnMut(&[u8]) -> Result<()>,
+) -> Result<Vec<std::ops::Range<usize>>> {
+    let begin = format!("# barbican:begin secure {feature}");
+    let end = format!("# barbican:end secure {feature}");
     let begin_line = format!("{begin} v1\n");
     let end_line = format!("{end}\n");
     let tokens = barbican_config::lex(path, original)?;
-    let mut result = Zeroizing::new(Vec::new());
+    let mut result = Vec::new();
     let mut start = None;
     let mut last = 0;
     let mut offset = 0;
     for line in original.split_inclusive(|&b| b == b'\n') {
         let trimmed = line.trim_ascii_start();
         let marker = trimmed.starts_with(begin.as_bytes()) || trimmed.starts_with(end.as_bytes());
-        if marker {
+        if marker
+            || start.is_some()
+                && (trimmed.starts_with(b"# barbican:begin secure ")
+                    || trimmed.starts_with(b"# barbican:end secure "))
+        {
             let at = tokens.partition_point(|t| t.span.end.offset <= offset);
             if tokens.get(at).is_none_or(|t| t.span.start.offset > offset) {
                 if line != begin_line.as_bytes() && line != end_line.as_bytes() {
@@ -134,15 +137,15 @@ fn without_blocks(path: &Path, original: &[u8], measure: Measure) -> Result<Zero
                     if start.is_some() || offset <= last || original[offset - 1] != b'\n' {
                         return Err("invalid or nested managed security boundary".into());
                     }
-                    result.extend_from_slice(&original[last..offset - 1]);
-                    start = Some(offset + line.len());
+                    start = Some((offset - 1, offset + line.len()));
                 } else {
-                    let from = start
+                    let (begin, from) = start
                         .take()
                         .ok_or("unexpected managed security terminator")?;
                     let content = &original[from..offset];
-                    validate_block(path, content, measure)?;
+                    inspect(content)?;
                     last = offset + line.len();
+                    result.push(begin..last);
                 }
             }
         }
@@ -151,85 +154,7 @@ fn without_blocks(path: &Path, original: &[u8], measure: Measure) -> Result<Zero
     if start.is_some() {
         return Err("unterminated managed security block".into());
     }
-    result.extend_from_slice(&original[last..]);
     Ok(result)
-}
-
-fn fields(children: &[Directive]) -> Vec<&Directive> {
-    children
-        .iter()
-        .filter(|n| n.name.value == b"add_header")
-        .collect()
-}
-
-fn plan_scope(
-    doc: &LoadedConfig,
-    path: &Path,
-    node: &Directive,
-    inherited: &[&Directive],
-    server: bool,
-    edits: &mut Vec<(usize, Vec<u8>)>,
-) -> Result<()> {
-    let children = node.children.as_deref().ok_or("missing HTTP scope")?;
-    let local = fields(children);
-    if server || !local.is_empty() {
-        let active = if local.is_empty() { inherited } else { &local };
-        let missing: Vec<_> = HEADERS
-            .iter()
-            .filter(|(name, _)| {
-                !active.iter().any(|d| {
-                    d.arguments
-                        .first()
-                        .is_some_and(|n| n.value.eq_ignore_ascii_case(name.as_bytes()))
-                })
-            })
-            .collect();
-        if !missing.is_empty() {
-            if node.span.file.as_path() != path {
-                return Err(format!(
-                    "manage the header policy in the included scope at {}",
-                    node.span
-                )
-                .into());
-            }
-            let mut chunk = vec![b'\n'];
-            chunk.extend(HEADER_BEGIN);
-            // Introducing the first header at this level replaces inheritance in nginx.
-            // Retain every existing inherited field, including duplicates and always.
-            if local.is_empty() {
-                for d in inherited {
-                    let source = doc
-                        .sources
-                        .iter()
-                        .find(|s| s.path == d.span.file)
-                        .ok_or("missing source for inherited header")?;
-                    chunk.extend_from_slice(
-                        source
-                            .bytes
-                            .get(d.span.start.offset..d.span.end.offset)
-                            .ok_or("invalid header source span")?,
-                    );
-                    chunk.push(b'\n');
-                }
-            }
-            for (name, value) in missing {
-                chunk.extend(format!("    add_header {name} \"{value}\" always;\n").bytes());
-            }
-            chunk.extend(HEADER_END);
-            edits.push((
-                node.span
-                    .end
-                    .offset
-                    .checked_sub(1)
-                    .ok_or("invalid block end")?,
-                chunk,
-            ));
-        }
-    }
-    for child in children.iter().filter(|n| n.name.value == b"location") {
-        plan_scope(doc, path, child, &[], false, edits)?;
-    }
-    Ok(())
 }
 
 fn server_guard(
@@ -274,7 +199,9 @@ fn server_guard(
             }
             method_guard(allowed.ok_or("missing method list")?)
         }
-        Measure::Headers | Measure::Redirect => return Err("expected a site guard".into()),
+        Measure::Headers | Measure::Hsts | Measure::Redirect => {
+            return Err("expected a site guard".into());
+        }
     };
     let name = measure.name();
     Ok((
@@ -287,17 +214,32 @@ fn server_guard(
 pub(super) fn apply(
     opts: &Options,
     path: &Path,
-    name: &str,
     original: &[u8],
-    operation: super::change::Operation,
-    allowed: Option<&str>,
+    req: &super::ChangeSite,
+    name: &str,
 ) -> Result<Zeroizing<Vec<u8>>> {
-    let measure = match operation {
-        super::change::Operation::Undo(measure) => return without_blocks(path, original, measure),
-        super::change::Operation::Secure(measure) => measure,
+    use super::change::Operation;
+    let (measure, undo) = match req.operation {
+        Operation::Undo(m) => (m, true),
+        Operation::Secure(m) => (m, false),
         _ => return Err("expected a security measure".into()),
     };
-    let mut bytes = without_blocks(path, original, measure)?;
+    if undo && matches!(measure, Measure::Headers | Measure::Hsts) {
+        return headers::undo(path, original, measure);
+    }
+    let (mut bytes, policy) = if matches!(measure, Measure::Headers | Measure::Hsts) {
+        let (bytes, policy) =
+            headers::prepare(path, original, measure, req.hsts_stage, req.preload)?;
+        (bytes, Some(policy))
+    } else {
+        let clean = strip_blocks(path, original, measure.name(), |v| {
+            validate_block(v, measure)
+        })?;
+        if undo {
+            return Ok(clean);
+        }
+        (clean, None)
+    };
     let link = opts
         .prefix
         .join("sites-enabled")
@@ -320,7 +262,7 @@ pub(super) fn apply(
         redirect::insert(&servers, &mut bytes, name)?;
         return Ok(bytes);
     }
-    let inherited = fields(http);
+    let inherited = headers::fields(http);
     let mut edits = Vec::new();
     for server in &servers {
         if servers.len() == 1
@@ -331,17 +273,28 @@ pub(super) fn apply(
                 .any(|d| d.name.value == b"listen" && d.arguments.iter().any(|w| w.value == b"ssl"))
         {
             match measure {
-                Measure::Headers => plan_scope(&doc, path, server, &inherited, true, &mut edits)?,
+                Measure::Headers | Measure::Hsts => {
+                    let policy = policy.as_ref().ok_or("missing header policy")?;
+                    policy.plan(&doc, path, server, &inherited, &mut edits)?;
+                }
                 Measure::Redirect => return Err("unexpected redirect in application scope".into()),
                 Measure::Methods | Measure::Hide => {
-                    edits.push(server_guard(server, &bytes, measure, allowed)?);
+                    edits.push(server_guard(
+                        server,
+                        &bytes,
+                        measure,
+                        req.methods.as_deref(),
+                    )?);
                 }
             }
         }
     }
+    if measure == Measure::Hsts && edits.is_empty() {
+        return Err("HSTS requires a dedicated HTTPS application".into());
+    }
     edits.sort_unstable_by_key(|(at, _)| std::cmp::Reverse(*at));
     for (at, chunk) in edits {
-        if measure == Measure::Headers && bytes.get(at) != Some(&b'}') {
+        if policy.is_some() && bytes.get(at) != Some(&b'}') {
             return Err("unexpected site block terminator".into());
         }
         bytes.splice(at..at, chunk);

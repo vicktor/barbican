@@ -18,6 +18,8 @@ pub(crate) struct ChangeSite {
     pub(super) name: String,
     pub(super) operation: Operation,
     pub(super) methods: Option<String>,
+    pub(super) hsts_stage: Option<super::secure::headers::Stage>,
+    pub(super) preload: bool,
     pub(super) state: PathBuf,
     pub(super) socket: PathBuf,
     pub(super) dry: bool,
@@ -51,6 +53,8 @@ impl ChangeSite {
             },
             operation,
             methods: None,
+            hsts_stage: None,
+            preload: false,
             state,
             socket,
             dry: false,
@@ -68,10 +72,11 @@ impl ChangeSite {
                 Some("--only" | "--undo") if op == "secure" && !feature => {
                     let measure = match value()?.to_str() {
                         Some("methods") => Measure::Methods,
+                        Some("hsts") => Measure::Hsts,
                         Some("headers") => Measure::Headers,
                         Some("redirect") => Measure::Redirect,
                         Some("hide") => Measure::Hide,
-                        _ => return Err("select headers, methods, hide or redirect".into()),
+                        _ => return Err("select headers, hsts, methods, hide or redirect".into()),
                     };
                     feature = true;
                     req.operation = if flag == "--undo" {
@@ -86,6 +91,10 @@ impl ChangeSite {
                         raw.to_str().ok_or("expected HTTP methods")?,
                     )?);
                 }
+                Some("--hsts-stage") if op == "secure" && req.hsts_stage.is_none() => {
+                    req.hsts_stage = Some(super::secure::headers::Stage::parse(value()?.to_str())?);
+                }
+                Some("--hsts-preload") if op == "secure" => req.preload = true,
                 Some("--yes") if op == "secure" => yes = true,
                 Some("-p") => opts.prefix = value()?.into(),
                 Some("-c") => opts.config = value()?.into(),
@@ -101,6 +110,16 @@ impl ChangeSite {
         }
         if (req.operation == Operation::Secure(Measure::Methods)) != req.methods.is_some() {
             return Err("use --allow-methods with --only methods".into());
+        }
+        if (req.hsts_stage.is_some() || req.preload)
+            && req.operation != Operation::Secure(Measure::Hsts)
+        {
+            return Err("select --only hsts to set the stage or preload flag".into());
+        }
+        if req.preload {
+            eprintln!(
+                "barbican: preload requests long-lived HTTPS across all subdomains; removal from browser lists can take months"
+            );
         }
         Ok(req)
     }

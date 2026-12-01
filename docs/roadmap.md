@@ -302,6 +302,12 @@ primary name and aliases. The tests cover split and combined HTTP/TLS
 servers, renewal with the guard active, and byte-exact selective undo.
 [HTTPS redirection test](../tests/acme/site_templates.py)
 
+The HSTS measure starts at five minutes and supports explicit weekly, monthly
+and annual lifetimes. Seven policy snapshots matched nginx for the primary name,
+alias, HTTP redirect and errors, including both removal orders and migration of
+older v1 header blocks. The shared block preserves repeated inherited fields
+and their status-specific behavior. [HSTS differential](../tests/admin/secure_hsts.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

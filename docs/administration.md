@@ -294,6 +294,37 @@ restores the original files and checks the restored generation. A batch that
 exceeds the journal limit of 128 changed files or 32 MiB of snapshots fails
 before writing any site. [Batch and rollback tests](../tests/admin/secure_headers.py)
 
+### Stage HTTP Strict Transport Security
+
+Preview the first deployment on a managed site with a separate HTTPS
+application using `barbican secure DOMAIN --only hsts --dry-run`. Apply with
+`--yes` to send `Strict-Transport-Security: max-age=300` on HTTPS responses,
+including errors. Review any existing operator-defined HSTS first. Plain HTTP
+and combined HTTP/TLS application blocks require separate listeners in separate
+server blocks before applying this measure.
+
+| Stage | Browser cache lifetime |
+| --- | --- |
+| `trial` (initial) | 300 seconds |
+| `week` | 604800 seconds |
+| `month` | 2592000 seconds |
+| `year` | 31536000 seconds |
+
+After verifying HTTPS at the current stage, choose the next stage explicitly,
+for example `barbican secure DOMAIN --only hsts --hsts-stage week --yes`.
+Reapplying without a stage preserves the current value. An explicit earlier
+stage shortens the advertised lifetime for clients receiving the new header.
+At the year stage, `--hsts-preload --yes` adds `includeSubDomains; preload`.
+Check HTTPS availability for every subdomain before this step. Submission to
+the browser preload list is a separate operator action. [Preload requirements and removal](https://hstspreload.org/)
+
+Use `barbican secure DOMAIN --undo hsts --yes` to stop advertising HSTS.
+A browser that cached the policy may continue to require HTTPS until its
+cached lifetime expires. Browser preload removal also takes time. Undoing
+either HSTS or browser headers keeps the other measure and its inherited
+fields, including duplicates. Both operations use v1 history.
+[Shared header ownership](adr/034-shared-header-inheritance.md) · [HSTS expiration](https://datatracker.ietf.org/doc/html/rfc6797#section-8.1)
+
 ### Restrict application methods
 
 Preview a managed site's policy with
@@ -348,8 +379,6 @@ for named profiles (`modern`, `intermediate` and `strict`) and additional measur
 
 - tls: Mozilla-based policies, modern TLS 1.3, intermediate TLS 1.2/1.3 AEAD,
   strict modern with optional mTLS; OCSP and resumption without static tickets.
-- hsts: begin with short max-age, increase in steps; preload requires an explicit
-  --hsts-preload option and explanation of its difficult reversibility.
 - headers: nosniff, referrer/permissions/framing and site-appropriate cross-origin
   headers; CSP starts Report-Only, with optional reporting; enforcement requires
   explicit operator choice.
