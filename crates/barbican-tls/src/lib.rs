@@ -199,6 +199,9 @@ fn server(
         config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
     }
     config.ignore_client_order = identity.policy.prefer_server;
+    if identity.policy.http2 {
+        config.alpn_protocols.push(b"h2".to_vec());
+    }
     config.alpn_protocols.push(b"http/1.1".to_vec());
     Ok(Arc::new(config))
 }

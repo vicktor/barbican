@@ -338,6 +338,7 @@ impl CompileState {
 }
 
 const TLS_POLICY_DIRECTIVES: &[&[u8]] = &[
+    b"http2",
     b"ssl_protocols",
     b"ssl_ciphers",
     b"ssl_prefer_server_ciphers",
@@ -495,6 +496,9 @@ fn server_listeners(
         .filter(|child| child.name.value == b"listen")
     {
         let (listen, explicit, options) = listen_address(child)?;
+        if policy.http2 && !options.ssl {
+            return Err(error(child, "use a dedicated ssl listener with http2 on"));
+        }
         let idx = *positions.entry(listen).or_insert_with(|| {
             let idx = listeners.len();
             listeners.push(StaticListener {

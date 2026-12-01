@@ -8,6 +8,7 @@ mod diagnostics;
 mod error_page;
 mod exchange;
 mod hash_ring;
+mod http2;
 mod lifecycle;
 mod listeners;
 mod pending;
@@ -252,16 +253,20 @@ async fn serve_connection(
                     .peer_certificates()
                     .is_some_and(|chain| !chain.is_empty()),
             };
-            serve_requests(
-                &mut session,
-                site,
-                peer,
-                draining,
-                pending,
-                metadata,
-                Some(tls_peer),
-            )
-            .await;
+            if conn.alpn_protocol() == Some(b"h2") {
+                http2::serve(&mut session, site, peer, draining, tls_peer).await;
+            } else {
+                serve_requests(
+                    &mut session,
+                    site,
+                    peer,
+                    draining,
+                    pending,
+                    metadata,
+                    Some(tls_peer),
+                )
+                .await;
+            }
             let _ = timeout(HEAD_TIMEOUT, session.shutdown()).await;
         }
     } else {
@@ -653,6 +658,25 @@ async fn reject(stream: &mut impl Transport, status: StatusCode) -> io::Result<(
     stream.shutdown().await
 }
 
+fn persistent(request: &Request<Incoming>) -> bool {
+    let tokens = request
+        .headers()
+        .get_all(CONNECTION)
+        .iter()
+        .flat_map(|v| v.as_bytes().split(|b| *b == b',').map(<[u8]>::trim_ascii));
+    let mut persistent = request.version() != Version::HTTP_10;
+    for token in tokens {
+        if token.eq_ignore_ascii_case(b"close") {
+            persistent = false;
+            break;
+        }
+        if token.eq_ignore_ascii_case(b"keep-alive") {
+            persistent = true;
+        }
+    }
+    persistent
+}
+
 async fn handle(
     request: Request<Incoming>,
     site: Arc<Site>,
@@ -661,22 +685,7 @@ async fn handle(
 ) -> StaticResponse {
     let mut response = match validate_request(&request, &site.routes) {
         Ok(authority) => {
-            let tokens = request
-                .headers()
-                .get_all(CONNECTION)
-                .iter()
-                .flat_map(|v| v.as_bytes().split(|b| *b == b',').map(<[u8]>::trim_ascii));
-            let mut persistent = request.version() == Version::HTTP_11;
-            for token in tokens {
-                if token.eq_ignore_ascii_case(b"close") {
-                    persistent = false;
-                    break;
-                }
-                if token.eq_ignore_ascii_case(b"keep-alive") {
-                    persistent = true;
-                }
-            }
-            reuse.store(persistent && within_budget, Ordering::Relaxed);
+            reuse.store(persistent(&request) && within_budget, Ordering::Relaxed);
             if let Some(reply) = site
                 .challenges
                 .response(&site, &request, authority.as_ref())
@@ -690,24 +699,37 @@ async fn handle(
                 if encrypted {
                     parts.extensions.insert(Encrypted);
                 }
-                if site.routes.has_proxy
-                    && parts
-                        .headers
-                        .get(CONTENT_LENGTH)
-                        .is_some_and(|h| h.as_bytes().iter().any(|&b| b != b'0'))
-                {
-                    let Ok(body) = Limited::new(incoming, barbican_proxy::MAX_BODY)
+                let body_expected = parts
+                    .headers
+                    .get(CONTENT_LENGTH)
+                    .is_some_and(|h| h.as_bytes().iter().any(|&b| b != b'0'))
+                    || (parts.version == Version::HTTP_2
+                        && !hyper::body::Body::is_end_stream(&incoming));
+                if body_expected && (site.routes.has_proxy || parts.version == Version::HTTP_2) {
+                    if !site.routes.has_proxy {
+                        return empty(StatusCode::BAD_REQUEST);
+                    }
+                    match Limited::new(incoming, barbican_proxy::MAX_BODY)
                         .collect()
                         .await
-                    else {
-                        reuse.store(false, Ordering::Relaxed);
-                        let mut response = empty(StatusCode::BAD_REQUEST);
-                        response
-                            .headers_mut()
-                            .insert(CONNECTION, HeaderValue::from_static("close"));
-                        return response;
-                    };
-                    parts.extensions.insert(proxy::Payload(body.to_bytes()));
+                    {
+                        Ok(body) => {
+                            parts.extensions.insert(proxy::Payload(body.to_bytes()));
+                        }
+                        Err(error) => {
+                            reuse.store(false, Ordering::Relaxed);
+                            let status = if error.is::<http_body_util::LengthLimitError>() {
+                                StatusCode::PAYLOAD_TOO_LARGE
+                            } else {
+                                StatusCode::BAD_REQUEST
+                            };
+                            let mut response = empty(status);
+                            response
+                                .headers_mut()
+                                .insert(CONNECTION, HeaderValue::from_static("close"));
+                            return response;
+                        }
+                    }
                 }
                 let mut response = serve_file(parts, site, host).await;
                 redirect::set_location(&mut response, listen, encrypted, authority.as_ref());

@@ -91,6 +91,9 @@ Barbican accepts `ssl_dhparam FILE;` in `http` and `server` and emits a notice. 
 
 After renewing a certificate, use `-s reload` to publish the new pair. Both servers finished a 1 MiB download over the old connection, and both retained the last valid certificate when a later reload supplied a mismatched key. [Rotation test](tests/compat/tls_reload.py)
 
+Enable `http2 on;` in a TLS virtual server to offer HTTP/2 and HTTP/1.1 over ALPN. The frontend shares the existing host routing, static handler, proxy and combined logger. The nginx comparison covers multiplexing and graceful reload. [HTTP/2 comparison](tests/compat/tls_h2.py)
+
+
 Barbican supports `ssl_session_tickets` and `ssl_session_timeout`. The nginx comparison verified immediate reuse and expiration on TLS 1.2 and 1.3. Keys are generated per TLS virtual server and replaced on reload. With tickets disabled and no session cache, neither server resumed. nginx can still send an unusable TLS 1.3 ticket in this mode. [Session comparison](tests/compat/tls_sessions.py)
 
 `ssl_session_cache shared:sites:1m;` enables a bounded cache shared across listeners in the active generation. TLS 1.2 and TLS 1.3 both resumed with stateless tickets disabled. For stateful TLS 1.3 tickets rustls advertises a 24-hour hint, while Barbican enforces the configured expiry on the server. [Stateful session test](tests/compat/tls_sessions.py)

@@ -167,6 +167,8 @@ Certbot's full nginx installer installed HTTPS and renewed the served certificat
 
 Client authentication now supports required, optional and disabled verification, advertised client CAs and additional trust anchors. Both servers accepted clients from two trusted CAs, returned 400 for a missing required identity and returned 421 for an SNI/Host mismatch targeting a protected site. For an untrusted client certificate Barbican terminates TLS and nginx returns HTTP 400. [mTLS comparison](../tests/compat/tls_clients.py)
 
+With `http2 on;`, TLS listeners now negotiate HTTP/2 per virtual server. Four simultaneous streams on one connection returned a range, a HEAD, a second virtual host and a proxied POST without Content-Length. Both servers returned a conditional 304 and completed a rate-limited 1 MiB HTTP/2 transfer across HUP. [HTTP/2 differential](../tests/compat/tls_h2.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

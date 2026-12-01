@@ -149,6 +149,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "geo",
             "hash",
             "http",
+            "http2",
             "if",
             "include",
             "index",

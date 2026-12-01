@@ -69,3 +69,5 @@ release; do not publish secrets or exploit details in public issues.
 ### Client certificate authentication
 
 Barbican verifies certificate chains and handshake signatures with rustls. The client CA file supplies the advertised issuer names. The trusted CA file adds issuers without advertising them. Required verification returns HTTP 400 for an anonymous connection. A protected HTTP host that conflicts with the negotiated SNI returns 421. An untrusted client certificate triggers a TLS alert before routing. Client-authenticated sites perform a fresh handshake on each connection. Supported verification modes are `on`, `optional` and `off`. [Comparison with nginx](../tests/compat/tls_clients.py)
+
+HTTP/2 is opt-in on dedicated TLS listeners. Each connection allows 16 concurrent streams, an 8 KiB decoded header list and 1,000 requests before retirement. The global response semaphore also applies to multiplexed requests. Request bodies in proxy mode use the existing bounded collector. A connection with a stalled stream reaches its inactivity deadline and releases its stream resources. A generation change sends GOAWAY so existing streams can finish.

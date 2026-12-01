@@ -575,6 +575,10 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "off, optional or on. Required sites reject missing client certificates with HTTP 400. Untrusted chains fail during the TLS handshake.",
     ),
     (
+        "http2",
+        "on or off at http or server scope. TLS listeners negotiate HTTP/2 through ALPN. Cleartext h2c is outside this scope.",
+    ),
+    (
         "ssl_session_tickets",
         "Enable or disable stateless TLS 1.2 and TLS 1.3 resumption on a virtual server. Default on. Keys are isolated per virtual server and generation.",
     ),
