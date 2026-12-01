@@ -24,6 +24,8 @@ The site CLI also generates HTTP reverse-proxy, Python and permanent redirect co
 
 `site new DOMAIN --type static --https off --root DIRECTORY` serves a static site with a seven-day cache lifetime for common assets. It negotiates existing gzip files with the client, including conditional and range requests. [Static site verification](tests/admin/static_site.py)
 
+Use `fastcgi_hide_header X-Powered-By;` in an HTTP, server or location block to omit the PHP version from responses. The same configuration passed with PHP-FPM over Unix sockets and TCP in nginx and Barbican. [PHP-FPM comparison](tests/compat/php_fpm.py)
+
 The WordPress template serves PHP through the selected pool, blocks XML-RPC and PHP in uploads, and rate-limits the login per client. A real WordPress installation served its homepage and login through Barbican and nginx with the same configuration. [WordPress site](docs/administration.md#create-a-wordpress-site)
 
 A running Barbican daemon can create any of the seven site types with HTTPS in one command. For example, `barbican site new app.example.test --type php --root /srv/app/public --php-fpm /run/php/php-fpm.sock` provisions HTTP-01, redirects HTTP to the canonical hostname and serves the application over HTTP/2. Use `--dry-run` to preview it offline or `--staging` for Let’s Encrypt staging. A local Pebble comparison verified all 14 primary and alias names, renewal, rollback and recovery after interruption. nginx served the same files. [Create an HTTPS site](docs/administration.md#create-an-https-site) · [Phase 5 acceptance](docs/validation.md#phase-5-acceptance)

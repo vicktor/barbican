@@ -36,6 +36,7 @@ Startup always validates the complete serving configuration.
 | `events` | Supported within the stated scope | One top-level events block. The worker_connections setting is accepted with a notice. |
 | `expires` | Supported within the stated scope | Literal access-time intervals, off, epoch and max. Applied to eligible response statuses in http, server and location. |
 | `fastcgi_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `fastcgi_hide_header` | Supported within the stated scope | Remove all occurrences of selected literal application X- fields or Set-Cookie from PHP-FPM replies. HTTP, server and location scopes inherit the nearest list. X-Accel controls are unsupported. |
 | `fastcgi_index` | Supported within the stated scope | One literal .php index appended to a directory URI in a FastCGI location. |
 | `fastcgi_intercept_errors` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `fastcgi_keep_conn` | Supported within the stated scope | Inherited on/off flag. A named single-peer local upstream with keepalive caches reusable connections within one serving generation. |

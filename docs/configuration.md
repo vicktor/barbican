@@ -1034,3 +1034,14 @@ The standard eligible response codes are 200, 201, 204, 206, 301, 302, 303,
 304, 307 and 308. Use `always` to include errors. An internal error-page
 redirect selects its final location's header policy. Repeated CSP declarations
 remain separate fields. [Header differential](../tests/compat/security_headers.py)
+
+
+### Filter PHP-FPM response headers
+
+Use `fastcgi_hide_header X-Powered-By;` to suppress the PHP signature at the
+web server. Each declaration takes one literal application field beginning
+with `X-`, or `Set-Cookie`. Field names are case-insensitive. A declaration
+removes all values for that name. Hiding `Set-Cookie` may disable application
+sessions. An HTTP-level list applies to its servers and locations until they
+declare a list of their own. Keep framing fields and `X-Accel-` controls out
+of these lists. [nginx comparison](../tests/compat/php_fpm.py)

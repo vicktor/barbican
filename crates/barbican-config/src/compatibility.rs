@@ -611,6 +611,10 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "Local PHP-FPM over an absolute Unix socket or numeric loopback TCP endpoint, directly or through a single-peer named group, in a location, with an explicit document root and validated SCRIPT_FILENAME.",
     ),
     (
+        "fastcgi_hide_header",
+        "Remove all occurrences of selected literal application X- fields or Set-Cookie from PHP-FPM replies. HTTP, server and location scopes inherit the nearest list. X-Accel controls are unsupported.",
+    ),
+    (
         "fastcgi_keep_conn",
         "Inherited on/off flag. A named single-peer local upstream with keepalive caches reusable connections within one serving generation.",
     ),

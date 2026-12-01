@@ -16,6 +16,8 @@ from tls_http import keypair, running
 SHARED = Path(__file__).resolve().parents[1] / "configs/shared"
 SCRIPT = """<?php
 header('Content-Type: application/json');
+header('X-Powered-By: PHP fixture');
+header('X-App: unchanged');
 header('Set-Cookie: one=1', false);
 header('Set-Cookie: two=2', false);
 http_response_code(201);
@@ -99,14 +101,14 @@ def exercise(args):
             shared = base / "site-locations.conf"
             shared.write_text(rf"""
                 location / {{ try_files $uri $uri/ /index.php?$query_string; }}
-                location /indexed/ {{ include fastcgi_params; fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name; fastcgi_index index.php; fastcgi_pass {upstream}; }}
+                location /indexed/ {{ fastcgi_hide_header Set-Cookie; include fastcgi_params; fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name; fastcgi_index index.php; fastcgi_pass {upstream}; }}
                 location = /unavailable.php {{ include fastcgi.conf; fastcgi_pass 127.0.0.1:{unavailable}; }}
                 location ~ \.php(/|$) {{ include snippets/fastcgi-php.conf; fastcgi_pass {upstream}; }}
             """)
-            config.write_text(f"""events {{}} http {{ root {html}; index index.php;
+            config.write_text(f"""events {{}} http {{ root {html}; index index.php; fastcgi_hide_header x-POWERED-by;
                 server {{ listen 127.0.0.1:{listen}; server_name app.test; include site-locations.conf; }}
                 server {{ listen 127.0.0.1:{tls} ssl; http2 on; ssl_certificate {cert}; ssl_certificate_key {key};
-                          server_name app.test; include site-locations.conf; }}
+                          server_name app.test; fastcgi_hide_header X-App; include site-locations.conf; }}
             }}""")
             (html / "unavailable.php").write_text(SCRIPT)
             expected = []
@@ -139,7 +141,10 @@ def exercise(args):
                                 {"Content-Type": "application/octet-stream"} if body else {})})
                             assert code == status, (binary, method, path, code, payload[:200])
                             if code == 201:
-                                assert headers.get_all("Set-Cookie") == ["one=1", "two=2"]
+                                local = path == "/indexed/"
+                                assert headers.get_all("Set-Cookie", []) == ([] if local else ["one=1", "two=2"])
+                                assert headers.get_all("X-Powered-By", []) == (["PHP fixture"] if local else [])
+                                assert headers.get_all("X-App") == ["unchanged"]
                                 if method == "HEAD":
                                     assert not payload
                                 else:
@@ -155,9 +160,11 @@ def exercise(args):
                                 assert payload == b"ordinary file"
                             cases.append((code, payload if code < 400 else None))
                         curl = subprocess.run(["/usr/bin/curl", "--noproxy", "*", "--http2", "--cacert", cert,
-                                               "-fsS", "--max-time", "5", "--data-binary", "@-", "-H", "Host: app.test",
+                                               "-fsS", "--max-time", "5", "--data-binary", "@-", "-D", str(base / "headers.txt"), "-H", "Host: app.test",
                                                f"https://localhost:{tls}/index.php"], input=data, capture_output=True)
                         assert curl.returncode == 0, (binary, curl.stderr)
+                        fields = (base / "headers.txt").read_text().lower().splitlines()
+                        assert "x-powered-by: php fixture" in fields and "x-app: unchanged" not in fields
                         secure = json.loads(curl.stdout)
                         assert secure["HTTPS"] == "on" and secure["SERVER_PROTOCOL"] == "HTTP/2.0"
                         assert secure["payload"] == hashlib.sha256(data).hexdigest()
@@ -178,6 +185,12 @@ def exercise(args):
         import php_keepalive
         with pool(args.php_fpm, base, str(base / "keep.sock"), True):
             php_keepalive.exercise(args, base, html, listen, port(), base / "keep.sock")
+
+        for field in ("Content-Length", "X-Accel-Redirect", "X-$host", '"X-Bad Field"'):
+            config.write_text(f"events {{}} http {{ fastcgi_hide_header {field}; "
+                              f"server {{ listen 127.0.0.1:{listen}; root {html}; }} }}")
+            result = subprocess.run([args.barbican, "-p", base, "-c", config, "-t"], capture_output=True)
+            assert result.returncode and str(config).encode() in result.stderr, field
 
         for endpoint, filename in [
             ("192.0.2.1:9000", "$request_filename"),

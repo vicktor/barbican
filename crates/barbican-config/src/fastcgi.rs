@@ -178,6 +178,8 @@ pub struct FastcgiPass {
     pub cache: Option<(String, crate::Keepalive)>,
     /// Inherited parameter list.
     pub params: Arc<Vec<FastcgiParam>>,
+    /// Application response fields removed before delivery.
+    pub hide_headers: Arc<Vec<http::HeaderName>>,
     /// Optional index appended for directory requests.
     pub index: Option<String>,
     /// Apply the Debian PHP path-info split.

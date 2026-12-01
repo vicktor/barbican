@@ -308,6 +308,11 @@ alias, HTTP redirect and errors, including both removal orders and migration of
 older v1 header blocks. The shared block preserves repeated inherited fields
 and their status-specific behavior. [HSTS differential](../tests/admin/secure_hsts.py)
 
+PHP-FPM response filtering matched nginx on Unix sockets and TCP, including
+HTTP/2, HTTP/server/location overrides, and suppression of repeated cookies.
+An application can use `fastcgi_hide_header X-Powered-By;` independently of
+the FPM pool's PHP configuration. [PHP-FPM differential](../tests/compat/php_fpm.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

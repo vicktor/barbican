@@ -74,6 +74,9 @@ impl Request {
         let mut response = hyper::Response::new(http_body_util::Full::new(reply.body));
         *response.status_mut() = forced.unwrap_or(reply.status);
         *response.headers_mut() = reply.headers;
+        for name in self.pass.hide_headers.iter() {
+            response.headers_mut().remove(name);
+        }
         response
             .headers_mut()
             .entry("server")

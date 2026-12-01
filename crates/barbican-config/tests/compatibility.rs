@@ -150,6 +150,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "error_page",
             "events",
             "expires",
+            "fastcgi_hide_header",
             "fastcgi_index",
             "fastcgi_keep_conn",
             "fastcgi_param",

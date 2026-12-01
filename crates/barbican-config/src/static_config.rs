@@ -916,6 +916,7 @@ fn settings(
             if matches!(
                 node.name.value.as_slice(),
                 b"fastcgi_pass"
+                    | b"fastcgi_hide_header"
                     | b"fastcgi_index"
                     | b"fastcgi_split_path_info"
                     | b"fastcgi_keep_conn"
@@ -1056,6 +1057,7 @@ struct FileSettings {
     gateway: crate::gateway::Settings,
     fcgi_endpoint: Option<crate::fastcgi::Target>,
     fcgi_keep_conn: Option<bool>,
+    fcgi_hide: Option<Arc<Vec<http::HeaderName>>>,
     fcgi_params: Option<Arc<Vec<crate::FastcgiParam>>>,
     fcgi_index: Option<String>,
     fcgi_split: Option<bool>,
@@ -1176,6 +1178,7 @@ impl FileSettings {
                 .or_else(|| self.proxy_pass.as_ref().map(|p| Arc::clone(&p.redirects))),
             gateway: self.gateway.inherit(&parent.gateway),
             fcgi_endpoint: self.fcgi_endpoint.or_else(|| parent.fcgi_endpoint.clone()),
+            fcgi_hide: self.fcgi_hide.or_else(|| parent.fcgi_hide.clone()),
             fcgi_params: self.fcgi_params.or_else(|| parent.fcgi_params.clone()),
             fcgi_index: self.fcgi_index.or_else(|| parent.fcgi_index.clone()),
             fcgi_split: self.fcgi_split.or(parent.fcgi_split),
@@ -1225,6 +1228,23 @@ impl FileSettings {
         groups: &crate::upstream::Groups,
     ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
+            b"fastcgi_hide_header" => {
+                let name = argument(node)?;
+                let starts_with = |prefix: &[u8]| {
+                    name.get(..prefix.len())
+                        .is_some_and(|s| s.eq_ignore_ascii_case(prefix))
+                };
+                if !(name.eq_ignore_ascii_case(b"set-cookie") || starts_with(b"x-"))
+                    || starts_with(b"x-accel-")
+                    || name.contains(&b'$')
+                {
+                    return Err(error(
+                        node,
+                        "specify a literal application X- field such as X-Powered-By, or Set-Cookie; leave FastCGI control fields to the gateway",
+                    ));
+                }
+                crate::proxy_pass::add_response_header(&mut self.fcgi_hide, node, name)
+            }
             b"fastcgi_keep_conn" => set_flag(&mut self.fcgi_keep_conn, node),
             b"fastcgi_pass" if in_location => {
                 let endpoint = crate::fastcgi::Target::parse(node, argument(node)?, groups)?;
@@ -1286,6 +1306,7 @@ impl FileSettings {
             endpoint: endpoint.endpoint.clone(),
             keep_conn: self.fcgi_keep_conn.unwrap_or(false),
             cache: endpoint.cache.clone(),
+            hide_headers: self.fcgi_hide.clone().unwrap_or_default(),
             params,
             index: self.fcgi_index.clone(),
             split: self.fcgi_split.unwrap_or(false),
