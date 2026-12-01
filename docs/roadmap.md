@@ -340,7 +340,8 @@ directory. [Permission transaction](adr/035-permission-transactions.md)
 Managed ACME key repair now uses the authenticated service UID and mode
 `0600`. Local tests cover issuance, drift detection, selective undo, full
 rollback and renewal with Pebble. An external TLS key retained its bytes,
-owner, group and mode throughout the nginx differential.
+owner, group and mode throughout the nginx differential. The systemd sample
+includes a sysusers rule for a stable service UID across restarts.
 [ACME lifecycle](../tests/acme/site_templates.py) · [External custody](../tests/admin/secure_hsts.py)
 
 The binary-address connection limit matched nginx 1.28 for an occupied HTTP/1

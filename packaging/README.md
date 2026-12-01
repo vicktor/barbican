@@ -6,7 +6,20 @@ and a readable document root at `/srv/barbican`. The sample serves loopback
 port 18081. Install the service under `/etc/systemd/system/` and reload the
 manager before starting it. It requires systemd 253 or newer for notify-reload.
 
-Systemd allocates the service account, runtime directory and log directory.
+For a new installation with managed TLS keys, provision a persistent service
+account before starting the daemon or timer. From the repository root, run:
+
+```sh
+sudo install -D -m 0644 packaging/sysusers.d/barbican.conf /etc/sysusers.d/barbican.conf
+sudo systemd-sysusers /etc/sysusers.d/barbican.conf
+```
+
+The rule allocates a local UID and group and uses a non-login shell. On a
+machine with an existing static `barbican` account, sysusers preserves its
+UID, primary group and home directory. For an installation already using
+transient ownership, inspect the current store owner before planning migration.
+The units use the static account when present. Systemd creates the runtime
+and log directories. [systemd account selection](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#DynamicUser=)
 The sample writes its PID under `/run/barbican` and access log under
 `/var/log/barbican`. Readiness follows signal registration, successful listener
 setup and PID publication. Use `systemctl reload barbican` for HUP and
