@@ -121,8 +121,16 @@ loopback-only network namespace if kernel enforcement of the destination IP is
 also required. PHP extensions and application file access belong to the separate
 PHP-FPM process. [TCP pool isolation](adr/040-sandbox-tcp-php-pools.md)
 
-This profile serves static HTTP, TLS and TCP PHP-FPM with signal control. Use an external
+For HTTP reverse proxies, use a numeric TCP origin or a named group of TCP
+peers. Landlock grants the active and backup peers' destination ports. Create
+each configured `proxy_temp_path` directory before startup (the default is
+`proxy_temp` under the prefix), give the service account write access and keep
+it separate from logs, PID, configuration and content. Use
+`proxy_max_temp_file_size 0;` to run without a spool grant.
+[Proxy isolation](adr/041-sandbox-tcp-http-proxy.md)
+
+This profile serves static HTTP, TLS, TCP HTTP proxies and TCP PHP-FPM with signal control. Use an external
 renewal process and a foreground supervisor. The packaged notification and
-control-socket setup, HTTP proxying, Unix-domain PHP-FPM pools, online OCSP, in-process ACME and
+control-socket setup, Unix-domain upstreams, online OCSP, in-process ACME and
 offline deployment probes require further sandbox profiles. Use a supervised
 restart for binary upgrades. [Permission model](adr/039-linux-static-sandbox.md)

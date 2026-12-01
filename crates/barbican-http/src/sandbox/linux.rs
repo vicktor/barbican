@@ -23,21 +23,21 @@ impl Policy {
 
     fn restrict_thread(&self) -> io::Result<()> {
         let filter = syscalls(self)?;
-        let abi = if self.php_pools.is_empty() { 3 } else { 4 };
+        let abi = if self.upstreams.is_empty() { 3 } else { 4 };
         let required =
             |e| io::Error::other(format!("barbican_sandbox requires Landlock ABI {abi}: {e}"));
         let mut builder = Ruleset::default()
             .set_compatibility(CompatLevel::HardRequirement)
             .handle_access(AccessFs::from_all(ABI::V3))
             .map_err(required)?;
-        if !self.php_pools.is_empty() {
+        if !self.upstreams.is_empty() {
             builder = builder
                 .handle_access(AccessNet::ConnectTcp)
                 .map_err(required)?;
         }
         let mut rules = builder.create().map_err(required)?;
         for port in self
-            .php_pools
+            .upstreams
             .iter()
             .map(std::net::SocketAddr::port)
             .collect::<std::collections::BTreeSet<_>>()
@@ -51,6 +51,17 @@ impl Policy {
                 Access::ReadFile => AccessFs::ReadFile.into(),
                 Access::ReadTree => AccessFs::ReadFile | AccessFs::ReadDir,
                 Access::Log => AccessFs::WriteFile | AccessFs::MakeReg,
+                Access::Spool | Access::ShardedSpool => {
+                    let mut grants = AccessFs::ReadDir
+                        | AccessFs::ReadFile
+                        | AccessFs::WriteFile
+                        | AccessFs::MakeReg
+                        | AccessFs::RemoveFile;
+                    if *access == Access::ShardedSpool {
+                        grants |= AccessFs::MakeDir;
+                    }
+                    grants
+                }
                 Access::Pid => {
                     AccessFs::WriteFile
                         | AccessFs::ReadFile
@@ -171,8 +182,16 @@ fn syscalls(policy: &Policy) -> io::Result<BpfProgram> {
         .into_iter()
         .map(|n| (n, Vec::new())),
     );
-    if !policy.php_pools.is_empty() {
+    if !policy.upstreams.is_empty() {
         rules.insert(libc::SYS_connect, Vec::new());
+    }
+    for (access, _, _) in policy.paths.values() {
+        if *access >= Access::Spool {
+            rules.insert(libc::SYS_pwrite64, Vec::new());
+        }
+        if *access == Access::ShardedSpool {
+            rules.insert(libc::SYS_mkdirat, Vec::new());
+        }
     }
     restrict_arguments(&mut rules, policy)?;
     // ENOSYS also lets libc fall back from clone3 to clone for pthread_create.
@@ -313,7 +332,7 @@ mod tests {
         TcpStream::connect(unlisted)?;
         let policy = Policy {
             ipv4: true,
-            php_pools: [allowed].into(),
+            upstreams: [allowed].into(),
             ..Policy::default()
         };
         std::thread::spawn(move || {

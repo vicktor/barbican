@@ -378,7 +378,7 @@ pub fn markdown() -> String {
 const STATIC_RULES: &[(&str, &str)] = &[
     (
         "barbican_sandbox",
-        "Main-context on/off. Linux daemon confinement for static sites and loopback TCP PHP-FPM with Landlock and seccomp. Default off.",
+        "Main-context on/off. Linux daemon confinement for static sites, TCP reverse proxies and loopback TCP PHP-FPM with Landlock and seccomp. Default off.",
     ),
     (
         "barbican_acme",

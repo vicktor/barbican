@@ -22,6 +22,11 @@ const DIR: OFlags = OFlags::RDONLY
 static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) fn directory(path: &Path) -> io::Result<File> {
+    match open(path, DIR, Mode::empty()) {
+        Ok(fd) => return trusted(fd.into()),
+        Err(rustix::io::Errno::NOENT) => {}
+        Err(e) => return Err(e.into()),
+    }
     match DirBuilder::new().mode(0o700).create(path) {
         Ok(()) => {}
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}

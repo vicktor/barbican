@@ -1,5 +1,5 @@
 //! Process confinement is installed before creating runtime threads.
-use barbican_config::{FastcgiEndpoint, StaticConfig};
+use barbican_config::{Endpoint, FastcgiEndpoint, ProxyPass, StaticConfig};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
@@ -13,11 +13,13 @@ enum Access {
     ReadTree,
     Log,
     Pid,
+    Spool,
+    ShardedSpool,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Policy {
-    php_pools: BTreeSet<std::net::SocketAddr>,
+    upstreams: BTreeSet<std::net::SocketAddr>,
     ipv4: bool,
     ipv6: bool,
     // Identify the kernel object as well as the name across HUP.
@@ -29,14 +31,9 @@ impl Policy {
         let Some(dir) = &config.sandbox_dir else {
             return Ok(None);
         };
-        if config.acme.enabled
-            || config
-                .files()
-                .iter()
-                .any(|f| f.proxy_pass.is_some() || f.gateway.is_some())
-        {
+        if config.acme.enabled || config.files().iter().any(|f| f.gateway.is_some()) {
             return Err(io::Error::other(
-                "use external renewal and static or TCP PHP-FPM sites with barbican_sandbox",
+                "use external renewal and TCP HTTP or PHP-FPM upstreams with barbican_sandbox",
             ));
         }
         if [
@@ -76,9 +73,10 @@ impl Policy {
                         "use a numeric loopback PHP-FPM pool with barbican_sandbox; Unix sockets require a separate profile",
                     ));
                 };
-                policy.ipv4 |= address.is_ipv4();
-                policy.ipv6 |= address.is_ipv6();
-                policy.php_pools.insert(address);
+                policy.endpoint(address);
+            }
+            if let Some(proxy) = &f.proxy_pass {
+                policy.proxy(proxy)?;
             }
             if let Some(auth) = &f.basic_auth {
                 policy.add(&auth.file, Access::ReadFile)?;
@@ -127,6 +125,37 @@ impl Policy {
         Ok(Some(policy))
     }
 
+    fn endpoint(&mut self, address: std::net::SocketAddr) {
+        self.ipv4 |= address.is_ipv4();
+        self.ipv6 |= address.is_ipv6();
+        self.upstreams.insert(address);
+    }
+
+    fn proxy(&mut self, pass: &ProxyPass) -> io::Result<()> {
+        match &pass.endpoint {
+            Endpoint::Socket(address) => self.endpoint(*address),
+            Endpoint::Group(group) => {
+                for peer in group.peers.iter().filter(|p| !p.down) {
+                    self.endpoint(peer.address);
+                }
+            }
+            Endpoint::Unix(_) => {
+                return Err(io::Error::other(
+                    "use a numeric TCP origin with barbican_sandbox",
+                ));
+            }
+        }
+        if pass.max_temp_file_size != 0 {
+            let access = if pass.temp_path.levels.is_empty() {
+                Access::Spool
+            } else {
+                Access::ShardedSpool
+            };
+            self.add(&pass.temp_path.directory, access)?;
+        }
+        Ok(())
+    }
+
     fn add(&mut self, path: &Path, access: Access) -> io::Result<()> {
         let path = path.canonicalize().map_err(|e| {
             io::Error::new(e.kind(), format!("sandbox path {}: {e}", path.display()))
@@ -148,10 +177,12 @@ impl Policy {
             ));
         }
         if self.paths.iter().any(|(p, (a, _, _))| {
-            (*a >= Access::Log) != writable && (path.starts_with(p) || p.starts_with(&path))
+            (((*a >= Access::Log) != writable)
+                || ((*a >= Access::Spool) != (access >= Access::Spool)))
+                && (path.starts_with(p) || p.starts_with(&path))
         }) {
             return Err(io::Error::other(
-                "separate writable sandbox directories from configuration, content and credentials",
+                "separate sandbox spool directories, PID/log directories and read-only resources",
             ));
         }
         self.paths
