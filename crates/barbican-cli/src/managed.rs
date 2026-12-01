@@ -324,6 +324,10 @@ fn inputs(prefix: &Path, cmd: &Command) -> Result<Vec<(Profile, Option<Certifica
                 Some(&cmd.challenge),
             )? {
                 let mut p = entry.profile;
+                if cmd.import_ca.as_ref().is_some_and(|ca| ca != &p.directory) {
+                    return Err("Certbot lineage uses a different CA from --ca; import a single issuer at a time".into());
+                }
+                p.eab.clone_from(&cmd.eab);
                 p.trust.clone_from(&cmd.trust);
                 p.deploy_hook.clone_from(&cmd.hook);
                 if let Some(port) = cmd.https_port {

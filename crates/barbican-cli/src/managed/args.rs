@@ -31,6 +31,7 @@ pub(crate) struct Command {
     pub reason: Option<barbican_acme::RevocationReason>,
     pub directory: String,
     pub staging: bool,
+    pub import_ca: Option<String>,
     pub trust: Option<PathBuf>,
     pub challenge: Challenge,
     pub key: KeyType,
@@ -66,6 +67,7 @@ impl Command {
             reason: None,
             directory: PRODUCTION.into(),
             staging: false,
+            import_ca: None,
             trust: None,
             challenge: Challenge::Http,
             key: KeyType::P256,
@@ -121,6 +123,7 @@ impl Command {
                 "--all" if c.op == Op::Renew => c.all = true,
                 "--force" if c.op == Op::Renew => c.force = true,
                 "--reason" if c.op == Op::Revoke => c.reason = Some(reason(&value()?)?),
+                "--ca" if c.op == Op::Import => c.import_ca = Some(value()?),
                 "--ca" if c.op == Op::Issue => {
                     c.directory = match value()?.as_str() {
                         "letsencrypt" => PRODUCTION.into(),
@@ -151,8 +154,10 @@ impl Command {
                         _ => return Err("use ecdsa-p256, rsa2048 or rsa3072".into()),
                     }
                 }
-                "--eab-kid" if c.op == Op::Issue => kid = Some(value()?),
-                "--eab-key-file" if c.op == Op::Issue => key_file = Some(value()?.into()),
+                "--eab-kid" if matches!(c.op, Op::Issue | Op::Import) => kid = Some(value()?),
+                "--eab-key-file" if matches!(c.op, Op::Issue | Op::Import) => {
+                    key_file = Some(value()?.into());
+                }
                 "--email" if c.op == Op::Issue => c.email = Some(value()?),
                 "--deploy-hook" if matches!(c.op, Op::Issue | Op::Import) => {
                     c.hook = Some(value()?.into());
@@ -170,14 +175,27 @@ impl Command {
                 }
             }
         }
-        c.eab = match (kid, key_file) {
+        c.bind_credentials(kid, key_file)?;
+        c.provider(&challenge, zone, zone_id, creds, provider.as_deref())?;
+        c.validate_selection()?;
+        Ok(c)
+    }
+    fn bind_credentials(
+        &mut self,
+        kid: Option<String>,
+        key_file: Option<PathBuf>,
+    ) -> Result<(), String> {
+        self.eab = match (kid, key_file) {
             (None, None) => None,
             (Some(kid), Some(key_file)) => Some(barbican_acme::eab::Binding { kid, key_file }),
             _ => return Err("provide both --eab-kid and --eab-key-file".into()),
         };
-        c.provider(&challenge, zone, zone_id, creds, provider.as_deref())?;
-        c.validate_selection()?;
-        Ok(c)
+        if self.op == Op::Import && self.eab.is_some() && self.import_ca.is_none() {
+            return Err(
+                "bind imported EAB credentials to the exact issuer with --ca DIRECTORY".into(),
+            );
+        }
+        Ok(())
     }
     fn validate_selection(&self) -> Result<(), String> {
         let valid = match self.op {

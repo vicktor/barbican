@@ -177,6 +177,8 @@ The first native issuance can bootstrap a stopped server. The CLI locks the inac
 
 The inventory test now checks the selected ARI time, stale-fingerprint fallback, revoked state and read-only access to an absent cache. [Scheduler and inventory test](../tests/acme/managed_certificates.py)
 
+Certbot migration also passed against an EAB-required Pebble CA. The importer required an exact CA match, then the native account renewed the imported lineage twice, including after removal of its registration credential. [EAB migration test](../tests/acme/external_account.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

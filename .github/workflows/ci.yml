@@ -83,8 +83,8 @@ jobs:
         run: |
           sudo unshare --net -- sh -ec '
             ip link set lo up
-            exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/external_account.py --barbican "$3" --pebble "$4/pebble" --challtestsrv "$4/pebble-challtestsrv"
-          ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug/barbican" "$RUNNER_TEMP/acme-bin"
+            exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/acme/external_account.py --barbican "$3" --pebble "$4/pebble" --challtestsrv "$4/pebble-challtestsrv" --certbot "$5"
+          ' sh "$(id -u)" "$(id -g)" "$PWD/target/debug/barbican" "$RUNNER_TEMP/acme-bin" "$RUNNER_TEMP/acme-venv/bin/certbot"
       - name: Verify native account recovery with two offline CAs
         run: |
           sudo unshare --net -- sh -ec '

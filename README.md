@@ -133,7 +133,7 @@ A first `cert issue` can run with the daemon stopped. The CLI serves HTTP-01 on 
 
 `cert list` and `cert show` display the saved renewal time for the installed leaf and identify the expiry fallback when a matching schedule is unavailable. [Certificate administration](docs/administration.md)
 
-For a CA requiring external account binding, supply `--eab-kid ID --eab-key-file PATH` on first issuance. Pebble required a valid HS256 binding and accepted a subsequent renewal after the registration credential had been removed. [EAB integration test](tests/acme/external_account.py)
+For a CA requiring external account binding, supply `--eab-kid ID --eab-key-file PATH` on first issuance. To import a Certbot lineage with EAB, also specify the exact issuer with `--ca DIRECTORY`. Pebble required a valid HS256 binding and accepted a subsequent renewal after the registration credential had been removed. [EAB integration test](tests/acme/external_account.py)
 
 
 Set `barbican_acme on;` to renew managed certificates in the running daemon. Linux installations can use the twice-daily randomized systemd timer. Both honor the CA renewal window and check which scheduler owns renewal before placing an order. [Scheduling](docs/administration.md#automatic-renewal)
