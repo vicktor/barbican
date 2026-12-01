@@ -80,7 +80,7 @@ pub enum ServeError {
 type StaticResponse = Response<Full<Bytes>>;
 
 struct Site {
-    tls: Option<barbican_tls::TlsAcceptor>,
+    tls: Option<barbican_tls::Listener>,
     logs: Arc<access::Logs>,
     pending: pending::PendingGets,
     routes: Routes,
@@ -98,7 +98,7 @@ pub fn check_access_logs(config: &StaticConfig) -> io::Result<()> {
 
 fn tls_listener(
     listener: &barbican_config::StaticListener,
-) -> io::Result<Option<barbican_tls::TlsAcceptor>> {
+) -> io::Result<Option<barbican_tls::Listener>> {
     barbican_tls::listener(listener).map_err(io::Error::other)
 }
 

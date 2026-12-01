@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-pub use tls::TlsVersions;
+pub use tls::{TlsCipher, TlsIdentity, TlsPolicy, TlsVersions};
 
 use crate::compatibility::{Diagnostic, Severity};
 use crate::routing::{Matcher, Names, StaticServer};
@@ -36,7 +36,7 @@ pub struct StaticListener {
     /// Local address including port.
     pub listen: SocketAddr,
     /// Absolute certificate chain and key paths in virtual server order on a TLS socket.
-    pub tls: Vec<(PathBuf, PathBuf)>,
+    pub tls: Vec<TlsIdentity>,
     /// Require a PROXY protocol preamble on every connection.
     pub proxy_protocol: bool,
     /// Enabled TLS versions from the default virtual server on this socket.
@@ -290,11 +290,19 @@ pub(crate) fn compile_optional(
     let children = block(http)?;
     state.maps = crate::HttpMaps::compile(children)?;
     state.groups = crate::upstream::groups(children, &state.maps)?;
-    let http_tls = tls::versions(children, TlsVersions::Both, &mut state.warnings)?;
+    let http_tls = TlsPolicy::compile(children, &TlsPolicy::default(), &mut state.warnings)?;
     let mut http_files = settings(
         children,
         prefix,
-        &[b"server", b"upstream", b"map", b"geo", b"ssl_protocols"],
+        &[
+            b"server",
+            b"upstream",
+            b"map",
+            b"geo",
+            b"ssl_protocols",
+            b"ssl_ciphers",
+            b"ssl_prefer_server_ciphers",
+        ],
         None,
         &mut state,
     )?;
@@ -310,9 +318,8 @@ pub(crate) fn compile_optional(
     let mut files = Vec::new();
     for node in children.iter().filter(|n| n.name.value == b"server") {
         let children = block(node)?;
-        let protocols = tls::versions(children, http_tls, &mut state.warnings)?;
-        let addresses =
-            server_listeners(node, children, protocols, &mut listeners, &mut positions)?;
+        let policy = TlsPolicy::compile(children, &http_tls, &mut state.warnings)?;
+        let addresses = server_listeners(node, children, &policy, &mut listeners, &mut positions)?;
         let primary_name =
             register_listener_names(node, children, &addresses, &mut listeners, &mut name_budget)?;
         let local = settings(
@@ -325,6 +332,8 @@ pub(crate) fn compile_optional(
                 b"ssl_certificate",
                 b"ssl_certificate_key",
                 b"ssl_protocols",
+                b"ssl_ciphers",
+                b"ssl_prefer_server_ciphers",
             ],
             None,
             &mut state,
@@ -404,7 +413,7 @@ fn register_listener_names(
 fn server_listeners(
     node: &Directive,
     children: &[Directive],
-    protocols: TlsVersions,
+    policy: &TlsPolicy,
     listeners: &mut Vec<StaticListener>,
     positions: &mut HashMap<SocketAddr, usize>,
 ) -> Result<Vec<usize>, ConfigError> {
@@ -422,7 +431,7 @@ fn server_listeners(
                 listen,
                 default: None,
                 tls: Vec::new(),
-                tls_versions: protocols,
+                tls_versions: policy.versions,
                 send_buffer: None,
                 listen_backlog: None,
                 proxy_protocol: false,
@@ -442,12 +451,17 @@ fn server_listeners(
                     "use ssl on each declaration of this socket without proxy_protocol",
                 ));
             }
-            endpoint.tls.push(pair.clone().ok_or_else(|| {
+            let (certificate, key) = pair.clone().ok_or_else(|| {
                 error(
                     child,
                     "configure ssl_certificate and ssl_certificate_key in the server",
                 )
-            })?);
+            })?;
+            endpoint.tls.push(TlsIdentity {
+                certificate,
+                key,
+                policy: policy.clone(),
+            });
             encrypted = true;
         } else if !endpoint.tls.is_empty() {
             return Err(error(
@@ -457,7 +471,7 @@ fn server_listeners(
         }
         endpoint.proxy_protocol |= options.proxy_protocol;
         if explicit {
-            endpoint.tls_versions = protocols;
+            endpoint.tls_versions = policy.versions;
             set_once(&mut endpoint.default, endpoint.servers.len(), child)?;
         }
         if options.send_buffer.is_some() || options.backlog.is_some() {

@@ -11,7 +11,7 @@ use tokio_rustls::rustls::{
     self, ServerConfig,
     pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
 };
-pub use tokio_rustls::{TlsAcceptor, server::TlsStream};
+pub use tokio_rustls::server::TlsStream;
 use zeroize::Zeroizing;
 
 /// Failure to load public certificates or their associated private key.
@@ -62,62 +62,98 @@ fn certificate(cert: &Path, key: &Path) -> Result<Arc<rustls::sign::CertifiedKey
     Ok(Arc::new(certified))
 }
 
-struct Certificates {
+/// Complete handshake settings indexed by the same server names used for HTTP routing.
+pub struct Listener {
     names: barbican_config::StaticListener,
-    keys: Vec<Arc<rustls::sign::CertifiedKey>>,
+    servers: Vec<Arc<ServerConfig>>,
 }
 
-impl std::fmt::Debug for Certificates {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Certificates")
-            .field("count", &self.keys.len())
-            .finish_non_exhaustive()
-    }
-}
-
-impl rustls::server::ResolvesServerCert for Certificates {
-    fn resolve(
+impl Listener {
+    /// Negotiate TLS using the client's requested virtual server.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid handshake or bounded name lookup failure.
+    pub async fn accept(
         &self,
-        hello: rustls::server::ClientHello<'_>,
-    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
-        let name = hello
+        stream: tokio::net::TcpStream,
+    ) -> io::Result<TlsStream<tokio::net::TcpStream>> {
+        let start =
+            tokio_rustls::LazyConfigAcceptor::new(rustls::server::Acceptor::default(), stream)
+                .await?;
+        let name = start
+            .client_hello()
             .server_name()
             .map(|name| name.trim_end_matches('.').to_ascii_lowercase());
-        let index = self.names.server_index(name.as_deref()).ok()?;
-        self.keys.get(index).cloned()
+        let index = self
+            .names
+            .server_index(name.as_deref())
+            .map_err(io::Error::other)?;
+        let config = self
+            .servers
+            .get(index)
+            .ok_or_else(|| io::Error::other("missing TLS virtual server"))?;
+        start.into_stream(Arc::clone(config)).await
     }
 }
 
-/// Prepare an HTTP/1.1 TLS 1.2/1.3 endpoint and verify each configured certificate/key pair.
-///
-/// # Errors
-/// Returns an error before publication if a chain or key cannot be loaded.
-pub fn listener(endpoint: &barbican_config::StaticListener) -> Result<Option<TlsAcceptor>, Error> {
-    let Some((first, _)) = endpoint.tls.first() else {
-        return Ok(None);
-    };
-    let keys = endpoint
-        .tls
-        .iter()
-        .map(|(cert, key)| certificate(cert, key))
-        .collect::<Result<Vec<_>, _>>()?;
-    let resolver = Certificates {
-        names: endpoint.clone(),
-        keys,
-    };
+fn suite(cipher: barbican_config::TlsCipher) -> rustls::SupportedCipherSuite {
+    use barbican_config::TlsCipher as C;
+    use rustls::crypto::aws_lc_rs::cipher_suite as aws;
+    match cipher {
+        C::EcdsaAes128 => aws::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+        C::EcdsaAes256 => aws::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+        C::EcdsaChacha => aws::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
+        C::RsaAes128 => aws::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
+        C::RsaAes256 => aws::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+        C::RsaChacha => aws::TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
+    }
+}
+
+fn server(
+    identity: &barbican_config::TlsIdentity,
+    versions: barbican_config::TlsVersions,
+) -> Result<Arc<ServerConfig>, Error> {
+    let key = certificate(&identity.certificate, &identity.key)?;
+    let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+    if !identity.policy.ciphers.is_empty() {
+        provider
+            .cipher_suites
+            .retain(|suite| suite.version() == &rustls::version::TLS13);
+        provider
+            .cipher_suites
+            .extend(identity.policy.ciphers.iter().copied().map(suite));
+    }
     let v12 = [&rustls::version::TLS12];
     let v13 = [&rustls::version::TLS13];
-    let mut config = ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::aws_lc_rs::default_provider(),
-    ))
-    .with_protocol_versions(match endpoint.tls_versions {
-        barbican_config::TlsVersions::V12 => &v12,
-        barbican_config::TlsVersions::V13 => &v13,
-        barbican_config::TlsVersions::Both => rustls::DEFAULT_VERSIONS,
-    })
-    .map_err(|_| Error::Invalid(first.clone()))?
-    .with_no_client_auth()
-    .with_cert_resolver(Arc::new(resolver));
+    let mut config = ServerConfig::builder_with_provider(Arc::new(provider))
+        .with_protocol_versions(match versions {
+            barbican_config::TlsVersions::V12 => &v12,
+            barbican_config::TlsVersions::V13 => &v13,
+            barbican_config::TlsVersions::Both => rustls::DEFAULT_VERSIONS,
+        })
+        .map_err(|_| Error::Invalid(identity.certificate.clone()))?
+        .with_no_client_auth()
+        .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(key)));
+    config.ignore_client_order = identity.policy.prefer_server;
     config.alpn_protocols.push(b"http/1.1".to_vec());
-    Ok(Some(TlsAcceptor::from(Arc::new(config))))
+    Ok(Arc::new(config))
+}
+
+/// Prepare all certificates and policies before publishing the listener.
+///
+/// # Errors
+/// Returns an error if any configured certificate, key or protocol policy is invalid.
+pub fn listener(endpoint: &barbican_config::StaticListener) -> Result<Option<Listener>, Error> {
+    if endpoint.tls.is_empty() {
+        return Ok(None);
+    }
+    let servers = endpoint
+        .tls
+        .iter()
+        .map(|id| server(id, endpoint.tls_versions))
+        .collect::<Result<_, _>>()?;
+    Ok(Some(Listener {
+        names: endpoint.clone(),
+        servers,
+    }))
 }

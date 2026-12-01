@@ -189,6 +189,8 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "set_real_ip_from",
             "ssl_certificate",
             "ssl_certificate_key",
+            "ssl_ciphers",
+            "ssl_prefer_server_ciphers",
             "ssl_protocols",
             "try_files",
             "types",

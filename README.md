@@ -83,6 +83,8 @@ Multiple virtual servers can share a TLS socket. Specify `ssl` on each declarati
 
 Set `ssl_protocols TLSv1.3;` in `http` or the default server to require TLS 1.3. The default permits TLS 1.2 and 1.3. The [protocol comparison](tests/compat/tls_protocols.py) checks negotiation with and without SNI.
 
+For TLS 1.2, `ssl_ciphers` accepts explicit ECDHE-ECDSA and ECDHE-RSA suites using AES-128-GCM, AES-256-GCM or ChaCha20-Poly1305. Set `ssl_prefer_server_ciphers on;` to use the configured order. Both directives inherit from `http` and can be overridden per SNI server. [Cipher comparison](tests/compat/tls_ciphers.py)
+
 After renewing a certificate, use `-s reload` to publish the new pair. Both servers finished a 1 MiB download over the old connection, and both retained the last valid certificate when a later reload supplied a mismatched key. [Rotation test](tests/compat/tls_reload.py)
 
 Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against local Pebble with Barbican serving the challenges. The same Certbot client revoked the renewed certificate. [ACME integration test](tests/acme/certbot_webroot.py)

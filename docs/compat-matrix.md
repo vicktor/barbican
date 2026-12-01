@@ -115,10 +115,10 @@ Startup always validates the complete serving configuration.
 | `split_clients` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_certificate` | Supported within the stated scope | One absolute PEM chain per server on a TLS loopback listener; SNI selects the certificate. |
 | `ssl_certificate_key` | Supported within the stated scope | One matching absolute PEM key path in the same server. |
-| `ssl_ciphers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `ssl_ciphers` | Supported within the stated scope | Explicit colon-separated TLS 1.2 ECDHE RSA/ECDSA AES-GCM and ChaCha20-Poly1305 suite names, inherited from http or overridden per server. |
 | `ssl_client_certificate` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_dhparam` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `ssl_prefer_server_ciphers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `ssl_prefer_server_ciphers` | Supported within the stated scope | Select server or client cipher order on the TLS virtual server. |
 | `ssl_preread` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `ssl_protocols` | Supported within the stated scope | TLSv1.2 and TLSv1.3 at http or server scope. The socket default server controls version negotiation. |
 | `ssl_session_cache` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

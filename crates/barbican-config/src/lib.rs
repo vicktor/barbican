@@ -52,4 +52,7 @@ pub use lexer::{Token, TokenKind, lex};
 pub use loader::{LoadedConfig, load, load_with_globals};
 pub use parser::{parse, parse_with_limits};
 pub use routing::StaticServer;
-pub use static_config::{StaticConfig, StaticFiles, StaticListener, TlsVersions, compile_static};
+pub use static_config::{
+    StaticConfig, StaticFiles, StaticListener, TlsCipher, TlsIdentity, TlsPolicy, TlsVersions,
+    compile_static,
+};

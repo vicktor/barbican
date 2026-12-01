@@ -153,6 +153,7 @@ dependencies = [
  "barbican-config",
  "rustix",
  "thiserror",
+ "tokio",
  "tokio-rustls",
  "zeroize",
 ]

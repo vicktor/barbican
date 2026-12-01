@@ -119,6 +119,8 @@ Certbot 5.10.0 completed issuance, forced renewal and revocation against Pebble 
 
 The first implemented administration command, `history`, reads approved v1 manifests without opening snapshot contents. Its CLI tests cover JSON output, missing stores, incompatible records and symlinks.
 
+The cipher comparison passed 18 TLS handshakes across ECDSA and RSA keys with per-SNI TLS 1.2 suite selection, client/server ordering, refusal without a common suite, and independent TLS 1.3 negotiation.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

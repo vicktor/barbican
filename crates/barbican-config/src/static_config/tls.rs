@@ -16,6 +16,109 @@ pub enum TlsVersions {
     Both,
 }
 
+/// Approved TLS 1.2 ECDHE/AEAD suites, in administrator-specified order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TlsCipher {
+    /// ECDSA with AES-128-GCM.
+    EcdsaAes128,
+    /// ECDSA with AES-256-GCM.
+    EcdsaAes256,
+    /// ECDSA with ChaCha20-Poly1305.
+    EcdsaChacha,
+    /// RSA with AES-128-GCM.
+    RsaAes128,
+    /// RSA with AES-256-GCM.
+    RsaAes256,
+    /// RSA with ChaCha20-Poly1305.
+    RsaChacha,
+}
+
+/// Handshake policy inherited from http and overridden per virtual server.
+#[derive(Clone, Debug)]
+pub struct TlsPolicy {
+    /// Effective protocol versions.
+    pub versions: TlsVersions,
+    /// Approved TLS 1.2 suites; an empty table uses the provider defaults.
+    pub ciphers: Vec<TlsCipher>,
+    /// Prefer the server's cipher order.
+    pub prefer_server: bool,
+}
+
+impl Default for TlsPolicy {
+    fn default() -> Self {
+        Self {
+            versions: TlsVersions::Both,
+            ciphers: Vec::new(),
+            prefer_server: false,
+        }
+    }
+}
+
+impl TlsPolicy {
+    pub(super) fn compile(
+        nodes: &[Directive],
+        parent: &Self,
+        warnings: &mut Vec<Diagnostic>,
+    ) -> Result<Self, ConfigError> {
+        let mut ciphers = None;
+        let mut prefer = None;
+        for node in nodes {
+            match node.name.value.as_slice() {
+                b"ssl_ciphers" => {
+                    let mut list = Vec::new();
+                    for name in argument(node)?.split(|b| *b == b':') {
+                        let cipher = match name {
+                            b"ECDHE-ECDSA-AES128-GCM-SHA256" => TlsCipher::EcdsaAes128,
+                            b"ECDHE-ECDSA-AES256-GCM-SHA384" => TlsCipher::EcdsaAes256,
+                            b"ECDHE-ECDSA-CHACHA20-POLY1305" => TlsCipher::EcdsaChacha,
+                            b"ECDHE-RSA-AES128-GCM-SHA256" => TlsCipher::RsaAes128,
+                            b"ECDHE-RSA-AES256-GCM-SHA384" => TlsCipher::RsaAes256,
+                            b"ECDHE-RSA-CHACHA20-POLY1305" => TlsCipher::RsaChacha,
+                            _ => {
+                                return Err(error(
+                                    node,
+                                    "use an explicit colon-separated list of supported ECDHE AES-GCM or CHACHA20-POLY1305 suite names",
+                                ));
+                            }
+                        };
+                        if !list.contains(&cipher) {
+                            list.push(cipher);
+                        }
+                    }
+                    set_once(&mut ciphers, list, node)?;
+                }
+                b"ssl_prefer_server_ciphers" => {
+                    let value = match argument(node)? {
+                        b"on" => true,
+                        b"off" => false,
+                        _ => {
+                            return Err(error(node, "specify ssl_prefer_server_ciphers on or off"));
+                        }
+                    };
+                    set_once(&mut prefer, value, node)?;
+                }
+                _ => {}
+            }
+        }
+        Ok(Self {
+            versions: versions(nodes, parent.versions, warnings)?,
+            ciphers: ciphers.unwrap_or_else(|| parent.ciphers.clone()),
+            prefer_server: prefer.unwrap_or(parent.prefer_server),
+        })
+    }
+}
+
+/// A virtual server's certificate material and handshake policy.
+#[derive(Clone, Debug)]
+pub struct TlsIdentity {
+    /// PEM certificate chain.
+    pub certificate: PathBuf,
+    /// PEM private key.
+    pub key: PathBuf,
+    /// Local and inherited policy.
+    pub policy: TlsPolicy,
+}
+
 pub(super) fn versions(
     nodes: &[Directive],
     inherited: TlsVersions,
