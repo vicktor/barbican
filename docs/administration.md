@@ -101,6 +101,13 @@ barbican site new app.example.test --type php --https off \
   --php-fpm unix:/run/php/php-fpm.sock --aliases www.app.example.test --dry-run
 ```
 
+For Laravel, use `--type laravel --root /srv/my-project`. The template sets
+the document root to `/srv/my-project/public`, forwards application routes
+to `index.php` with their query string, and rejects other PHP entry points
+and dotfiles. Both PHP templates accept an absolute socket path with or
+without the `unix:` prefix. Defaults are `/var/www/DOMAIN` for the project
+root and `/run/php/php8.4-fpm.sock` for PHP-FPM.
+
 Omit `--dry-run` to install the site. The preview shows the added lines and
 relative enable link. `--json` returns the action, diff and transaction ID.
 The command accepts `-p`, `-c`, `--state-dir` and `--socket`. The application must

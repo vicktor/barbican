@@ -207,6 +207,11 @@ nginx retained the p50 lead. [FastCGI keepalive measurements](../benches/results
 Phase 5 remains open. The first `site new` milestone installs HTTP PHP sites through the journal and verifies their primary and alias hosts after reload. The same template served front-controller and PATH_INFO requests under nginx and Barbican on macOS. A failed pool probe restored the previous configuration. Creation also rejects a root that would expose private state, loaded configuration or configured TLS keys. [Integration test](../tests/admin/php_site.py)
 Read-only `site list` and `site show` distinguish enabled, disabled, generated and unmanaged configurations. Offline Pebble issuance, renewal and rollback now also exercise the same-name Debian enable link. [ACME integration](../tests/acme/managed_certificates.py)
 
+The Laravel HTTP template passed against nginx and Barbican on the Mac with
+Laravel 13.44.1 and PHP-FPM 8.6.0. A real route received its path parameter
+and query string, the static asset matched, and other PHP entry points and
+dotfiles returned 404. CI uses the dependency-free front-controller fixture.
+
 The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
 site templates with automatic HTTPS and nginx configuration validation.
 

@@ -13,6 +13,7 @@ use tokio::runtime::Runtime;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(super) struct New {
+    app: sites::PhpApp,
     names: Vec<String>,
     root: PathBuf,
     pool: String,
@@ -66,15 +67,16 @@ impl New {
         let (state, socket) = crate::managed::administration_paths();
         let mut current = Self {
             names: Vec::new(),
-            root: PathBuf::new(),
-            pool: String::new(),
+            app: sites::PhpApp::Php,
+            root: Path::new("/var/www").join(&names[0]),
+            pool: "/run/php/php8.4-fpm.sock".into(),
             listen: SocketAddr::from(([127, 0, 0, 1], 80)),
             socket,
             state,
             dry: false,
             json: false,
         };
-        let mut php = false;
+        let mut typed = false;
         let mut plaintext = false;
         while let Some(flag) = args.next() {
             let mut value = || {
@@ -84,10 +86,12 @@ impl New {
             };
             match flag.to_str() {
                 Some("--type") => {
-                    if value()? != "php" {
-                        return Err("supported site type: php".into());
-                    }
-                    php = true;
+                    current.app = match value()?.to_str() {
+                        Some("php") => sites::PhpApp::Php,
+                        Some("laravel") => sites::PhpApp::Laravel,
+                        _ => return Err("supported site types: php, laravel".into()),
+                    };
+                    typed = true;
                 }
                 Some("--https") => {
                     if value()? != "off" {
@@ -122,10 +126,13 @@ impl New {
                 _ => return Err("unsupported site new option".into()),
             }
         }
-        if !php || !plaintext || current.pool.is_empty() || current.root.as_os_str().is_empty() {
+        if !typed || !plaintext {
             return Err(
-                "use site new DOMAIN --type php --https off --root PATH --php-fpm ENDPOINT".into(),
+                "use site new DOMAIN --type php|laravel --https off [--root PATH] [--php-fpm ENDPOINT]".into(),
             );
+        }
+        if matches!(current.app, sites::PhpApp::Laravel) {
+            current.root.push("public");
         }
         current.names = names;
         Ok(current)
@@ -239,7 +246,7 @@ fn preflight(opts: &Options, req: &New) -> Result<barbican_config::StaticConfig>
 }
 
 pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
-    let text = sites::php(&req.names, &req.root, req.listen, &req.pool)?;
+    let text = sites::php(req.app, &req.names, &req.root, req.listen, &req.pool)?;
     let name = &req.names[0];
     let filename = format!("{name}.conf");
     let available = Path::new("sites-available").join(&filename);

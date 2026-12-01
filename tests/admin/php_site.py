@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from http.client import HTTPConnection
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -30,6 +31,22 @@ def exercise(args):
         for folder in ('sites-available', 'sites-enabled', 'logs', 'fallback', 'php root'):
             (base / folder).mkdir()
         (base / 'fallback/index.html').write_text('fallback')
+        laravel = base / 'framework'
+        if args.laravel_project:
+            shutil.copytree(args.laravel_project, laravel, ignore=shutil.ignore_patterns('.git', '.env', 'node_modules'))
+            (laravel / '.env').write_text("APP_ENV=testing\nAPP_DEBUG=false\n"
+                "APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n"
+                "SESSION_DRIVER=array\nCACHE_STORE=array\nQUEUE_CONNECTION=sync\n")
+            with (laravel / 'routes/web.php').open('a') as routes:
+                routes.write("\n\\Illuminate\\Support\\Facades\\Route::get('/catalog/{id}', "
+                             "fn (string $id) => response('item-'.$id.'|'.request()->query('q')));\n")
+        else:
+            (laravel / 'public').mkdir(parents=True)
+            (laravel / 'public/index.php').write_text("<?php echo str_starts_with($_SERVER['REQUEST_URI'], "
+                "'/catalog/42?') ? 'item-42|'.$_GET['q'] : 'home';")
+        (laravel / 'public/asset.txt').write_text('public')
+        (laravel / 'public/other.php').write_text("<?php echo 'unintended script';")
+        (laravel / 'public/.private').write_text('hidden')
         app = base / 'php root'
         (app / 'index.php').write_text("<?php echo $_SERVER['QUERY_STRING'].'|'.($_SERVER['PATH_INFO']??'').'|'.file_get_contents('php://input');")
         (app / 'secret.PHP').write_text('private source')
@@ -43,6 +60,10 @@ def exercise(args):
         def new(name='php.test', address=None):
             return ['site', 'new', name, '--type', 'php', '--https', 'off', '--root', str(app),
                     '--listen', f'127.0.0.1:{listen}', '--php-fpm', 'unix:' + str(address or endpoint), '--json']
+        framework = new('framework.test')
+        framework[framework.index('--type') + 1] = 'laravel'
+        framework[framework.index('--root') + 1] = str(laravel)
+        framework[framework.index('--php-fpm') + 1] = str(endpoint)
         available = base / 'sites-available/php.test.conf'
         link = base / 'sites-enabled/php.test.conf'
         args_new = new() + ['--aliases', 'www.php.test']
@@ -69,6 +90,10 @@ def exercise(args):
             assert request('php.test','/missing.php')[0] == 404
             assert request('php.test','/secret.PHP')[0] == 404
             assert request('before.test','/') == (200,b'fallback')
+            assert request('framework.test','/catalog/42?q=green') == (200,b'item-42|green')
+            assert request('framework.test','/asset.txt') == (200,b'public')
+            for path in ('/other.php','/.private','/.env'):
+                assert request('framework.test',path)[0] == 404, path
         web = [args.barbican,*common]
         from unittest.mock import patch
         with patch.dict(os.environ, env), running(web, listen):
@@ -80,6 +105,7 @@ def exercise(args):
             assert cli('site','show','PHP.TEST','--json') == row
             assert cli(*args_new)['action'] == 'unchanged'
             assert len(list((state/'history').iterdir())) == 1
+            assert cli(*framework)['action'] == 'created'
             check_app()
             cli(*new('broken.test', base/'unavailable'),ok=False)
             assert not (base/'sites-enabled/broken.test.conf').is_symlink()
@@ -106,4 +132,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for tool in ('barbican','nginx','php-fpm'):
         parser.add_argument('--'+tool,required=True,type=Path)
+    parser.add_argument('--laravel-project', type=Path, help='also run a disposable copy of a Composer-installed Laravel application')
     exercise(parser.parse_args())
