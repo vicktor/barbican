@@ -19,10 +19,19 @@ def run(binary):
         (base / "public").mkdir()
         assets = base / "alias-assets"
         assets.mkdir(mode=0o755)
+        private = base / "accounts"
+        private.mkdir(mode=0o700)
+        users = private / "users"
+        # This marker must never be copied into a diagnostic.
+        marker = b"private-account-fixture"
+        users.write_bytes(marker)
+        users.chmod(0o640)
+        selected = base / "selected"
+        selected.symlink_to(private, target_is_directory=True)
         conf = base / "main.conf"
         (http,) = ports(1)
         conf.write_text(
-            f"pid logs/server.pid; error_log stderr; events {{}} http {{ access_log off; server {{ listen 127.0.0.1:{http}; root public; location /assets/ {{ alias alias-assets/; }} }} }}"
+            f"pid logs/server.pid; error_log stderr; events {{}} http {{ access_log off; server {{ listen 127.0.0.1:{http}; root public; auth_basic Staff; auth_basic_user_file selected/users; location /assets/ {{ alias alias-assets/; }} }} }}"
         )
         config = ["-p", str(base) + "/", "-c", conf]
         state = base / "state"
@@ -47,6 +56,37 @@ def run(binary):
             healthy = doctor(True)
             assert healthy["control"]["status"] == "ok" and healthy["listener"]["status"] == "ok"
             assert healthy["certificate"]["status"] == "info"
+            def password_check(status, ok):
+                result = subprocess.run([binary, "doctor", *config, "--json"], env=env, capture_output=True, timeout=10)
+                assert marker not in result.stdout + result.stderr and (result.returncode == 0) == ok
+                rows = [r for r in json.loads(result.stdout)["checks"] if r["check"] == "auth_basic_user_file"]
+                assert len(rows) == 1 and rows[0]["status"] == status, rows
+                return rows[0]["detail"]
+
+            password_check("ok", True)
+            users.chmod(0o644)
+            password_check("warning", True)
+            users.chmod(0o666)
+            password_check("error", False)
+            assert users.read_bytes() == marker and users.stat().st_mode & 0o777 == 0o666
+            users.chmod(0o640)
+            (assets / "users").write_bytes(marker)
+            (assets / "users").chmod(0o600)
+            selected.unlink()
+            selected.symlink_to(assets, target_is_directory=True)
+            assert "inside a configured document root or alias" in password_check("error", False)
+            selected.unlink()
+            selected.symlink_to(private, target_is_directory=True)
+            link = private / "saved"
+            users.rename(link)
+            password_check("error", False)
+            users.symlink_to(link)
+            password_check("error", False)
+            users.unlink()
+            os.link(link, users)
+            password_check("error", False)
+            link.unlink()
+            password_check("ok", True)
             def directory_rows(ok):
                 result = subprocess.run([binary, "doctor", *config, "--json"], env=env, capture_output=True, timeout=10)
                 assert result.returncode == (0 if ok else 1)
@@ -83,7 +123,7 @@ def run(binary):
         assert not (base / "logs/server.pid").exists()
         conf.write_bytes(before)
         print(
-            "Doctor verified content and alias directory modes, service health, state permissions and pending recovery."
+            "Doctor verified htpasswd placement and modes, content directories, service health and pending recovery."
         )
 
 

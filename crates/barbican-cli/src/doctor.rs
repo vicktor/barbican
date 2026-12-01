@@ -154,6 +154,59 @@ fn content_directories(config: &StaticConfig, checks: &mut Vec<Check>) {
     }
 }
 
+fn password_files(config: &StaticConfig, checks: &mut Vec<Check>) {
+    let files: BTreeSet<_> = config
+        .files()
+        .iter()
+        .filter_map(|f| f.basic_auth.as_ref().map(|a| &a.file))
+        .collect();
+    if files.is_empty() {
+        return;
+    }
+    let roots: BTreeSet<_> = config
+        .files()
+        .iter()
+        .filter_map(|f| f.root.as_deref())
+        .collect();
+    let roots: Vec<_> = roots.into_iter().map(Path::canonicalize).collect();
+    for path in files {
+        let (level, detail) = match fs::symlink_metadata(path) {
+            Err(e) => ("error", e.to_string()),
+            Ok(m) if !m.is_file() || m.nlink() != 1 => (
+                "error",
+                "expected a regular single-link password file".into(),
+            ),
+            Ok(m) => match path.canonicalize() {
+                Err(e) => ("error", e.to_string()),
+                Ok(p) if roots.iter().flatten().any(|r| p.starts_with(r)) => (
+                    "error",
+                    "password file is inside a configured document root or alias".into(),
+                ),
+                Ok(_) if m.mode() & 0o002 != 0 => {
+                    ("error", "other users can write the password file".into())
+                }
+                Ok(_) if m.mode() & 0o024 != 0 => {
+                    ("warning", "review group write or other read access".into())
+                }
+                Ok(_) if roots.iter().any(Result::is_err) => (
+                    "warning",
+                    "could not resolve all document roots and aliases".into(),
+                ),
+                Ok(_) => (
+                    "ok",
+                    "outside configured content, group and other write and other read bits clear"
+                        .into(),
+                ),
+            },
+        };
+        checks.push(Check::new(
+            "auth_basic_user_file",
+            level,
+            format!("{}: {detail}", path.display()),
+        ));
+    }
+}
+
 fn certificates(
     config: &StaticConfig,
     prefix: &Path,
@@ -284,6 +337,7 @@ fn configuration(opts: &Options, req: &Request, checks: &mut Vec<Check>) -> Resu
         }
     }
     content_directories(&config, checks);
+    password_files(&config, checks);
     let service = local_service(&config, req, checks);
     let uid = service.as_ref().map(|(_, uid)| *uid);
     let identities: BTreeSet<_> = config

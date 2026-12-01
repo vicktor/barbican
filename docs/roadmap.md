@@ -377,6 +377,11 @@ configuration, even with other files of that name under the prefix and include
 directory. Both servers preserved the original directive in `-T`. Variable realms
 and legacy hashes are outside the implemented subset. [Basic authentication comparison](../tests/compat/http_basic_auth.py)
 
+The read-only doctor check also detects an htpasswd file located inside a
+served alias through a parent symlink, unsafe Unix modes, missing files and
+unexpected links. It reports metadata without reading account entries.
+[Local diagnostic test](../tests/admin/doctor.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

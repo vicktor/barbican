@@ -525,6 +525,13 @@ UID reported by the kernel on the control connection. Different owners
 produce an error. When the service is unreachable, the check can report
 the on-disk permissions but cannot confirm the live custodian.
 
+The `auth_basic_user_file` check inspects metadata for each effective
+password file. A missing file, a non-regular file, multiple hard links,
+a world-write bit or a file inside any configured content root or alias
+produces an error. Group write or world read produces a warning. A parent
+directory symlink is resolved when checking the file's location. The check
+reads no usernames or hashes and does not change permissions.
+
 The `content_directory_mode` check reports each configured document root
 and alias base once. A missing path, a final symlink or a world-write bit
 produces an error. A group-write bit produces a warning for review against the
