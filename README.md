@@ -44,6 +44,8 @@ comparison](docs/validation.md#websocket-upgrade-reference) exchanged
 fragmented text, binary frames and ping/pong, then completed the WebSocket
 close handshake during `-s quit`. Both servers logged 76,842 tunneled bytes.
 
+The [map comparison fixture](docs/validation.md#http-map-reference) records how nginx derives upstream headers from client values.
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.

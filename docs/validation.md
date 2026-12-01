@@ -964,3 +964,14 @@ about 0.45 seconds. After `-s quit` the peers exchanged close frames and
 each daemon exited. Both combined logs counted exactly 76,842 bytes sent
 downstream after the 101 response head.
 [Executable comparison](../tests/compat/proxy_websocket.py)
+
+### HTTP map reference
+
+On macOS and Debian arm64, fourteen requests exercised six nginx 1.28.0
+maps. The origin observed the value of Connection with and without a client
+upgrade, an exact case-insensitive match from an included file, an empty
+key, an absent default, a named regex capture, ordered regexes, a composite
+source, and the result of a second map keyed by the first. Hostname cases
+distinguish an exact name, the longest leading or trailing wildcard, and
+regex fallback. These are origin-observed nginx results for the map work.
+[Executable comparison](../tests/compat/http_map.py)
