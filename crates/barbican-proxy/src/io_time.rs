@@ -12,7 +12,6 @@ use std::{
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
-    net::TcpStream,
     time::{Instant, sleep, sleep_until},
 };
 
@@ -24,7 +23,7 @@ pub(super) struct Progress {
 }
 
 pub(super) struct Socket {
-    pub(super) stream: TcpStream,
+    pub(super) stream: crate::OriginStream,
     pub(super) progress: Arc<Progress>,
 }
 
@@ -35,7 +34,7 @@ impl AsyncRead for Socket {
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
         let before = buf.filled().len();
-        let result = Pin::new(&mut self.stream).poll_read(cx, buf);
+        let result = self.stream.reader().poll_read(cx, buf);
         if matches!(result, Poll::Ready(Ok(()))) {
             self.progress
                 .read
@@ -51,7 +50,7 @@ impl AsyncWrite for Socket {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
-        let result = Pin::new(&mut self.stream).poll_write(cx, buf);
+        let result = self.stream.writer().poll_write(cx, buf);
         if let Poll::Ready(Ok(n)) = result {
             self.progress.written.fetch_add(n, Ordering::Relaxed);
         }
@@ -67,7 +66,7 @@ impl AsyncWrite for Socket {
         cx: &mut Context<'_>,
         buf: &[IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
-        let result = Pin::new(&mut self.stream).poll_write_vectored(cx, buf);
+        let result = self.stream.writer().poll_write_vectored(cx, buf);
         if let Poll::Ready(Ok(n)) = result {
             self.progress.written.fetch_add(n, Ordering::Relaxed);
         }
@@ -75,7 +74,7 @@ impl AsyncWrite for Socket {
     }
 
     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        let result = Pin::new(&mut self.stream).poll_flush(cx);
+        let result = self.stream.writer().poll_flush(cx);
         if matches!(result, Poll::Ready(Ok(()))) {
             self.progress.flushed.store(
                 self.progress.written.load(Ordering::Relaxed),
@@ -86,7 +85,7 @@ impl AsyncWrite for Socket {
     }
 
     fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.stream).poll_shutdown(cx)
+        self.stream.writer().poll_shutdown(cx)
     }
 }
 

@@ -221,6 +221,13 @@ handles relative includes and disabled configurations, preserves operator bytes,
 and rejects a stale editor copy. A failed PHP probe restored the previous file
 and live service. [Editor integration](../tests/admin/site_edit.py)
 
+The Python HTTP template passed against nginx with a local Python application
+over a Unix socket. Both servers preserved the binary POST and forwarded
+headers, completed the WebSocket handshake and exchanged binary frames.
+Direct Unix HTTP origins also matched the default Host, URI replacement and
+missing-socket 502. Five of seven HTTP templates have differential coverage.
+[Application comparison](../tests/admin/http_sites.py)
+
 The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
 site templates with automatic HTTPS and nginx configuration validation.
 

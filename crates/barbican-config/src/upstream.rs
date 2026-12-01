@@ -7,6 +7,8 @@ use std::{collections::HashMap, net::SocketAddr, sync::Arc};
 pub enum Endpoint {
     /// An individual IP address and port.
     Socket(SocketAddr),
+    /// An absolute Unix-domain HTTP socket.
+    Unix(Arc<std::path::Path>),
     /// A named group shared across referring locations.
     Group(Arc<UpstreamGroup>),
 }

@@ -3,8 +3,11 @@
 
 mod cache;
 mod io_time;
+mod socket;
 mod transfer;
 pub use cache::ConnectionCache;
+use socket::Address;
+pub use socket::OriginStream;
 pub use transfer::Transfer;
 
 use http_body_util::Full;
@@ -24,7 +27,7 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 /// One numeric endpoint supplied by the configuration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Origin {
-    address: SocketAddr,
+    address: Address,
     host: HeaderValue,
     version: Version,
     read_timeout: Duration,
@@ -40,6 +43,16 @@ impl Origin {
     /// Set the destination socket and the default nginx upstream Host value.
     #[must_use]
     pub fn new(address: SocketAddr, host: HeaderValue) -> Self {
+        Self::with_address(Address::Tcp(address), host)
+    }
+
+    /// Set a Unix socket and default Host value for a local HTTP origin.
+    #[must_use]
+    pub fn unix(path: Arc<std::path::Path>, host: HeaderValue) -> Self {
+        Self::with_address(Address::Unix(path), host)
+    }
+
+    fn with_address(address: Address, host: HeaderValue) -> Self {
         Self {
             address,
             host,
@@ -248,7 +261,7 @@ impl Origin {
         upgrade: bool,
     ) -> Result<Response<Transfer>, ProxyError> {
         let cached = match cache {
-            Some(cache) => timeout(DEFAULT_TIMEOUT, cache.take(self.address))
+            Some(cache) => timeout(DEFAULT_TIMEOUT, cache.take(&self.address))
                 .await
                 .map_err(|_| ProxyError::ConnectTimeout)?,
             None => None,
@@ -256,7 +269,7 @@ impl Origin {
         let mut reused = cached.is_some();
         let mut live = match cached {
             Some(live) => live,
-            None => cache::Live::connect(self.address, self.connect_timeout).await?,
+            None => cache::Live::connect(&self.address, self.connect_timeout).await?,
         };
         let mut timers = io_time::Timeouts::new(self.send_timeout, self.read_timeout);
         let response = loop {
@@ -272,7 +285,7 @@ impl Origin {
                     // Hyper returns the entire request only when it was never written.
                     if reused && let Some(unsent) = error.take_message() {
                         req = unsent;
-                        live = cache::Live::connect(self.address, self.connect_timeout).await?;
+                        live = cache::Live::connect(&self.address, self.connect_timeout).await?;
                         timers = io_time::Timeouts::new(self.send_timeout, self.read_timeout);
                         reused = false;
                     } else {
@@ -324,7 +337,7 @@ impl Origin {
         Ok(Response::from_parts(
             parts,
             Transfer {
-                address: self.address,
+                address: self.address.clone(),
                 live,
                 timers,
                 incoming,

@@ -1,12 +1,12 @@
 //! An active exchange owns its origin socket until EOF or cancellation.
+use crate::{Address, OriginStream};
 use crate::{ConnectionCache, ProxyError, cache::Live, io_time::Timeouts};
 use http_body_util::BodyExt;
 use hyper::body::{Body, Bytes, Incoming};
-use std::net::SocketAddr;
 
 /// A response body which reads upstream only when its downstream consumer asks.
 pub struct Transfer {
-    pub(super) address: SocketAddr,
+    pub(super) address: Address,
     pub(super) live: Live,
     pub(super) incoming: Incoming,
     pub(super) timers: Timeouts,
@@ -23,7 +23,7 @@ impl Transfer {
     ///
     /// # Errors
     /// The origin did not negotiate a WebSocket switch.
-    pub fn into_websocket(self) -> Result<(tokio::net::TcpStream, Bytes), ProxyError> {
+    pub fn into_websocket(self) -> Result<(OriginStream, Bytes), ProxyError> {
         if self.switching {
             Ok(self.live.driver.into_socket())
         } else {

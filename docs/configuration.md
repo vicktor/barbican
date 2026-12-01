@@ -400,7 +400,14 @@ log destinations must be distinct, including `.oldbin`.
 
 ## Literal HTTP reverse proxy
 
-A location may forward to a numeric HTTP endpoint. The server still needs
+A location may forward to a numeric HTTP endpoint or a literal Unix socket.
+For example, `proxy_pass http://unix:/run/app/http.sock;` preserves the
+request target and uses `localhost` as the default upstream Host. In a prefix
+location, `proxy_pass http://unix:/run/app/http.sock:/api/;` replaces the
+matched path prefix with `/api/`. A WebSocket upgrade uses the same socket.
+[Unix HTTP and WebSocket comparison](../tests/admin/http_sites.py)
+
+The server still needs
 an explicit root for its static fallback. For example, with the gallery
 configuration and a local application on port 9000, add this to its server
 block. A request to `/api/items?limit=2` reaches the application as

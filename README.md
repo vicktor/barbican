@@ -10,7 +10,7 @@ Debian 13 (x86_64/aarch64), with macOS supported for development.
 **Pre-alpha.** Barbican serves static files and proxies HTTP on configurable loopback listeners. HTTPS supports HTTP/1.1 and HTTP/2. The static server, HTTP reverse proxy and phase 4 certificate lifecycle have passed their acceptance gates on the documented configurations. [Static results](docs/validation.md#phase-2-acceptance) · [Proxy results](docs/validation.md#phase-3-acceptance) · [TLS and ACME results](docs/validation.md#phase-4-acceptance)
 
 Barbican serves HTTP reverse-proxy locations with numeric upstream
-addresses and configurable upstream HTTP/1.0 or HTTP/1.1. The nginx comparison covers prefix replacement, binary POST,
+addresses or literal Unix sockets and configurable upstream HTTP/1.0 or HTTP/1.1. The nginx comparison covers prefix replacement, binary POST,
 request header overrides, response filtering, duplicate cookies, frontend keep-alive, redirect rewriting, origin error interception and configured gateway error pages. [Configuration example](docs/configuration.md#literal-http-reverse-proxy) ·
 [Proxy verification](docs/validation.md#http-reverse-proxy-reference)
 
@@ -18,7 +18,7 @@ Barbican serves PHP directly through a local PHP-FPM pool. Use an absolute Unix 
 
 A running local daemon can install PHP and Laravel virtual hosts with `barbican site new DOMAIN --type php --https off` or `--type laravel`. The Laravel template serves the project’s public directory and routes application requests through its front controller. The command previews the config and enable link, checks that document roots exclude private configuration and state, records the changes in history, reloads the daemon and probes the application. Use `site list` and `site show DOMAIN` to inspect activation on disk. Use `site edit DOMAIN --dry-run` to preview an editor change. Editing, enabling, disabling and removing managed sites support journaled rollback. Certificate issuance and renewal preserve the site’s enable link. [PHP site creation](docs/administration.md#create-a-php-site)
 
-The site CLI also generates HTTP reverse-proxy and permanent redirect configurations and verifies them after reload. [Proxy and redirect sites](docs/administration.md#create-a-proxy-or-redirect-site)
+The site CLI also generates HTTP reverse-proxy, Python and permanent redirect configurations. A Python application can receive HTTP and WebSocket traffic over a Unix socket or TCP. [Proxy and redirect sites](docs/administration.md#create-a-proxy-or-redirect-site)
 
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
 and keyed `hash` with optional consistent placement. Peer settings include

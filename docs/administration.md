@@ -143,6 +143,12 @@ Use `site new api.example.test --type proxy --upstream 127.0.0.1:8000
 an existing root for the server configuration. The proxy preserves the request
 target and body and sets Host, X-Forwarded-For and X-Forwarded-Proto.
 
+Use `site new app.example.test --type python --https off --root /srv/app/public
+--upstream /run/myapp/http.sock` for a Python HTTP application with WebSocket
+upgrades. Start the application first so the post-reload probe can reach it.
+Both Python and proxy sites accept a Unix socket path or numeric TCP endpoint.
+The Python template adds the HTTP Upgrade and Connection headers for WebSocket.
+
 Use `site new old.example.test --type redirect --upstream https://new.example.test
 --https off` for a permanent 308 redirect that retains the original path and
 query. A literal DNS origin may include a nonzero port. Both site types accept

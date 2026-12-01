@@ -500,7 +500,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "proxy_pass",
-        "Literal HTTP origins with numeric IP addresses or named upstream groups in locations. Optional literal replacement paths in prefix and exact locations. Bounded buffered exchanges, fixed-length request bodies.",
+        "Literal HTTP origins with numeric IP addresses, absolute Unix sockets or named TCP upstream groups in locations. Optional literal replacement paths in prefix and exact locations. Bounded buffered exchanges, fixed-length request bodies.",
     ),
     (
         "user",

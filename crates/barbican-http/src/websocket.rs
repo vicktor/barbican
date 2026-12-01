@@ -4,12 +4,11 @@ use hyper::body::Bytes;
 use std::{io, time::Duration};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
-    net::TcpStream,
     time::timeout,
 };
 
 pub(super) struct Tunnel {
-    socket: TcpStream,
+    socket: barbican_proxy::OriginStream,
     prefix: Bytes,
     peer: Option<Lease>,
     read_timeout: Duration,
@@ -18,7 +17,7 @@ pub(super) struct Tunnel {
 
 impl Tunnel {
     pub(super) fn new(
-        socket: TcpStream,
+        socket: barbican_proxy::OriginStream,
         prefix: Bytes,
         peer: Option<Lease>,
         pass: &barbican_config::ProxyPass,
@@ -39,11 +38,24 @@ impl Tunnel {
         sent: &mut usize,
     ) -> io::Result<()> {
         let (client_read, client_write) = client.halves();
-        let (origin_read, origin_write) = self.socket.split();
         let mut uploaded = 0;
-        let result = tokio::select! {
-            result = pump(origin_read, client_write, &self.prefix, Some(self.read_timeout), RESPONSE_TIMEOUT, sent) => result,
-            result = pump(client_read, origin_write, pending, None, self.send_timeout, &mut uploaded) => result,
+        macro_rules! relay_pair {
+            ($read:expr, $write:expr) => {
+                tokio::select! {
+                    result = pump($read, client_write, &self.prefix, Some(self.read_timeout), RESPONSE_TIMEOUT, sent) => result,
+                    result = pump(client_read, $write, pending, None, self.send_timeout, &mut uploaded) => result,
+                }
+            };
+        }
+        let result = match &mut self.socket {
+            barbican_proxy::OriginStream::Tcp(s) => {
+                let (read, write) = s.split();
+                relay_pair!(read, write)
+            }
+            barbican_proxy::OriginStream::Unix(s) => {
+                let (read, write) = s.split();
+                relay_pair!(read, write)
+            }
         };
         if let Some(peer) = &mut self.peer {
             peer.completed(true);

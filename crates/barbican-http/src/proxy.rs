@@ -71,8 +71,8 @@ impl Upstream {
             .or_insert(HeaderValue::from_static("Barbican"));
         (response, if intercept { self.resume } else { None })
     }
-    fn origin(&self, addr: std::net::SocketAddr) -> Origin {
-        let origin = Origin::new(addr, self.pass.host.clone())
+    fn origin(&self, target: Origin) -> Origin {
+        let origin = target
             .allow_websocket(self.parts.version == Version::HTTP_11)
             .connect_timeout(self.pass.connect_timeout)
             .send_timeout(self.pass.send_timeout)
@@ -85,6 +85,18 @@ impl Upstream {
             origin.http11()
         } else {
             origin
+        }
+    }
+
+    fn direct_origin(&self) -> Option<Origin> {
+        match &self.pass.endpoint {
+            barbican_config::Endpoint::Socket(address) => {
+                Some(Origin::new(*address, self.pass.host.clone()))
+            }
+            barbican_config::Endpoint::Unix(path) => {
+                Some(Origin::unix(Arc::clone(path), self.pass.host.clone()))
+            }
+            barbican_config::Endpoint::Group(_) => None,
         }
     }
 
@@ -106,8 +118,8 @@ impl Upstream {
             .extensions
             .get::<tokio::sync::watch::Sender<bool>>()
             .cloned();
-        if let barbican_config::Endpoint::Socket(address) = self.pass.endpoint {
-            let mut origin = self.origin(address);
+        if let Some(target) = self.direct_origin() {
+            let mut origin = self.origin(target);
             origin.set_headers(std::mem::take(&mut self.overrides));
             let response = origin
                 .open(
@@ -140,7 +152,7 @@ impl Upstream {
             self.pass.next_upstream_timeout,
         );
         while let Some(mut peer) = pool.select(&mut attempts) {
-            let mut origin = self.origin(peer.address());
+            let mut origin = self.origin(Origin::new(peer.address(), self.pass.host.clone()));
             origin.set_headers(self.overrides.clone());
             let response = origin
                 .open(
@@ -252,7 +264,7 @@ pub(super) fn request_options(
             Balance::Hash { key, .. } => key.as_slice(),
             _ => &[],
         },
-        Endpoint::Socket(_) => &[],
+        Endpoint::Socket(_) | Endpoint::Unix(_) => &[],
     };
     if fragments.is_empty() && pass.request_headers.is_empty() {
         return Ok((fields, key));

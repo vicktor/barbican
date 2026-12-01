@@ -44,6 +44,8 @@ pub enum Kind {
     Laravel,
     /// Forward HTTP requests to a fixed TCP endpoint.
     Proxy,
+    /// Serve an HTTP application with WebSocket upgrades.
+    Python,
     /// Redirect to a fixed HTTP or HTTPS origin.
     Redirect,
 }
@@ -113,21 +115,43 @@ pub fn render(
         ));
     }
     let root = literal_path(root)?;
-    if app == Kind::Proxy {
-        let addr = destination
-            .parse::<SocketAddr>()
-            .ok()
-            .filter(|a| a.port() != 0)
-            .ok_or(Error::Invalid(
-                "specify a fixed numeric HTTP origin address and port",
-            ))?;
-        return Ok(format!(
-            include_str!("templates/proxy.conf.in"),
-            listen = listen,
-            names = names,
-            root = root,
-            addr = addr
-        ));
+    if matches!(app, Kind::Proxy | Kind::Python) {
+        let local = destination.strip_prefix("unix:").unwrap_or(destination);
+        let addr = if local.starts_with('/') {
+            let path = literal_path(Path::new(local))?;
+            if path.contains([':', '?', '#', '@'])
+                || std::os::unix::net::SocketAddr::from_pathname(path).is_err()
+            {
+                return Err(Error::Invalid("invalid HTTP upstream socket path"));
+            }
+            format!(r#""http://unix:{path}""#)
+        } else {
+            let tcp = destination
+                .parse::<SocketAddr>()
+                .ok()
+                .filter(|a| a.port() != 0)
+                .ok_or(Error::Invalid(
+                    "specify an HTTP origin address and port or absolute Unix socket",
+                ))?;
+            format!("http://{tcp}")
+        };
+        return Ok(if app == Kind::Python {
+            format!(
+                include_str!("templates/python.conf.in"),
+                listen = listen,
+                names = names,
+                root = root,
+                addr = addr
+            )
+        } else {
+            format!(
+                include_str!("templates/proxy.conf.in"),
+                listen = listen,
+                names = names,
+                root = root,
+                addr = addr
+            )
+        });
     }
     php(app, &names, root, listen, destination)
 }

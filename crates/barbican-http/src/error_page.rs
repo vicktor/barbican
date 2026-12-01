@@ -171,7 +171,8 @@ impl Routes {
                         });
                         return Err(Backend::Http(Box::new(crate::proxy::Upstream {
                             pool: match &pass.endpoint {
-                                barbican_config::Endpoint::Socket(_) => None,
+                                barbican_config::Endpoint::Socket(_)
+                                | barbican_config::Endpoint::Unix(_) => None,
                                 barbican_config::Endpoint::Group(group) => {
                                     self.pools.get(&group.name).cloned()
                                 }

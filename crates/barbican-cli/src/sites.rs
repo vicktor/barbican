@@ -99,10 +99,12 @@ impl New {
                         Some("php") => sites::Kind::Php,
                         Some("laravel") => sites::Kind::Laravel,
                         Some("proxy") => sites::Kind::Proxy,
+                        Some("python") => sites::Kind::Python,
                         Some("redirect") => sites::Kind::Redirect,
                         _ => {
                             return Err(
-                                "supported site types: php, laravel, proxy, redirect".into()
+                                "supported site types: php, laravel, python, proxy, redirect"
+                                    .into(),
                             );
                         }
                     };
@@ -149,7 +151,7 @@ impl New {
         }
         if !typed || !plaintext {
             return Err(
-                "use site new DOMAIN --type php|laravel|proxy|redirect --https off [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
+                "use site new DOMAIN --type php|laravel|python|proxy|redirect --https off [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
             );
         }
         let php = matches!(current.app, sites::Kind::Php | sites::Kind::Laravel);

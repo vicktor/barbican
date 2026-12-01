@@ -137,7 +137,7 @@ impl ProxyPass {
         let invalid = || {
             error(
                 node,
-                "use http:// followed by a named upstream or numeric IP, optional IP port and optional literal URI path",
+                "use http:// followed by a named upstream, numeric IP or unix:/absolute/socket, with an optional literal URI path",
             )
         };
         let value = std::str::from_utf8(value)
@@ -147,34 +147,7 @@ impl ProxyPass {
         if value.contains(['$', '@', '?', '#']) {
             return Err(invalid());
         }
-        let split = value.find('/').unwrap_or(value.len());
-        let (authority, replacement) = value.split_at(split);
-        let parsed: Authority = authority.parse().map_err(|_| invalid())?;
-        let (endpoint, host) = if groups.local.contains_key(&authority.to_ascii_lowercase())
-            && !groups.tcp.contains_key(&authority.to_ascii_lowercase())
-        {
-            return Err(invalid());
-        } else if let Some(group) = groups.tcp.get(&authority.to_ascii_lowercase()) {
-            (
-                crate::Endpoint::Group(Arc::clone(group)),
-                HeaderValue::from_str(authority).map_err(|_| invalid())?,
-            )
-        } else {
-            let ip: IpAddr = parsed
-                .host()
-                .trim_start_matches('[')
-                .trim_end_matches(']')
-                .parse()
-                .map_err(|_| invalid())?;
-            let port = if parsed.host() == authority {
-                80
-            } else {
-                parsed.port_u16().filter(|n| *n != 0).ok_or_else(invalid)?
-            };
-            let host = HeaderValue::from_str(if port == 80 { parsed.host() } else { authority })
-                .map_err(|_| invalid())?;
-            (crate::Endpoint::Socket(SocketAddr::new(ip, port)), host)
-        };
+        let (endpoint, host, replacement) = destination(value, groups, &invalid)?;
         let replacement = if replacement.is_empty() {
             None
         } else {
@@ -232,6 +205,57 @@ impl ProxyPass {
             replacement,
         })
     }
+}
+
+fn destination<'a>(
+    value: &'a str,
+    groups: &crate::upstream::Groups,
+    invalid: &impl Fn() -> ConfigError,
+) -> Result<(crate::Endpoint, HeaderValue, &'a str), ConfigError> {
+    if let Some(unix) = value.strip_prefix("unix:") {
+        let (path, replacement) = unix.split_once(':').unwrap_or((unix, ""));
+        if !path.starts_with('/')
+            || path.bytes().any(|b| b.is_ascii_control())
+            || !replacement.is_empty() && !replacement.starts_with('/')
+            || std::os::unix::net::SocketAddr::from_pathname(path).is_err()
+        {
+            return Err(invalid());
+        }
+        return Ok((
+            crate::Endpoint::Unix(std::path::Path::new(path).into()),
+            HeaderValue::from_static("localhost"),
+            replacement,
+        ));
+    }
+    let split = value.find('/').unwrap_or(value.len());
+    let (authority, replacement) = value.split_at(split);
+    let parsed: Authority = authority.parse().map_err(|_| invalid())?;
+    let (endpoint, host) = if groups.local.contains_key(&authority.to_ascii_lowercase())
+        && !groups.tcp.contains_key(&authority.to_ascii_lowercase())
+    {
+        return Err(invalid());
+    } else if let Some(group) = groups.tcp.get(&authority.to_ascii_lowercase()) {
+        (
+            crate::Endpoint::Group(Arc::clone(group)),
+            HeaderValue::from_str(authority).map_err(|_| invalid())?,
+        )
+    } else {
+        let ip: IpAddr = parsed
+            .host()
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .parse()
+            .map_err(|_| invalid())?;
+        let port = if parsed.host() == authority {
+            80
+        } else {
+            parsed.port_u16().filter(|n| *n != 0).ok_or_else(invalid)?
+        };
+        let host = HeaderValue::from_str(if port == 80 { parsed.host() } else { authority })
+            .map_err(|_| invalid())?;
+        (crate::Endpoint::Socket(SocketAddr::new(ip, port)), host)
+    };
+    Ok((endpoint, host, replacement))
 }
 
 pub(crate) fn add_response_header(

@@ -1,6 +1,6 @@
 //! Idle HTTP/1 connections owned by one serving generation and upstream group.
 use crate::{
-    ProxyError,
+    Address, OriginStream, ProxyError,
     io_time::{Progress, Socket},
 };
 use http_body_util::Full;
@@ -9,12 +9,10 @@ use hyper_util::rt::TokioIo;
 use std::{
     collections::VecDeque,
     future::Future,
-    net::SocketAddr,
     sync::{Arc, Mutex},
     time::Duration,
 };
 use tokio::{
-    net::TcpStream,
     sync::oneshot,
     time::{Instant, sleep, timeout},
 };
@@ -27,7 +25,7 @@ pub(super) struct Driver {
 }
 
 impl Driver {
-    pub(super) fn into_socket(self) -> (TcpStream, Bytes) {
+    pub(super) fn into_socket(self) -> (OriginStream, Bytes) {
         let parts = self.connection.into_parts();
         (parts.io.into_inner().stream, parts.read_buf)
     }
@@ -56,12 +54,9 @@ pub(super) struct Live {
 }
 
 impl Live {
-    pub(super) async fn connect(
-        address: SocketAddr,
-        interval: Duration,
-    ) -> Result<Self, ProxyError> {
+    pub(super) async fn connect(address: &Address, interval: Duration) -> Result<Self, ProxyError> {
         let created = Instant::now();
-        let stream = timeout(interval, TcpStream::connect(address))
+        let stream = timeout(interval, address.connect())
             .await
             .map_err(|_| ProxyError::ConnectTimeout)??;
         let progress = Arc::<Progress>::default();
@@ -88,7 +83,7 @@ impl Live {
 }
 
 struct Idle {
-    address: SocketAddr,
+    address: Address,
     checkout: oneshot::Sender<oneshot::Sender<Live>>,
 }
 
@@ -115,11 +110,11 @@ impl ConnectionCache {
         }
     }
 
-    pub(super) async fn take(&self, address: SocketAddr) -> Option<Live> {
+    pub(super) async fn take(&self, address: &Address) -> Option<Live> {
         loop {
             let entry = {
                 let mut entries = self.entries.lock().ok()?;
-                let index = entries.iter().position(|e| e.address == address)?;
+                let index = entries.iter().position(|e| &e.address == address)?;
                 entries.remove(index)?
             };
             let (send, receive) = oneshot::channel();
@@ -132,7 +127,7 @@ impl ConnectionCache {
         }
     }
 
-    pub(super) fn put(&self, address: SocketAddr, mut live: Live) {
+    pub(super) fn put(&self, address: Address, mut live: Live) {
         live.requests += 1;
         if live.driver.finished
             || live.client.is_closed()
