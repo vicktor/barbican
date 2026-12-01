@@ -111,3 +111,24 @@ starts it with the same configuration, and measures all six server orders at
 each concurrency. The JSON includes CPU model fields, both binary digests,
 the nginx ratio and the candidate/control ratio. Locally, mount a compatible
 Linux executable into the container and pass its path with `--control`.
+
+## PHP-FPM throughput on macOS
+
+Build a release Barbican executable and run the following command from the
+repository root with Go, Python 3, PHP-FPM and the reference nginx installed.
+
+```sh
+python3 -B benches/php/measure.py --nginx /path/to/nginx --php-fpm /path/to/php-fpm > php-results.json
+```
+
+The runner uses temporary loopback ports and one Unix socket. Both servers run
+the repository's PHP example from the same directory through the same 16-child
+pool. nginx has 16 verified workers. This leaves the interactive example's
+ports free. Each HTTP/1.1 client opens and warms its keep-alive connection before
+timing, then issues one GET at a time. Six paired rounds alternate server order
+at each concurrency. Each round measures 32,768 requests per server. The client
+compares every successful body with the verified JSON and counts HTTP errors by
+status. Transport failures or incorrect bodies abort the run. Throughput counts
+successful responses only. Latency runs until the full successful body is read.
+
+[Recorded PHP results](results/2026-12-01-m4-max-php-fpm.md)

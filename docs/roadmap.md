@@ -190,6 +190,10 @@ The same configuration served the same PHP application through nginx and
 Barbican over a Unix socket and loopback TCP. The tests cover the Debian PHP
 snippet, front controllers and HTTP/2 POST. [PHP-FPM verification](validation.md#direct-php-fpm)
 
+The initial PHP benchmark on the M4 Max measured about 29,000–30,000 successful
+requests/s for Barbican. nginx delivered more successful requests/s at all three
+loads and returned 502 for 19.39% at 256 connections. [Measured PHP results](../benches/results/2026-12-01-m4-max-php-fpm.md)
+
 Phase 5 remains open. Next is the PHP site template for `barbican site new`.
 The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
 site templates with automatic HTTPS and nginx configuration validation.
