@@ -68,7 +68,7 @@ worker_connections check context, argument count, duplicates and integer range
 before emitting ignored notices. A malformed header is located at the semicolon
 or opening brace, including when it appears on another line.
 Rows inside map, geo and types are data. The static compiler interprets types
-rows as MIME mappings. The map and geo modules remain pending. Arguments are omitted from compatibility diagnostics
+rows as MIME mappings. HTTP maps can supply proxy request headers. The geo module remains pending. Arguments are omitted from compatibility diagnostics
 to avoid printing credentials. -T intentionally exposes configuration contents,
 as nginx does, and should not be published for secret-bearing configurations.
 
@@ -654,5 +654,34 @@ tunnel closes. An origin read uses `proxy_read_timeout`, a blocked write
 to the origin uses `proxy_send_timeout`, and the ordinary frontend write
 deadline applies to a blocked client. A graceful quit drains active tunnels.
 The combined log records 101 and the bytes relayed to the client after the
-upgrade. The fixed Connection override above works with current releases;
-map-derived Connection values remain pending.
+upgrade.
+
+### HTTP maps for upstream headers
+
+Declare a map in the HTTP block. Use its variable as the value of a
+`proxy_set_header` in the proxy location. For example, the following map
+selects `close` for a missing Upgrade field and `upgrade` when it is present.
+
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+```
+
+Use `proxy_set_header Connection $connection_upgrade;` alongside
+`proxy_set_header Upgrade $http_upgrade;`. A mapped Connection value must be
+empty, `close` or `upgrade`. Other expansions produce a 400 before forwarding.
+
+Sources and results can combine literals, proxy request variables and other
+maps. Lookup first checks exact keys without regard to ASCII case.
+With an initial `hostnames;` line, leading wildcard masks precede trailing
+wildcard masks, and the longest mask within each group wins. Next come
+`~` and `~*` expressions in file order, then `default` or an empty result.
+Regex results can use their own named and numbered captures. An empty
+header result suppresses the field. Included files use the same row syntax.
+
+Map evaluation is lazy and cached during upstream request construction.
+The supported limits are 64 maps, 32 regexes per map, 16 nested evaluations
+and 8 KiB per expanded source. The upstream header budget also applies.
+Volatile maps and captures exported to other directives remain pending.

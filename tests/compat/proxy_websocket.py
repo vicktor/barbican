@@ -111,6 +111,7 @@ def exercise(binary, name):
         (base / "site.conf").write_text(f"""
 events {{}}
 http {{
+    map $http_upgrade $connection_upgrade {{ default upgrade; '' close; }}
     upstream sockets {{ server {address} max_conns=1; keepalive 2; }}
     server {{
         listen 127.0.0.1:{port}; root html;
@@ -127,7 +128,7 @@ http {{
             proxy_pass http://sockets/;
             proxy_http_version 1.1;
             proxy_set_header Upgrade $http_upgrade;
-            proxy_set_header Connection upgrade;
+            proxy_set_header Connection $connection_upgrade;
         }}
     }}
 }}

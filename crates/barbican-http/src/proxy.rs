@@ -234,6 +234,7 @@ pub(super) fn target(
 }
 
 pub(super) fn request_options(
+    maps: &barbican_config::HttpMaps,
     pass: &ProxyPass,
     route: &RouteState<'_>,
     parts: &Parts,
@@ -253,7 +254,7 @@ pub(super) fn request_options(
     }
     let path = route.path.normalized();
     let original = parts.uri.path_and_query().map_or("/", |v| v.as_str());
-    let expand = |source: &ProxyHeaderValue, budget: usize| -> Result<Vec<u8>, StatusCode> {
+    let builtin = |source: &ProxyHeaderValue, budget: usize| -> Result<Vec<u8>, StatusCode> {
         let peer = || {
             parts
                 .extensions
@@ -272,6 +273,7 @@ pub(super) fn request_options(
                     budget,
                 )
                 .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?,
+            ProxyHeaderValue::Map(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
             ProxyHeaderValue::Origin => pass.host.as_bytes().to_vec(),
             ProxyHeaderValue::Remote => peer()?.into_bytes(),
             ProxyHeaderValue::BinaryRemote => match parts
@@ -307,9 +309,10 @@ pub(super) fn request_options(
             }
         })
     };
+    let mut session = maps.session();
     for fragment in fragments {
         let room = 8192 - key.len();
-        let value = expand(fragment, room)?;
+        let value = session.expand(fragment, room, &builtin)?;
         if value.len() > room {
             return Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
         }
@@ -317,10 +320,17 @@ pub(super) fn request_options(
     }
     let mut budget = 8192_usize;
     for declaration in pass.request_headers.iter() {
-        let value = expand(&declaration.value, budget)?;
+        let value = session.expand(&declaration.value, budget, &builtin)?;
         budget = budget
             .checked_sub(value.len() + declaration.name.as_str().len())
             .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?;
+        if declaration.name == hyper::header::CONNECTION
+            && !value.is_empty()
+            && !value.eq_ignore_ascii_case(b"close")
+            && !value.eq_ignore_ascii_case(b"upgrade")
+        {
+            return Err(StatusCode::BAD_REQUEST);
+        }
         let value = HeaderValue::from_bytes(&value).map_err(|_| StatusCode::BAD_REQUEST)?;
         fields.append(declaration.name.clone(), value);
     }

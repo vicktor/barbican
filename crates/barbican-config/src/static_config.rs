@@ -14,6 +14,8 @@ use crate::{ConfigError, Directive, ast::initial_span, compatibility};
 /// Compiled HTTP listeners, virtual servers and their shared file policies.
 #[derive(Debug, Clone)]
 pub struct StaticConfig {
+    /// Compiled HTTP map variables.
+    pub maps: crate::HttpMaps,
     /// Main-context destinations for daemon lifecycle diagnostics.
     pub daemon_logs: Arc<Vec<crate::ErrorLog>>,
     /// Requested Unix user and group. The default group has the same name as the user.
@@ -187,6 +189,7 @@ pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig
 
 #[derive(Default)]
 struct CompileState {
+    maps: crate::HttpMaps,
     temp_paths: HashMap<PathBuf, Vec<usize>>,
     groups: crate::upstream::Groups,
     warnings: Vec<Diagnostic>,
@@ -266,11 +269,12 @@ pub(crate) fn compile_optional(
         return Ok(None);
     };
     let children = block(http)?;
+    state.maps = crate::HttpMaps::compile(children)?;
     state.groups = crate::upstream::groups(children)?;
     let mut http_files = settings(
         children,
         prefix,
-        &[b"server", b"upstream"],
+        &[b"server", b"upstream", b"map"],
         None,
         &mut state,
     )?;
@@ -317,6 +321,7 @@ pub(crate) fn compile_optional(
         return Err(error(http, "add a server block inside http"));
     }
     Ok(Some(StaticConfig {
+        maps: state.maps,
         daemon_logs,
         user,
         pid_path,
@@ -730,6 +735,8 @@ fn settings(
                 } else {
                     logging_off = true;
                 }
+            } else if node.name.value == b"proxy_set_header" {
+                crate::proxy_header::add(&mut files.proxy_set, node, &state.maps)?;
             } else if node.name.value == b"types" {
                 let table = files.types.get_or_insert_with(Arc::default);
                 add_types(node, Arc::make_mut(table), &mut state.warnings)?;
@@ -937,7 +944,6 @@ impl FileSettings {
             b"proxy_pass_header" => {
                 crate::proxy_pass::add_response_header(&mut self.proxy_allow, node, argument(node)?)
             }
-            b"proxy_set_header" => crate::proxy_header::add(&mut self.proxy_set, node),
             b"proxy_redirect" => crate::proxy_pass::add_redirect(
                 &mut self.proxy_redirects,
                 self.proxy_pass.as_ref(),

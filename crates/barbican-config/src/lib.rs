@@ -15,6 +15,8 @@ mod lexer;
 mod loader;
 mod parser;
 pub use error_page::{ErrorPage, ErrorStatus};
+mod http_map;
+pub use http_map::{HttpMaps, MapSession};
 mod proxy_header;
 pub use proxy_header::{ProxyHeader, ProxyHeaderValue};
 mod proxy_temp;

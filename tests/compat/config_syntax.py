@@ -183,6 +183,9 @@ def main():
                 # The upstream directive is implemented for TCP peers. This fixture uses Unix sockets.
                 assert message.startswith(b'"server": use server with a numeric IP and port'), message
                 assert b'retain nginx for other configurations' in message, message
+            elif case == 'websocket/nginx.conf':
+                assert message.startswith(b'"listen": use a numeric loopback IP and an explicit port'), message
+                assert b'retain nginx for other configurations' in message, message
             else:
                 assert b'unsupported directive semantics' in message and b'retain nginx for serving' in message, (
                     case, message)
@@ -191,6 +194,8 @@ def main():
             assert 1 <= line <= len(reported_path.read_bytes().splitlines()), (case, filename, line)
             if case == 'fastapi/nginx.conf':
                 assert b'server unix:' in reported_path.read_bytes().splitlines()[line - 1]
+            if case == 'websocket/nginx.conf':
+                assert b'listen 8080;' in reported_path.read_bytes().splitlines()[line - 1]
             results.append({'case': f'{case} (strict)', 'outcome': 'unsupported semantics rejected with location and alternative'})
     print(json.dumps({'reference': subprocess.run([nginx, '-v'], capture_output=True, check=True).stderr.decode().strip(),
                       'passed': len(results), 'results': results}, indent=2))

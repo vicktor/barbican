@@ -143,6 +143,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "least_conn",
             "listen",
             "location",
+            "map",
             "pid",
             "proxy_buffering",
             "proxy_buffers",

@@ -190,6 +190,20 @@ fn visit(
             continue;
         }
         let ignored = matches!(name, b"worker_processes" | b"worker_connections");
+        if name == b"map" {
+            if parent != Some(b"http") {
+                output.push(Diagnostic {
+                    severity: if lenient {
+                        Severity::Warning
+                    } else {
+                        Severity::Error
+                    },
+                    message: "use map only inside http".into(),
+                    span: node.name.span.clone(),
+                });
+            }
+            continue;
+        }
         if name == b"types" {
             if !matches!(parent, Some(b"http" | b"server" | b"location")) {
                 output.push(Diagnostic {
@@ -245,7 +259,7 @@ fn visit(
         if let Some(children) = &node.children {
             // These blocks contain arbitrary data keys, not directive names.
             // Their semantics are rejected above; do not mislabel rows unknown.
-            if !matches!(name, b"map" | b"geo") {
+            if name != b"geo" {
                 visit(children, Some(name), lenient, output)?;
             }
         }
@@ -317,6 +331,10 @@ pub fn markdown() -> String {
 }
 
 const STATIC_RULES: &[(&str, &str)] = &[
+    (
+        "map",
+        "HTTP maps read by proxy_set_header: composite source, exact keys, hostname masks, ordered PCRE2 expressions with row-local captures, default and chained variables.",
+    ),
     (
         "hash",
         "Weighted key hashing or consistent hashing in a named HTTP upstream. Keys combine literals and supported request variables. Empty keys use weighted round robin.",
@@ -399,7 +417,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "proxy_set_header",
-        "Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Explicit Upgrade websocket or $http_upgrade and Connection upgrade enable negotiated WebSocket tunnels over HTTP/1.1. Framing remains reserved.",
+        "Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports whole HTTP map variables, static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Explicit Upgrade websocket or $http_upgrade and Connection upgrade enable negotiated WebSocket tunnels over HTTP/1.1. Framing remains reserved.",
     ),
     (
         "proxy_hide_header",
@@ -495,4 +513,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex rewrite if set client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn map geo real_ip_header set_real_ip_from stub_status proxy_cache* proxy_ssl_* fastcgi_pass fastcgi_param fastcgi_index fastcgi_split_path_info fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param ssl_certificate ssl_certificate_key ssl_protocols ssl_ciphers ssl_prefer_server_ciphers ssl_session_cache ssl_session_timeout ssl_session_tickets ssl_stapling ssl_stapling_verify ssl_trusted_certificate ssl_client_certificate ssl_verify_client ssl_dhparam stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_acme barbican_acme_email barbican_sandbox barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env autoindex rewrite if set client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn geo real_ip_header set_real_ip_from stub_status proxy_cache* proxy_ssl_* fastcgi_pass fastcgi_param fastcgi_index fastcgi_split_path_info fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param ssl_certificate ssl_certificate_key ssl_protocols ssl_ciphers ssl_prefer_server_ciphers ssl_session_cache ssl_session_timeout ssl_session_tickets ssl_stapling ssl_stapling_verify ssl_trusted_certificate ssl_client_certificate ssl_verify_client ssl_dhparam stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_acme barbican_acme_email barbican_sandbox barbican_security_headers barbican_connect_allow";

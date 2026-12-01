@@ -86,7 +86,7 @@ Both daemons passed the [response buffering comparison](validation.md#origin-res
 
 HTTP/1.1 WebSocket tunnels passed the [paired comparison](validation.md#websocket-upgrade-reference) for handshake and rejection, cached-origin upgrade, bidirectional frames, upstream occupancy, idle timeout, byte accounting and graceful shutdown.
 
-The [HTTP map reference](validation.md#http-map-reference) measures values received by the origin, including the Connection header used in the WebSocket corpus.
+HTTP maps now supply upstream request headers. The [paired map comparison](validation.md#http-map-reference) covers exact, wildcard and regex selection, includes, captures, chaining and empty fields. The WebSocket comparison also uses a mapped Connection header.
 
 ## Release requirements
 

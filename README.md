@@ -44,7 +44,9 @@ comparison](docs/validation.md#websocket-upgrade-reference) exchanged
 fragmented text, binary frames and ping/pong, then completed the WebSocket
 close handshake during `-s quit`. Both servers logged 76,842 tunneled bytes.
 
-The [map comparison fixture](docs/validation.md#http-map-reference) records how nginx derives upstream headers from client values.
+Use `map` in the HTTP block to derive upstream headers, including the WebSocket
+`Connection` field. Fourteen requests through six maps produced the same
+origin headers on both servers. [Map comparison](docs/validation.md#http-map-reference)
 
 ## Try it locally
 

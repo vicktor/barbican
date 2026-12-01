@@ -17,6 +17,8 @@ pub struct ProxyHeader {
 pub enum ProxyHeaderValue {
     /// Literal bytes and existing request variables such as `$host` and `$scheme`.
     Expression(PathExpression),
+    /// Index of a variable declared by an HTTP map.
+    Map(usize),
     /// Original client header selected with `$http_name`.
     Client(HeaderName),
     /// Configured upstream authority in `$proxy_host`.
@@ -34,6 +36,7 @@ pub enum ProxyHeaderValue {
 pub(crate) fn add(
     list: &mut Option<Arc<Vec<ProxyHeader>>>,
     node: &Directive,
+    maps: &crate::HttpMaps,
 ) -> Result<(), ConfigError> {
     let [key, word] = node.arguments.as_slice() else {
         return Err(error(node, "specify proxy_set_header NAME VALUE"));
@@ -44,6 +47,7 @@ pub(crate) fn add(
     let name = HeaderName::from_bytes(&key.value)
         .map_err(|_| error(node, "use a literal HTTP request field name"))?;
     let bytes = word.value.as_slice();
+    let mapped = maps.variable(bytes);
     if matches!(
         name.as_str(),
         "content-length"
@@ -56,7 +60,8 @@ pub(crate) fn add(
     ) || (name.as_str() == "connection"
         && !(bytes.is_empty()
             || bytes.eq_ignore_ascii_case(b"close")
-            || bytes.eq_ignore_ascii_case(b"upgrade")))
+            || bytes.eq_ignore_ascii_case(b"upgrade")
+            || mapped.is_some()))
         || (name.as_str() == "upgrade"
             && !(bytes.is_empty()
                 || bytes.eq_ignore_ascii_case(b"websocket")
@@ -69,7 +74,10 @@ pub(crate) fn add(
     }
     HeaderValue::from_bytes(bytes)
         .map_err(|_| error(node, "use a valid single-line header value"))?;
-    let value = ProxyHeaderValue::compile(node, bytes)?;
+    let value = match mapped {
+        Some(i) => ProxyHeaderValue::Map(i),
+        None => ProxyHeaderValue::compile(node, bytes)?,
+    };
     let fields = Arc::make_mut(list.get_or_insert_with(Arc::default));
     if fields.len() >= 64 {
         return Err(error(

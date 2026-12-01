@@ -5,7 +5,11 @@ use std::collections::HashMap;
 use crate::{ConfigError, Directive, static_config::error};
 use pcre2::bytes::{Regex, RegexBuilder};
 
-fn regex(node: &Directive, pattern: &[u8], caseless: bool) -> Result<Regex, ConfigError> {
+pub(crate) fn regex(
+    node: &Directive,
+    pattern: &[u8],
+    caseless: bool,
+) -> Result<Regex, ConfigError> {
     let source = std::str::from_utf8(pattern)
         .ok()
         .filter(|s| !s.is_empty() && s.len() <= 4096)
@@ -50,6 +54,15 @@ impl Names {
             ));
             return Ok(());
         }
+        self.add_literal(node, name, server)
+    }
+
+    pub(crate) fn add_literal(
+        &mut self,
+        node: &Directive,
+        name: &[u8],
+        server: usize,
+    ) -> Result<(), ConfigError> {
         let name = std::str::from_utf8(name)
             .map_err(|_| error(node, "use ASCII or punycode server names"))?
             .to_ascii_lowercase();

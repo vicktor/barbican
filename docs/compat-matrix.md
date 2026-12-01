@@ -68,7 +68,7 @@ Startup always validates the complete serving configuration.
 | `log_format` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `lua_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `mail` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `map` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `map` | Supported within the stated scope | HTTP maps read by proxy_set_header: composite source, exact keys, hostname masks, ordered PCRE2 expressions with row-local captures, default and chained variables. |
 | `master_process` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `mirror` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `open_file_cache` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -91,7 +91,7 @@ Startup always validates the complete serving configuration.
 | `proxy_read_timeout` | Supported within the stated scope | Timeout for complete upstream headers, then between body reads. Inherited across http, server and location. |
 | `proxy_redirect` | Supported within the stated scope | Rewrite origin Location and Refresh with default mapping, off, or ordered literal prefix/replacement pairs in http, server and location. |
 | `proxy_send_timeout` | Supported within the stated scope | Interval between writes while sending an origin request. Defaults to 60 seconds. Inherited across http, server and location. |
-| `proxy_set_header` | Supported within the stated scope | Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Explicit Upgrade websocket or $http_upgrade and Connection upgrade enable negotiated WebSocket tunnels over HTTP/1.1. Framing remains reserved. |
+| `proxy_set_header` | Supported within the stated scope | Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports whole HTTP map variables, static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Explicit Upgrade websocket or $http_upgrade and Connection upgrade enable negotiated WebSocket tunnels over HTTP/1.1. Framing remains reserved. |
 | `proxy_ssl_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_temp_path` | Supported within the stated scope | Temporary directory relative to prefix or absolute, optionally with one to three numeric directory levels. |
 | `proxy_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

@@ -1,0 +1,330 @@
+//! Compile HTTP map variables and evaluate only values read by a request.
+use crate::{ConfigError, Directive, ProxyHeaderValue, routing, static_config::error};
+use http::StatusCode;
+use pcre2::bytes::{Captures, Regex};
+use std::collections::HashMap;
+
+#[derive(Clone, Debug)]
+enum Part {
+    Variable(ProxyHeaderValue),
+    Capture(usize),
+}
+
+type Expression = Vec<Part>;
+
+/// HTTP map declarations shared by a configuration generation.
+#[derive(Clone, Debug, Default)]
+pub struct HttpMaps {
+    names: HashMap<Vec<u8>, usize>,
+    tables: Vec<Table>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Table {
+    source: Expression,
+    exact: HashMap<Vec<u8>, usize>,
+    hosts: Option<routing::Names>,
+    patterns: Vec<(Regex, usize)>,
+    values: Vec<Expression>,
+    default: Option<usize>,
+}
+
+fn identifier(name: &[u8]) -> bool {
+    !name.is_empty() && name.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'_')
+}
+
+pub(crate) fn fragments<'a>(
+    node: &Directive,
+    mut bytes: &'a [u8],
+) -> Result<Vec<&'a [u8]>, ConfigError> {
+    let mut parts = Vec::new();
+    while !bytes.is_empty() {
+        if parts.len() >= 128 {
+            return Err(error(node, "use at most 128 fragments per expression"));
+        }
+        let end = if bytes.starts_with(b"${") {
+            bytes
+                .iter()
+                .position(|b| *b == b'}')
+                .ok_or_else(|| error(node, "close the braced variable name"))?
+                + 1
+        } else if bytes.starts_with(b"$") {
+            1 + bytes[1..]
+                .iter()
+                .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+                .count()
+        } else {
+            bytes.iter().position(|b| *b == b'$').unwrap_or(bytes.len())
+        };
+        parts.push(&bytes[..end]);
+        bytes = &bytes[end..];
+    }
+    Ok(parts)
+}
+
+impl HttpMaps {
+    pub(crate) fn compile(nodes: &[Directive]) -> Result<Self, ConfigError> {
+        let mut maps = Self::default();
+        let mut sources = Vec::new();
+        for node in nodes.iter().filter(|n| n.name.value == b"map") {
+            let [source, dest] = node.arguments.as_slice() else {
+                return Err(error(node, "use map SOURCE $variable with a table block"));
+            };
+            let name = dest
+                .value
+                .strip_prefix(b"$")
+                .filter(|v| identifier(v) && !v[0].is_ascii_digit())
+                .ok_or_else(|| error(node, "use a named output variable for map"))?
+                .to_ascii_lowercase();
+            if sources.len() >= 64
+                || ProxyHeaderValue::compile(node, &dest.value.to_ascii_lowercase()).is_ok()
+                || maps.names.insert(name, sources.len()).is_some()
+            {
+                return Err(error(
+                    node,
+                    "declare up to 64 distinct map variables with unused names",
+                ));
+            }
+            sources.push((node, source));
+        }
+        for (node, source) in sources {
+            let mut table = Table {
+                source: maps.expression(node, &source.value, None)?,
+                ..Table::default()
+            };
+            for row in node
+                .children
+                .as_ref()
+                .ok_or_else(|| error(node, "provide a map block"))?
+            {
+                table.add(&maps, row)?;
+            }
+            maps.tables.push(table);
+        }
+        Ok(maps)
+    }
+
+    pub(crate) fn variable(&self, bytes: &[u8]) -> Option<usize> {
+        let name = bytes
+            .strip_prefix(b"${")
+            .and_then(|b| b.strip_suffix(b"}"))
+            .or_else(|| bytes.strip_prefix(b"$"))?;
+        self.names.get(&name.to_ascii_lowercase()).copied()
+    }
+
+    fn expression(
+        &self,
+        node: &Directive,
+        bytes: &[u8],
+        pattern: Option<&Regex>,
+    ) -> Result<Expression, ConfigError> {
+        fragments(node, bytes)?
+            .into_iter()
+            .map(|word| {
+                if let Some(index) = self.variable(word) {
+                    return Ok(Part::Variable(ProxyHeaderValue::Map(index)));
+                }
+                if let Some(name) = word.strip_prefix(b"$")
+                    && let Some(regex) = pattern
+                {
+                    let name = name
+                        .strip_prefix(b"{")
+                        .and_then(|n| n.strip_suffix(b"}"))
+                        .unwrap_or(name);
+                    let index = match name {
+                        [digit @ b'1'..=b'9'] => Some(usize::from(*digit - b'0')),
+                        _ => regex
+                            .capture_names()
+                            .iter()
+                            .position(|v| v.as_deref().is_some_and(|s| s.as_bytes() == name)),
+                    };
+                    if let Some(i) = index.filter(|i| *i < regex.captures_len()) {
+                        return Ok(Part::Capture(i));
+                    }
+                }
+                ProxyHeaderValue::compile(node, word).map(Part::Variable)
+            })
+            .collect()
+    }
+
+    /// Cache map values within one upstream request construction.
+    #[must_use]
+    pub fn session(&self) -> MapSession<'_> {
+        MapSession {
+            maps: self,
+            cache: HashMap::new(),
+        }
+    }
+}
+
+impl Table {
+    fn add(&mut self, maps: &HttpMaps, node: &Directive) -> Result<(), ConfigError> {
+        let key = node.name.value.as_slice();
+        if node.children.is_some() {
+            return Err(error(node, "use key/value rows terminated with semicolons"));
+        }
+        if key == b"hostnames" && node.arguments.is_empty() && self.values.is_empty() {
+            self.hosts = Some(routing::Names::default());
+            return Ok(());
+        }
+        let [value] = node.arguments.as_slice() else {
+            return Err(error(
+                node,
+                "use a map key and value, or place hostnames before the rows",
+            ));
+        };
+        let index = self.values.len();
+        if let Some(pat) = key.strip_prefix(b"~") {
+            if self.patterns.len() >= 32 {
+                return Err(error(node, "use at most 32 regular expressions per map"));
+            }
+            let insensitive = pat.strip_prefix(b"*");
+            let regex = routing::regex(node, insensitive.unwrap_or(pat), insensitive.is_some())?;
+            self.values
+                .push(maps.expression(node, &value.value, Some(&regex))?);
+            self.patterns.push((regex, index));
+            return Ok(());
+        }
+        self.values.push(maps.expression(node, &value.value, None)?);
+        if key == b"default" {
+            if self.default.replace(index).is_some() {
+                return Err(error(node, "use only one default per map"));
+            }
+        } else {
+            let key = key.strip_prefix(b"\\").unwrap_or(key);
+            if let Some(hosts) = &mut self.hosts {
+                hosts.add_literal(node, key, index)?;
+            } else if self.exact.insert(key.to_ascii_lowercase(), index).is_some() {
+                return Err(error(node, "use distinct case-insensitive map keys"));
+            }
+        }
+        Ok(())
+    }
+
+    fn select<'a>(
+        &self,
+        source: &'a [u8],
+    ) -> Result<(Option<usize>, Option<Captures<'a>>), StatusCode> {
+        let source = if self.hosts.is_some() {
+            source.strip_suffix(b".").unwrap_or(source)
+        } else {
+            source
+        };
+        let lower = source.to_ascii_lowercase();
+        let exact = if let Some(hosts) = &self.hosts {
+            std::str::from_utf8(&lower)
+                .ok()
+                .map(|s| hosts.select(s, usize::MAX))
+                .transpose()
+                .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                .filter(|i| *i != usize::MAX)
+        } else {
+            self.exact.get(&lower).copied()
+        };
+        if exact.is_some() {
+            return Ok((exact, None));
+        }
+        if !source.is_empty() {
+            for (pattern, index) in &self.patterns {
+                if let Some(found) = pattern
+                    .captures(source)
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                {
+                    return Ok((Some(*index), Some(found)));
+                }
+            }
+        }
+        Ok((self.default, None))
+    }
+}
+
+/// Map values evaluated for a single request.
+pub struct MapSession<'a> {
+    maps: &'a HttpMaps,
+    cache: HashMap<usize, Vec<u8>>,
+}
+
+impl MapSession<'_> {
+    /// Expand a map reference or an ordinary upstream variable.
+    ///
+    /// # Errors
+    /// Returns an HTTP error for oversized values, cyclic dependencies or a failed lookup.
+    pub fn expand(
+        &mut self,
+        value: &ProxyHeaderValue,
+        budget: usize,
+        builtin: &impl Fn(&ProxyHeaderValue, usize) -> Result<Vec<u8>, StatusCode>,
+    ) -> Result<Vec<u8>, StatusCode> {
+        self.resolve(value, budget, 0, builtin)
+    }
+
+    fn resolve(
+        &mut self,
+        value: &ProxyHeaderValue,
+        budget: usize,
+        depth: u8,
+        builtin: &impl Fn(&ProxyHeaderValue, usize) -> Result<Vec<u8>, StatusCode>,
+    ) -> Result<Vec<u8>, StatusCode> {
+        let ProxyHeaderValue::Map(index) = value else {
+            return builtin(value, budget);
+        };
+        if depth >= 16 {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+        if let Some(result) = self.cache.get(index) {
+            return if result.len() <= budget {
+                Ok(result.clone())
+            } else {
+                Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)
+            };
+        }
+        let table = self
+            .maps
+            .tables
+            .get(*index)
+            .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+        let source = self.evaluate(&table.source, None, 8192, depth + 1, builtin)?;
+        let (row, captures) = table.select(&source)?;
+        let value = match row {
+            Some(row) => self.evaluate(
+                &table.values[row],
+                captures.as_ref(),
+                budget,
+                depth + 1,
+                builtin,
+            )?,
+            None => Vec::new(),
+        };
+        self.cache.insert(*index, value.clone());
+        Ok(value)
+    }
+
+    fn evaluate(
+        &mut self,
+        expression: &Expression,
+        captures: Option<&Captures<'_>>,
+        budget: usize,
+        depth: u8,
+        builtin: &impl Fn(&ProxyHeaderValue, usize) -> Result<Vec<u8>, StatusCode>,
+    ) -> Result<Vec<u8>, StatusCode> {
+        let mut result = Vec::new();
+        for part in expression {
+            let room = budget - result.len();
+            let expanded;
+            let bytes = match part {
+                Part::Capture(i) => captures
+                    .and_then(|c| c.get(*i))
+                    .map_or(&[][..], |v| v.as_bytes()),
+                Part::Variable(v) => {
+                    expanded = self.resolve(v, room, depth, builtin)?;
+                    &expanded
+                }
+            };
+            if bytes.len() > room {
+                return Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
+            }
+            result.extend_from_slice(bytes);
+        }
+        Ok(result)
+    }
+}

@@ -227,25 +227,10 @@ fn hash(node: &Directive) -> Result<Balance, ConfigError> {
         [flag] if flag.value == b"consistent" => true,
         _ => return Err(invalid()),
     };
-    let mut key = Vec::new();
-    let mut bytes = word.value.as_slice();
-    while !bytes.is_empty() {
-        if key.len() >= 128 {
-            return Err(error(node, "use at most 128 fragments in a hash key"));
-        }
-        let end = if bytes.starts_with(b"${") {
-            bytes.iter().position(|b| *b == b'}').ok_or_else(invalid)? + 1
-        } else if bytes.starts_with(b"$") {
-            1 + bytes[1..]
-                .iter()
-                .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
-                .count()
-        } else {
-            bytes.iter().position(|b| *b == b'$').unwrap_or(bytes.len())
-        };
-        key.push(crate::ProxyHeaderValue::compile(node, &bytes[..end])?);
-        bytes = &bytes[end..];
-    }
+    let key = crate::http_map::fragments(node, &word.value)?
+        .into_iter()
+        .map(|part| crate::ProxyHeaderValue::compile(node, part))
+        .collect::<Result<_, _>>()?;
     Ok(Balance::Hash { key, consistent })
 }
 
