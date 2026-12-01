@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::{
     net::{IpAddr, SocketAddr},
     sync::{Arc, Mutex},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 pub(super) struct Pool {
@@ -55,10 +55,17 @@ impl Pool {
         }
     }
 
-    pub(super) fn attempts<'a>(&self, client: IpAddr, key: &'a [u8], limit: u64) -> Attempts<'a> {
+    pub(super) fn attempts<'a>(
+        &self,
+        client: IpAddr,
+        key: &'a [u8],
+        limit: u64,
+        window: Duration,
+    ) -> Attempts<'a> {
         Attempts {
             client,
             tried: 0,
+            window: (!window.is_zero()).then(|| (Instant::now(), window)),
             limit: if limit == 0 {
                 u64::from(self.enabled_peers)
             } else {
@@ -238,6 +245,7 @@ impl Pool {
 pub(super) struct Attempts<'a> {
     client: IpAddr,
     tried: u64,
+    window: Option<(Instant, Duration)>,
     limit: u64,
     hash: u32,
     skipped: u8,
@@ -250,6 +258,9 @@ pub(super) struct Attempts<'a> {
 impl Attempts<'_> {
     pub(super) fn can_retry(&self) -> bool {
         u64::from(self.tried.count_ones()) < self.limit
+            && self
+                .window
+                .is_none_or(|(start, window)| start.elapsed() < window)
     }
 }
 

@@ -342,6 +342,10 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "Retry on configured connect, header or status conditions within the attempt budget. Replaying a sent POST, LOCK or PATCH requires non_idempotent. Cache updating is unsupported.",
     ),
     (
+        "proxy_next_upstream_timeout",
+        "Elapsed time limit for starting another origin attempt. Zero disables the retry time limit. Inherited across http, server and location.",
+    ),
+    (
         "proxy_next_upstream_tries",
         "Maximum origin attempts for a request, including the first. Zero allows all eligible peers. Inherited across http, server and location.",
     ),

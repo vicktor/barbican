@@ -532,3 +532,10 @@ before sending the request. Repeated declarations at one scope combine.
 A declaration at a nearer scope replaces inherited conditions. `off`
 disables retries even when combined with other options. The cache-specific
 `updating` value is unsupported.
+
+`proxy_next_upstream_timeout T;` limits the elapsed time in which another
+origin attempt may begin. The window starts with the first attempt and
+applies across primary and backup peers. A response from an origin already
+contacted can finish after the window expires. A value of zero (the default)
+disables this retry limit. A bare integer denotes seconds, and units such as
+`250ms` and `1s500ms` are supported. HTTP, server and location settings inherit.

@@ -66,6 +66,8 @@ paired refusal, restart and timed readmission tests for single and multi-peer gr
 attempt limit matched nginx across 30 primary and backup routes. Retry policies
 have paired origin traces for six methods, seven HTTP statuses, upstream
 disconnects, invalid response headers and a primary that withholds its body.
+A three-origin comparison verifies that the retry window starts at the first
+attempt and preserves the response from an attempt already in progress.
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements

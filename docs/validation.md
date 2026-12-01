@@ -824,3 +824,14 @@ PATCH and LOCK preserved their binary bodies and required an explicit opt-in
 after the first origin received the request. A primary held its 503 response
 body until the backup received the next request. Seven follow-up probes also
 matched the expected effect of the first status on passive failure tracking.
+
+### Elapsed time across upstream attempts
+
+Run `python3 tests/compat/proxy_retry_time.py --nginx /path/to/nginx --barbican /path/to/barbican`.
+Three origins record each attempt and delay their response headers. A 40 ms
+window preserved both a 200 and a 503 returned after 120 ms and suppressed
+another attempt after a delayed disconnect. With a 650 ms window, two 400 ms
+attempts returned the second origin's 503 without contacting the third.
+A zero or longer window reached the third origin. Eight live cases cover
+inheritance and location overrides. Seven configuration probes check time
+units, descending order and overflow.

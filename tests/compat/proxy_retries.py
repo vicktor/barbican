@@ -43,23 +43,28 @@ class Peer(BaseHTTPRequestHandler):
         pass
 
 
+def origins(stack, handler, labels):
+    records = []
+    gate = threading.Event()
+    ports = []
+    for label in labels:
+        server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), handler))
+        server.label, server.records, server.gate = label, records, gate
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+        thread.start()
+        stack.callback(thread.join)
+        stack.callback(server.shutdown)
+        ports.append(server.server_port)
+    return ports, records
+
+
 def exercise(binary, name):
     with ExitStack() as stack:
         base = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="barbican-proxy-retries-")))
         (base / "html").mkdir()
         (base / "logs").mkdir()
         (base / "html/index.html").write_bytes(b"ready")
-        records = []
-        gate = threading.Event()
-        ports = []
-        for label in "AB":
-            server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Peer))
-            server.label, server.records, server.gate = label, records, gate
-            thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
-            thread.start()
-            stack.callback(thread.join)
-            stack.callback(server.shutdown)
-            ports.append(server.server_port)
+        ports, records = origins(stack, Peer, "AB")
         with socket.socket() as frontend:
             frontend.bind(("127.0.0.1", 0))
             port = frontend.getsockname()[1]

@@ -101,7 +101,12 @@ impl Upstream {
         let policy = &self.pass.retry;
         let may_replay = !matches!(method.as_str(), "POST" | "PATCH" | "LOCK")
             || policy.allows(RetryCondition::NonIdempotent);
-        let mut attempts = pool.attempts(client, &self.hash_key, self.pass.next_upstream_tries);
+        let mut attempts = pool.attempts(
+            client,
+            &self.hash_key,
+            self.pass.next_upstream_tries,
+            self.pass.next_upstream_timeout,
+        );
         while let Some(mut peer) = pool.select(&mut attempts) {
             let mut origin = self.origin(peer.address());
             origin.set_headers(self.overrides.clone());
@@ -112,9 +117,9 @@ impl Upstream {
                     self.parts.headers.clone(),
                     body.clone(),
                     |status| {
-                        attempts.can_retry()
-                            && may_replay
+                        may_replay
                             && policy.allows(RetryCondition::Status(status))
+                            && attempts.can_retry()
                     },
                 )
                 .await;

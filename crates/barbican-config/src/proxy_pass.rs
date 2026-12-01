@@ -18,6 +18,8 @@ pub struct ProxyRedirect {
 pub struct ProxyPass {
     /// Effective upstream retry conditions.
     pub retry: crate::RetryPolicy,
+    /// Elapsed time budget for beginning another attempt, or zero for unlimited.
+    pub next_upstream_timeout: std::time::Duration,
     /// Maximum number of origin attempts per request, including the first. Zero is unlimited.
     pub next_upstream_tries: u64,
     /// Ordered redirect response rewrite rules.
@@ -125,6 +127,7 @@ impl ProxyPass {
             }]),
             intercept_errors: false,
             next_upstream_tries: 0,
+            next_upstream_timeout: std::time::Duration::ZERO,
             retry: crate::RetryPolicy::default(),
             http11: false,
             request_headers: Arc::default(),

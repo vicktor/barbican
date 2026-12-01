@@ -24,7 +24,8 @@ On restoring the primary, both servers resumed traffic according to its
 with `proxy_next_upstream_tries`, including attempts to reach a backup.
 `proxy_next_upstream` selects which failures and HTTP statuses trigger another
 attempt. A POST, PATCH or LOCK already sent requires explicit `non_idempotent`
-before Barbican can replay it.
+before Barbican can replay it. `proxy_next_upstream_timeout` bounds the
+window for starting another attempt.
 [Upstream verification](docs/validation.md#named-upstream-reference)
 
 ## Try it locally
