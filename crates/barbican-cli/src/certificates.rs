@@ -5,6 +5,8 @@ use std::{
 
 pub(super) fn print(
     config: &barbican_config::StaticConfig,
+    prefix: &std::path::Path,
+    state: &std::path::Path,
     name: Option<&str>,
     json: bool,
 ) -> Result<(), String> {
@@ -21,23 +23,54 @@ pub(super) fn print(
     if name.is_some() && chains.is_empty() {
         return Err("no configured certificate covers the requested name".into());
     }
-    write(&chains, name.is_some(), json, &mut io::stdout().lock()).map_err(|e| e.to_string())
+    let mut plans = Vec::new();
+    for cert in &chains {
+        let profile =
+            crate::managed::inventory_policy(prefix, &cert.path).map_err(|e| e.to_string())?;
+        let plan = match (profile, cert.chain.first()) {
+            (Some(p), _) if p.revoked => (None, "revoked"),
+            (Some(p), Some(leaf)) => barbican_acme::cached_renewal(state, &p, &leaf.sha256)
+                .map_err(|e| e.to_string())?
+                .map_or(
+                    (Some(cert.expiry_renewal_threshold), "expiry_threshold"),
+                    |t| (Some(t), "scheduler_cache"),
+                ),
+            _ => (Some(cert.expiry_renewal_threshold), "expiry_threshold"),
+        };
+        plans.push(plan);
+    }
+    write(
+        &chains,
+        &plans,
+        name.is_some(),
+        json,
+        &mut io::stdout().lock(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn write(
     chains: &[barbican_tls::inventory::Chain],
+    plans: &[(Option<i64>, &str)],
     details: bool,
     json: bool,
     out: &mut impl Write,
 ) -> io::Result<()> {
     if json {
-        serde_json::to_writer(&mut *out, chains)?;
+        let mut rows = Vec::new();
+        for (chain, (at, source)) in chains.iter().zip(plans) {
+            let mut row = serde_json::to_value(chain)?;
+            row["renew_at"] = serde_json::json!(at);
+            row["renewal_source"] = serde_json::json!(source);
+            rows.push(row);
+        }
+        serde_json::to_writer(&mut *out, &rows)?;
         return writeln!(out);
     }
     if chains.is_empty() {
         return writeln!(out, "No configured TLS certificates.");
     }
-    for cert in chains {
+    for (cert, (at, source)) in chains.iter().zip(plans) {
         writeln!(
             out,
             "{}  {} days remaining",
@@ -63,7 +96,16 @@ fn write(
                 cert.expiry_renewal_threshold
             )?;
         } else if let Some(leaf) = cert.chain.first() {
-            writeln!(out, "  {:?}", leaf.sans)?;
+            writeln!(
+                out,
+                "  {:?}\n  Issuer {:?}\n  Expires (Unix UTC) {}",
+                leaf.sans, leaf.issuer, leaf.not_after
+            )?;
+        }
+        if let Some(at) = at {
+            writeln!(out, "  Planned renewal (Unix UTC) {at} ({source})")?;
+        } else {
+            writeln!(out, "  Renewal disabled ({source})")?;
         }
     }
     Ok(())

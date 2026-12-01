@@ -19,7 +19,7 @@ pub use issuance::{
     Certificate, KeyType, issue_daemon_http, issue_http, issue_published_dns, issue_published_http,
     issue_standalone, renew_http, revoke,
 };
-pub use renewal::{RenewalPlan, ScheduleSource, next_check, renewal_plan};
+pub use renewal::{RenewalPlan, ScheduleSource, cached_renewal, next_check, renewal_plan};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde::{Deserialize, Serialize};
 use std::{io, path::Path};

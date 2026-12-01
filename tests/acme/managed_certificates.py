@@ -127,10 +127,10 @@ def exercise(args):
         # Set an actual ARI window in the past, then publish the policy via a
         # generation change. The daemon must perform renewal on its own.
         ca_management=json.loads((base/"pebble.json").read_text())["pebble"]["managementListenAddress"]
-        def due(name):
+        def window(name, start=-120, end=-60):
             now=int(time.time())
             stamp=lambda n: datetime.fromtimestamp(n,timezone.utc).isoformat()
-            window={"suggestedWindow":{"start":stamp(now-120),"end":stamp(now-60)}}
+            window={"suggestedWindow":{"start":stamp(now+start),"end":stamp(now+end)}}
             payload={"Certificate":(base/"managed-certificates"/f"{name}.fullchain.pem").read_text(),
                      "ARIResponse":json.dumps(window)}
             req=Request(f"https://{ca_management}/set-renewal-info/",data=json.dumps(payload).encode(),
@@ -144,7 +144,7 @@ def exercise(args):
             reply=subprocess.run([args.barbican,"control","reload","--socket",ctl,"--json"],check=True,capture_output=True)
             assert json.loads(reply.stdout)["auto_renew"]==enabled
         before=peer(domain,https_port)
-        due(domain)
+        window(domain)
         policy(True)
         deadline=time.monotonic()+35
         while peer(domain,https_port)==before:
@@ -161,12 +161,24 @@ def exercise(args):
         policy(False)
         command("renew",second,"--force")
         before=peer(second,second_tls)
-        due(second)
+        window(second)
         results=command("renew","--all","--scheduled")
         assert any(r["name"]==second and r["action"]=="renewed" for r in results)
         assert peer(second,second_tls)!=before
+        def inventory(store):
+            return json.loads(subprocess.check_output([args.barbican, "cert", "show", second, "--json",
+                                                       *common, "--state-dir", store]))[0]
+        empty = base / "absent-schedule-store"
+        assert inventory(empty)["renewal_source"] == "expiry_threshold" and not empty.exists()
+        assert inventory(state)["renewal_source"] == "expiry_threshold"
+        now = int(time.time())
+        window(second, 600, 800)
+        assert command("renew", second)[0]["action"] == "unchanged"
+        plan = inventory(state)
+        assert plan["renewal_source"] == "scheduler_cache" and now+599 <= plan["renew_at"] <= now+805
         revoked = command("revoke",second,"--reason","superseded")[0]
         assert revoked["action"] == "revoked"
+        assert inventory(state)["renew_at"] is None and inventory(state)["renewal_source"] == "revoked"
         rollback(revoked["transaction"], success=False)
         assert command("revoke",second)[0]["action"]=="unchanged"
         assert command("renew",second,"--force")[0]["action"]=="unchanged"

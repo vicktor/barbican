@@ -106,6 +106,22 @@ fn owns_schedule(trigger: args::Trigger, live: &barbican_control::rpc::Reply) ->
     }
 }
 
+/// Resolve the renewal policy only for a certificate in the managed store.
+pub(crate) fn inventory_policy(prefix: &Path, certificate: &Path) -> Result<Option<Profile>> {
+    if certificate.parent() != Some(prefix.join(FOLDER).as_path()) {
+        return Ok(None);
+    }
+    let Some(label) = certificate
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.strip_suffix(".fullchain.pem"))
+    else {
+        return Ok(None);
+    };
+    store::directory(prefix, false)?;
+    Stored::for_name(prefix, label)?.load()
+}
+
 fn prior_files(files: &Stored) -> Result<Prior> {
     let mut previous = Prior::new();
     for (path, private) in [

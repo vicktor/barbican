@@ -131,6 +131,8 @@ OCSP stapling supports signed DER files and automatic refresh from the certifica
 
 A first `cert issue` can run with the daemon stopped. The CLI serves HTTP-01 on port 80, checks the installed certificate through a temporary HTTPS listener and leaves the service stopped. [Offline issuance test](tests/acme/offline_issue.py)
 
+`cert list` and `cert show` display the saved renewal time for the installed leaf and identify the expiry fallback when a matching schedule is unavailable. [Certificate administration](docs/administration.md)
+
 For a CA requiring external account binding, supply `--eab-kid ID --eab-key-file PATH` on first issuance. Pebble required a valid HS256 binding and accepted a subsequent renewal after the registration credential had been removed. [EAB integration test](tests/acme/external_account.py)
 
 

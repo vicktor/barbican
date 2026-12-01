@@ -175,6 +175,8 @@ OCSP stapling now accepts fresh issuer-signed and delegated responses from a fil
 
 The first native issuance can bootstrap a stopped server. The CLI locks the inactive PID file across the HTTP-01 order and transactional verification. Failed startup rolls the site back. [Offline CLI test](../tests/acme/offline_issue.py)
 
+The inventory test now checks the selected ARI time, stale-fingerprint fallback, revoked state and read-only access to an absent cache. [Scheduler and inventory test](../tests/acme/managed_certificates.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

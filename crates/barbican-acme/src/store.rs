@@ -3,7 +3,6 @@ use crate::Error;
 use rustix::fs::{
     AtFlags, FlockOperation, Mode, OFlags, flock, mkdirat, open, openat, renameat, unlinkat,
 };
-use std::fmt::Write as _;
 use std::{
     fs::{DirBuilder, File},
     io::{Read, Write},
@@ -44,6 +43,35 @@ pub(super) fn check(file: &File, dir: bool) -> Result<(), Error> {
     Ok(())
 }
 
+fn state_root(state: &Path) -> Result<File, Error> {
+    let root = File::from(open(state, DIRECTORY, Mode::empty())?);
+    let meta = root.metadata()?;
+    if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o022 != 0 {
+        return Err(Error::Invalid("unsafe administration state directory"));
+    }
+    Ok(root)
+}
+
+/// Read an atomically published cache entry without creating or locking a directory.
+pub(super) fn existing_schedule(
+    state: &Path,
+    ca: &str,
+    profile: &str,
+) -> Result<Option<Zeroizing<Vec<u8>>>, Error> {
+    let entry = || {
+        let mut dir = state_root(state)?;
+        for label in ["acme", &crate::renewal::fingerprint(ca.as_bytes()), profile] {
+            dir = File::from(openat(&dir, label, DIRECTORY, Mode::empty())?);
+            check(&dir, true)?;
+        }
+        read(&dir, "schedule.json")
+    };
+    match entry() {
+        Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        other => other,
+    }
+}
+
 pub(super) fn acquire(state: &Path, ca: &str, profile: &str) -> Result<File, Error> {
     if profile.is_empty()
         || profile.len() > 64
@@ -64,17 +92,9 @@ pub(super) fn acquire(state: &Path, ca: &str, profile: &str) -> Result<File, Err
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(e) => return Err(e.into()),
     }
-    let root = File::from(open(state, DIRECTORY, Mode::empty())?);
-    let meta = root.metadata()?;
-    if meta.uid() != rustix::process::geteuid().as_raw() || meta.mode() & 0o022 != 0 {
-        return Err(Error::Invalid("unsafe administration state directory"));
-    }
+    let root = state_root(state)?;
     let acme = directory(&root, "acme")?;
-    let hash = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, ca.as_bytes());
-    let mut label = String::with_capacity(64);
-    for byte in hash.as_ref() {
-        write!(&mut label, "{byte:02x}").map_err(|_| Error::Invalid("invalid CA identifier"))?;
-    }
+    let label = crate::renewal::fingerprint(ca.as_bytes());
     let namespace = directory(&acme, &label)?;
     let slot = directory(&namespace, profile)?;
     flock(&slot, FlockOperation::NonBlockingLockExclusive)?;

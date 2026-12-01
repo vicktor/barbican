@@ -19,6 +19,7 @@ pub enum Action {
         json: bool,
     },
     Certificates {
+        state: PathBuf,
         name: Option<String>,
         json: bool,
     },
@@ -158,10 +159,15 @@ impl Options {
             }
             _ => return Err("expected cert issue, renew, revoke, import, list or show".into()),
         };
+        let mut state = std::env::var_os("BARBICAN_STATE_DIR")
+            .map_or_else(|| PathBuf::from("/var/lib/barbican"), PathBuf::from);
         let mut json = false;
         while let Some(flag) = args.next() {
             match flag.to_str() {
                 Some("--json") => json = true,
+                Some("--state-dir") => {
+                    state = args.next().ok_or("expected state directory")?.into();
+                }
                 Some("-p" | "-c") => {
                     let value = args.next().ok_or("expected configuration path")?;
                     self.value(if flag == "-p" { 'p' } else { 'c' }, value)?;
@@ -174,7 +180,7 @@ impl Options {
                 }
             }
         }
-        self.action = Action::Certificates { name, json };
+        self.action = Action::Certificates { name, json, state };
         Ok(())
     }
 

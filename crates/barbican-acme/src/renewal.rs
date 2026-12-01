@@ -86,7 +86,7 @@ struct Cached {
     refresh_at: i64,
 }
 
-fn fingerprint(bytes: &[u8]) -> String {
+pub(super) fn fingerprint(bytes: &[u8]) -> String {
     use std::fmt::Write;
     let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes);
     let mut hex = String::with_capacity(64);
@@ -94,6 +94,28 @@ fn fingerprint(bytes: &[u8]) -> String {
         let _ = write!(hex, "{b:02x}");
     }
     hex
+}
+
+fn slot_name(name: &str) -> String {
+    format!("ari-{}", &fingerprint(name.as_bytes())[..56])
+}
+
+/// Inspect the current leaf's cached renewal time without a network call or local writes.
+///
+/// # Errors
+/// Returns an error if a private cache is unsafe or cannot be read.
+pub fn cached_renewal(
+    state: &std::path::Path,
+    profile: &crate::profile::Profile,
+    leaf_sha256: &str,
+) -> Result<Option<i64>, Error> {
+    profile.validate()?;
+    let data =
+        crate::store::existing_schedule(state, &profile.directory, &slot_name(&profile.names[0]))?;
+    Ok(data
+        .and_then(|b| serde_json::from_slice::<Cached>(&b).ok())
+        .filter(|record| record.fingerprint == leaf_sha256)
+        .map(|record| record.renew_at))
 }
 
 /// Get the earliest time for another scheduled check. Keep an ARI selection across
@@ -108,8 +130,7 @@ pub async fn next_check(
     now: i64,
 ) -> Result<(bool, i64), Error> {
     profile.validate()?;
-    let name = fingerprint(profile.names[0].as_bytes());
-    let slot = crate::store::acquire(state, &profile.directory, &format!("ari-{}", &name[..56]))?;
+    let slot = crate::store::acquire(state, &profile.directory, &slot_name(&profile.names[0]))?;
     let fingerprint = fingerprint(&leaf(chain)?);
     let cached = crate::store::read(&slot, "schedule.json")?
         .and_then(|b| serde_json::from_slice::<Cached>(&b).ok());

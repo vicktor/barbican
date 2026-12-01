@@ -93,9 +93,17 @@ fn run() -> Result<(), String> {
             barbican_control::send(&config.pid_path, command)
                 .map_err(|e| format!("{signal} via {}: {e}", config.pid_path.display()))
         }
-        Action::Certificates { ref name, json } => {
-            certificates::print(&load_static(&options)?, name.as_deref(), json)
-        }
+        Action::Certificates {
+            ref name,
+            json,
+            ref state,
+        } => certificates::print(
+            &load_static(&options)?,
+            &options.prefix,
+            state,
+            name.as_deref(),
+            json,
+        ),
         Action::Control {
             operation,
             ref socket,
