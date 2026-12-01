@@ -34,7 +34,7 @@ impl Inputs<'_, '_> {
         };
         Ok(match source {
             ProxyHeaderValue::Expression(expr) => expr
-                .expand_request(
+                .expand_with_scheme(
                     &self.path,
                     self.route.query.as_bytes(),
                     self.route.host,
@@ -44,6 +44,11 @@ impl Inputs<'_, '_> {
                         .map_or("/", |v| v.as_str())
                         .as_bytes(),
                     parts.method.as_str().as_bytes(),
+                    if parts.extensions.get::<crate::Encrypted>().is_some() {
+                        b"https"
+                    } else {
+                        b"http"
+                    },
                     budget,
                 )
                 .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?,

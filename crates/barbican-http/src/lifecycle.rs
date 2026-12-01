@@ -50,15 +50,16 @@ impl Generation {
         let sites = Routes::open(config)?
             .for_listeners()
             .map(|routes| {
-                Arc::new(Site {
+                Ok(Arc::new(Site {
+                    tls: super::tls_listener(routes.listener())?,
                     logs: Arc::clone(&logs),
                     pending: PendingGets::default(),
                     routes,
                     file_reads: Arc::clone(reads),
                     responses: Arc::clone(responses),
-                })
+                }))
             })
-            .collect();
+            .collect::<Result<Vec<_>, ServeError>>()?;
         Ok(Self {
             logs,
             pid_path,

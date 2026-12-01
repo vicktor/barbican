@@ -34,11 +34,11 @@ impl Tunnel {
 
     pub(super) async fn relay(
         mut self,
-        client: &mut TcpStream,
+        client: &mut impl super::Transport,
         pending: &[u8],
         sent: &mut usize,
     ) -> io::Result<()> {
-        let (client_read, client_write) = client.split();
+        let (client_read, client_write) = client.halves();
         let (origin_read, origin_write) = self.socket.split();
         let mut uploaded = 0;
         let result = tokio::select! {
@@ -71,6 +71,7 @@ async fn pump(
             *sent = sent.saturating_add(count);
             data = &data[count..];
         }
+        timeout(write_timeout, target.flush()).await??;
         let read = source.read(&mut buffer);
         let count = match read_timeout {
             Some(limit) => timeout(limit, read).await??,

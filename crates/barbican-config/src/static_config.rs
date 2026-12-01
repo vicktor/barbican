@@ -33,6 +33,8 @@ pub struct StaticConfig {
 pub struct StaticListener {
     /// Local address including port.
     pub listen: SocketAddr,
+    /// Absolute certificate chain and key paths for an encrypted listener.
+    pub tls: Option<(PathBuf, PathBuf)>,
     /// Require a PROXY protocol preamble on every connection.
     pub proxy_protocol: bool,
     /// Explicit socket send buffer in bytes.
@@ -302,7 +304,13 @@ pub(crate) fn compile_optional(
         let local = settings(
             children,
             prefix,
-            &[b"listen", b"server_name", b"location"],
+            &[
+                b"listen",
+                b"server_name",
+                b"location",
+                b"ssl_certificate",
+                b"ssl_certificate_key",
+            ],
             None,
             &mut state,
         )?;
@@ -378,12 +386,46 @@ fn register_listener_names(
     Ok(primary)
 }
 
+fn certificate_files(children: &[Directive]) -> Result<Option<(PathBuf, PathBuf)>, ConfigError> {
+    let path = |name| -> Result<Option<PathBuf>, ConfigError> {
+        let mut path = None;
+        for node in children.iter().filter(|n| n.name.value == name) {
+            let bytes = argument(node)?;
+            let value = Path::new(
+                std::str::from_utf8(bytes)
+                    .map_err(|_| error(node, "use an absolute UTF-8 PEM path"))?,
+            );
+            if !value.is_absolute() || bytes.contains(&0) || bytes.contains(&b'$') {
+                return Err(error(node, "use an absolute literal PEM path"));
+            }
+            set_once(&mut path, value.to_owned(), node)?;
+        }
+        Ok(path)
+    };
+    let cert = path(b"ssl_certificate".as_slice())?;
+    let key = path(b"ssl_certificate_key".as_slice())?;
+    if cert.is_some() != key.is_some() {
+        let directive = children
+            .iter()
+            .find(|n| n.name.value == b"ssl_certificate" || n.name.value == b"ssl_certificate_key");
+        if let Some(node) = directive {
+            return Err(error(
+                node,
+                "provide both ssl_certificate and ssl_certificate_key",
+            ));
+        }
+    }
+    Ok(cert.zip(key))
+}
+
 fn server_listeners(
     node: &Directive,
     children: &[Directive],
     listeners: &mut Vec<StaticListener>,
     positions: &mut HashMap<SocketAddr, usize>,
 ) -> Result<Vec<usize>, ConfigError> {
+    let pair = certificate_files(children)?;
+    let mut encrypted = false;
     let mut addresses = BTreeSet::new();
     for child in children
         .iter()
@@ -395,6 +437,7 @@ fn server_listeners(
             listeners.push(StaticListener {
                 listen,
                 default: None,
+                tls: None,
                 send_buffer: None,
                 listen_backlog: None,
                 proxy_protocol: false,
@@ -407,6 +450,23 @@ fn server_listeners(
             return Err(error(child, "declare each listen address once per server"));
         }
         let endpoint = &mut listeners[idx];
+        if options.ssl {
+            if options.proxy_protocol || !endpoint.servers.is_empty() {
+                return Err(error(
+                    child,
+                    "use a dedicated TLS socket without proxy_protocol",
+                ));
+            }
+            endpoint.tls = Some(pair.clone().ok_or_else(|| {
+                error(
+                    child,
+                    "configure ssl_certificate and ssl_certificate_key in the server",
+                )
+            })?);
+            encrypted = true;
+        } else if endpoint.tls.is_some() {
+            return Err(error(child, "use a dedicated TLS socket for this server"));
+        }
         endpoint.proxy_protocol |= options.proxy_protocol;
         if explicit {
             set_once(&mut endpoint.default, endpoint.servers.len(), child)?;
@@ -421,6 +481,9 @@ fn server_listeners(
             endpoint.send_buffer = options.send_buffer;
             endpoint.listen_backlog = options.backlog;
         }
+    }
+    if pair.is_some() && !encrypted {
+        return Err(error(node, "use listen with ssl for this certificate pair"));
     }
     if addresses.is_empty() {
         return Err(error(
@@ -531,6 +594,7 @@ fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
 
 #[derive(Default)]
 struct SocketOptions {
+    ssl: bool,
     proxy_protocol: bool,
     send_buffer: Option<usize>,
     backlog: Option<i32>,
@@ -552,6 +616,8 @@ fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, SocketOptions),
     for flag in flags {
         if flag.value == b"default_server" && !default {
             default = true;
+        } else if flag.value == b"ssl" && !options.ssl {
+            options.ssl = true;
         } else if flag.value == b"proxy_protocol" && !options.proxy_protocol {
             options.proxy_protocol = true;
         } else if let Some(value) = flag.value.strip_prefix(b"backlog=") {

@@ -178,7 +178,7 @@ impl Routes {
     ) -> Result<Option<StaticResponse>, StatusCode> {
         let value = page
             .target
-            .expand_request(
+            .expand_with_scheme(
                 &route.path.normalized(),
                 route.query.as_bytes(),
                 route.host,
@@ -188,6 +188,11 @@ impl Routes {
                     .map_or("/", |v| v.as_str())
                     .as_bytes(),
                 parts.method.as_str().as_bytes(),
+                if parts.extensions.get::<crate::Encrypted>().is_some() {
+                    b"https"
+                } else {
+                    b"http"
+                },
                 MAX_PATH_BYTES,
             )
             .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;

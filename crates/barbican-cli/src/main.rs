@@ -30,7 +30,7 @@ fn run() -> Result<(), String> {
         Action::Version { verbose } => {
             eprintln!("barbican version: barbican/{}", env!("CARGO_PKG_VERSION"));
             if verbose {
-                eprintln!("runtime=tokio/hyper; HTTP/1 static loopback listener; TLS=not built");
+                eprintln!("runtime=tokio/hyper; HTTP/1 loopback listener; TLS=rustls/aws-lc-rs");
             }
             Ok(())
         }
@@ -152,6 +152,7 @@ fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
         credentials::prepare(compiled, false).map_err(|e| e.to_string())?;
         barbican_control::check_pid(&compiled.pid_path)
             .map_err(|e| format!("PID file {}: {e}", compiled.pid_path.display()))?;
+        barbican_http::check_tls(compiled).map_err(|e| e.to_string())?;
         barbican_http::check_access_logs(compiled).map_err(|e| e.to_string())?;
     } else {
         eprintln!("barbican: [notice] syntax/loading check only");

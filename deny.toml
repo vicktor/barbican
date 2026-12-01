@@ -9,6 +9,13 @@ ignore = []
 version = 2
 allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
 confidence-threshold = 0.93
+exceptions = [
+    { crate = "aws-lc-rs", allow = ["ISC"] },
+    { crate = "aws-lc-sys", allow = ["ISC", "BSD-3-Clause"] },
+    { crate = "rustls-webpki", allow = ["ISC"] },
+    { crate = "untrusted", allow = ["ISC"] },
+    { crate = "subtle", allow = ["BSD-3-Clause"] },
+]
 
 [bans]
 multiple-versions = "deny"

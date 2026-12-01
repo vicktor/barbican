@@ -117,6 +117,22 @@ impl PathExpression {
         method: &[u8],
         limit: usize,
     ) -> Option<Vec<u8>> {
+        self.expand_with_scheme(uri, args, host, original, method, b"http", limit)
+    }
+
+    /// Expand request variables for the negotiated frontend transport.
+    #[must_use]
+    #[allow(clippy::too_many_arguments)] // The request values are borrowed independently.
+    pub fn expand_with_scheme(
+        &self,
+        uri: &[u8],
+        args: &[u8],
+        host: &[u8],
+        original: &[u8],
+        method: &[u8],
+        scheme: &[u8],
+        limit: usize,
+    ) -> Option<Vec<u8>> {
         let mut result = Vec::new();
         for piece in &self.0 {
             let bytes = match piece {
@@ -124,7 +140,7 @@ impl PathExpression {
                 Piece::Uri => uri,
                 Piece::Args => args,
                 Piece::Host => host,
-                Piece::Scheme => b"http",
+                Piece::Scheme => scheme,
                 Piece::Original => original,
                 Piece::Method => method,
             };

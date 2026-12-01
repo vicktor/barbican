@@ -112,3 +112,19 @@ passed cargo-deny and cargo-audit. [want upstream](https://github.com/seanmonsta
 The config crate also uses the reviewed rustix 1.1.6 `param` feature to read
 the OS page size. nginx uses that value when validating proxy buffer counts.
 The parser fuzz lockfile includes the same dependency.
+
+
+## Phase 4 TLS listener
+
+The listener uses tokio-rustls 0.26.6 (MIT or Apache-2.0) with the AWS-LC and
+TLS 1.2 features. rustls 0.23.46 also negotiates TLS 1.3. The application
+explicitly selects the AWS-LC provider from ADR 002. Private key input uses
+zeroize's drop guard for the PEM bytes and the decoded private DER.
+[Tokio integration](https://github.com/rustls/tokio-rustls) · [Provider](https://github.com/aws/aws-lc-rs)
+
+The resolved provider uses aws-lc-rs 1.19.0 and aws-lc-sys 0.47.0. Preserve
+their ISC, BSD, MIT and Apache notices with redistributions. The license
+exceptions in deny.toml apply to these crates and the ISC/BSD validation
+dependencies. Cargo's release graph keeps the OpenSSL bans and uses the
+standard provider build. The reference test uses the openssl executable to
+create short-lived local certificates.

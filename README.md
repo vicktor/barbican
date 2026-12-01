@@ -74,7 +74,10 @@ matched nginx, including paths received by proxied origins after `break` and
 `last`. [Rewrite comparison](docs/validation.md#uri-rewrite-flags)
 
 Phase 4 is underway. The owner has approved the on-disk formats for
-configuration history and ACME accounts. The first [TLS reference test](tests/compat/tls_http.py) exercises nginx with fresh local certificates. [Phase 4 progress](docs/roadmap.md#phase-4-implementation-status)
+configuration history and ACME accounts. A dedicated loopback listener now serves HTTPS with `listen 127.0.0.1:18443 ssl;`.
+Place one `ssl_certificate` and one `ssl_certificate_key` in the same server
+with absolute PEM paths readable by the service account. Strict `-t` checks
+the pair. TLS 1.2 and 1.3 negotiate HTTP/1.1 in the [nginx comparison](tests/compat/tls_http.py). [Phase 4 progress](docs/roadmap.md#phase-4-implementation-status)
 
 ## Try it locally
 

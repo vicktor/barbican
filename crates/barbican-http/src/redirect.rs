@@ -37,6 +37,7 @@ pub(super) fn directory(path: &[u8], query: Option<&str>, method: &Method) -> St
 pub(super) fn set_location(
     response: &mut StaticResponse,
     listen: SocketAddr,
+    encrypted: bool,
     authority: Option<&Authority>,
 ) {
     let Some(LocalLocation(path)) = response.extensions_mut().remove::<LocalLocation>() else {
@@ -49,10 +50,15 @@ pub(super) fn set_location(
         },
         |authority| authority.host().trim_end_matches('.').to_ascii_lowercase(),
     );
-    let mut url = if listen.port() == 80 {
-        format!("http://{host}")
+    let (scheme, port) = if encrypted {
+        ("https", 443)
     } else {
-        format!("http://{host}:{}", listen.port())
+        ("http", 80)
+    };
+    let mut url = if listen.port() == port {
+        format!("{scheme}://{host}")
+    } else {
+        format!("{scheme}://{host}:{}", listen.port())
     }
     .into_bytes();
     url.extend_from_slice(&path);

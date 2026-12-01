@@ -48,7 +48,7 @@ def exercise(binary, name):
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         (base / "logs").mkdir()
-        (base / "html").mkdir()
+        (base / "html/nested").mkdir(parents=True)
         (base / "html/index.html").write_bytes(b"served over TLS\n")
         cert, key = keypair(base, "site")
         _, wrong = keypair(base, "other")
@@ -60,7 +60,8 @@ def exercise(binary, name):
 
         def write(key_path):
             config.write_text(f"events {{}} http {{ server {{ listen 127.0.0.1:{port} ssl; root html; "
-                              f"ssl_certificate {cert}; ssl_certificate_key {key_path}; }} }}")
+                              f"ssl_certificate {cert}; ssl_certificate_key {key_path}; "
+                              "location = /scheme { return 200 $scheme; } } }")
 
         for key_path, valid in ((wrong, False), (base / "missing.key", False), (key, True)):
             write(key_path)
@@ -80,7 +81,14 @@ def exercise(binary, name):
                         response = client.getresponse()
                         assert response.status == 200 and client.sock is original
                         assert response.read() == (b"" if method == "HEAD" else b"served over TLS\n")
-        print(f"{name}: verified certificate checks, TLS 1.2/1.3, ALPN and six reused HTTP requests.")
+                    client.request("GET", "/scheme")
+                    scheme = client.getresponse()
+                    assert scheme.status == 200 and scheme.read() == b"https"
+                    client.request("GET", "/nested")
+                    moved = client.getresponse()
+                    assert moved.status == 301 and moved.getheader("Location") == f"https://127.0.0.1:{port}/nested/"
+                    moved.read()
+        print(f"{name}: verified certificate checks, TLS 1.2/1.3, ALPN, keep-alive and HTTPS redirects.")
 
 
 if __name__ == "__main__":

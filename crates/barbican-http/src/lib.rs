@@ -20,6 +20,8 @@ mod representation;
 mod returned;
 mod routing;
 mod systemd;
+mod transport;
+use transport::Transport;
 mod try_files;
 mod upgrade;
 mod variables;
@@ -78,6 +80,7 @@ pub enum ServeError {
 type StaticResponse = Response<Full<Bytes>>;
 
 struct Site {
+    tls: Option<barbican_tls::TlsAcceptor>,
     logs: Arc<access::Logs>,
     pending: pending::PendingGets,
     routes: Routes,
@@ -93,8 +96,32 @@ pub fn check_access_logs(config: &StaticConfig) -> io::Result<()> {
     access::Logs::open(config).map(drop)
 }
 
+fn tls_listener(
+    listener: &barbican_config::StaticListener,
+) -> io::Result<Option<barbican_tls::TlsAcceptor>> {
+    listener
+        .tls
+        .as_ref()
+        .map(|(cert, key)| barbican_tls::listener(cert, key).map_err(io::Error::other))
+        .transpose()
+}
+
+/// Check each TLS certificate/key pair through the same loader used at startup and reload.
+///
+/// # Errors
+/// Returns an error if any TLS listener cannot be prepared.
+pub fn check_tls(config: &StaticConfig) -> io::Result<()> {
+    config
+        .listeners()
+        .iter()
+        .try_for_each(|l| tls_listener(l).map(drop))
+}
+
 #[derive(Clone, Copy)]
 struct LogScope(usize);
+
+#[derive(Clone, Copy)]
+struct Encrypted;
 
 pub use lifecycle::{
     serve, serve_cli, serve_with_listener, serve_with_listeners, serve_with_reload,
@@ -201,11 +228,23 @@ async fn serve_connection(
     } else {
         None
     };
-    serve_requests(stream, site, peer, draining, pending, metadata).await;
+    if let Some(acceptor) = &site.tls {
+        let session = tokio::select! {
+            biased;
+            () = process_shutdown(&draining) => return,
+            result = timeout(HEAD_TIMEOUT, acceptor.accept(stream)) => result,
+        };
+        if let Ok(Ok(mut session)) = session {
+            serve_requests(&mut session, site, peer, draining, pending, metadata).await;
+            let _ = timeout(HEAD_TIMEOUT, session.shutdown()).await;
+        }
+    } else {
+        serve_requests(&mut stream, site, peer, draining, pending, metadata).await;
+    }
 }
 
 async fn serve_requests(
-    mut stream: TcpStream,
+    stream: &mut impl Transport,
     site: Arc<Site>,
     peer: IpAddr,
     mut draining: watch::Receiver<()>,
@@ -226,7 +265,7 @@ async fn serve_requests(
         if number > 1
             && pending.is_empty()
             && !read_idle(
-                &mut stream,
+                stream,
                 &mut pending,
                 &mut draining,
                 &site.logs,
@@ -238,7 +277,7 @@ async fn serve_requests(
             return;
         }
         let Some((end, body_bytes)) = framed_request(
-            &mut stream,
+            stream,
             &mut pending,
             &mut draining,
             number == 1,
@@ -266,7 +305,7 @@ async fn serve_requests(
         });
         let send_response = async {
             let admission = site.responses.acquire().await.map_err(io::Error::other)?;
-            let (read, mut write) = stream.split();
+            let (read, mut write) = stream.halves();
             let meter = access::Meter {
                 inner: &mut write,
                 sent: &mut sent,
@@ -289,7 +328,7 @@ async fn serve_requests(
             && let Some(tunnel) = reply.tunnel.take()
         {
             let _ = tunnel
-                .relay(&mut stream, &pending[buffered..], &mut sent.body)
+                .relay(stream, &pending[buffered..], &mut sent.body)
                 .await;
         }
         let status = reply.logged_status(sent.status, result.is_err());
@@ -402,7 +441,7 @@ impl Reply {
 }
 
 async fn framed_request(
-    stream: &mut TcpStream,
+    stream: &mut impl Transport,
     pending: &mut Vec<u8>,
     draining: &mut watch::Receiver<()>,
     first: bool,
@@ -434,23 +473,16 @@ async fn process_shutdown(generation: &watch::Receiver<()>) {
 }
 
 async fn read_request_head(
-    stream: &mut TcpStream,
+    stream: &mut impl Transport,
     pending: &mut Vec<u8>,
     draining: &mut watch::Receiver<()>,
     first: bool,
 ) -> Result<Option<(usize, usize)>, StatusCode> {
-    if first && pending.is_empty() {
-        tokio::select! {
-            biased;
-            () = process_shutdown(draining) => return Ok(None),
-            ready = stream.readable() => ready.map_err(|_| StatusCode::BAD_REQUEST)?,
-        }
-    }
-    read_head(stream, pending).await
+    read_head(stream, pending, first.then_some(draining)).await
 }
 
 async fn reject_head(
-    stream: &mut TcpStream,
+    stream: &mut impl Transport,
     site: &Site,
     peer: IpAddr,
     pending: &[u8],
@@ -470,7 +502,7 @@ async fn reject_head(
 }
 
 async fn read_idle(
-    stream: &mut TcpStream,
+    stream: &mut impl Transport,
     pending: &mut Vec<u8>,
     draining: &mut watch::Receiver<()>,
     logs: &Arc<access::Logs>,
@@ -498,8 +530,9 @@ async fn read_idle(
 }
 
 async fn read_head(
-    stream: &mut TcpStream,
+    stream: &mut impl Transport,
     bytes: &mut Vec<u8>,
+    first: Option<&watch::Receiver<()>>,
 ) -> Result<Option<(usize, usize)>, StatusCode> {
     let mut chunk = [0_u8; 1024];
     let mut start = 0;
@@ -513,10 +546,17 @@ async fn read_head(
         if room == 0 {
             return Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
         }
-        let n = stream
-            .read(&mut chunk[..room])
-            .await
-            .map_err(|_| StatusCode::BAD_REQUEST)?;
+        let read = stream.read(&mut chunk[..room]);
+        let n = if let Some(generation) = first.filter(|_| bytes.is_empty()) {
+            tokio::select! {
+                biased;
+                () = process_shutdown(generation) => return Ok(None),
+                result = read => result,
+            }
+        } else {
+            read.await
+        }
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
         if n == 0 {
             return if bytes.is_empty() {
                 Ok(None)
@@ -575,7 +615,7 @@ fn validate_framing(head: &[u8]) -> Result<usize, StatusCode> {
     Ok(content_length.unwrap_or(0))
 }
 
-async fn reject(stream: &mut TcpStream, status: StatusCode) -> io::Result<()> {
+async fn reject(stream: &mut impl Transport, status: StatusCode) -> io::Result<()> {
     let wire = format!(
         "HTTP/1.1 {status}\r\nServer: Barbican\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
     );
@@ -609,7 +649,11 @@ async fn handle(
             reuse.store(persistent && within_budget, Ordering::Relaxed);
             let host = normalized_host(&site.routes, authority.as_ref());
             let listen = site.routes.listener().listen;
+            let encrypted = site.tls.is_some();
             let (mut parts, incoming) = request.into_parts();
+            if encrypted {
+                parts.extensions.insert(Encrypted);
+            }
             if site.routes.has_proxy
                 && parts
                     .headers
@@ -630,7 +674,7 @@ async fn handle(
                 parts.extensions.insert(proxy::Payload(body.to_bytes()));
             }
             let mut response = serve_file(parts, site, host).await;
-            redirect::set_location(&mut response, listen, authority.as_ref());
+            redirect::set_location(&mut response, listen, encrypted, authority.as_ref());
             response
         }
         Err(status) => {
@@ -918,6 +962,7 @@ mod concurrent_tests {
         .unwrap();
         let config = barbican_config::compile_static(&ast.directives, root.path()).unwrap();
         let site = Arc::new(Site {
+            tls: None,
             logs: Arc::new(access::Logs::open(&config).unwrap()),
             routes: Routes::open(config).unwrap(),
             file_reads: Arc::new(Semaphore::new(1)),
