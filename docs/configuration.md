@@ -684,7 +684,10 @@ header result suppresses the field. Included files use the same row syntax.
 Map evaluation is lazy and cached for the request, including rewrites and upstream header construction.
 The supported limits are 64 map and geo variables combined, 32 regexes per map, 16 nested evaluations
 and 8 KiB per expanded source. The upstream header budget also applies.
-Volatile maps and captures exported to other directives remain pending.
+Use `volatile;` inside a map to recalculate its value when read again. A
+nonvolatile map that reads a volatile map retains its own first result. Each
+rewrite expression or set of upstream options permits 8192 variable lookups.
+Captures exported to other directives remain pending.
 
 ### Trusted forwarding headers
 

@@ -28,6 +28,7 @@ enum Lookup {
 
 #[derive(Clone, Debug, Default)]
 struct Table {
+    volatile: bool,
     source: Expression,
     exact: HashMap<Vec<u8>, usize>,
     hosts: Option<routing::Names>,
@@ -246,6 +247,7 @@ impl HttpMaps {
         MapSession {
             maps: self,
             cache: cache.0,
+            remaining: 8192,
         }
     }
 }
@@ -260,6 +262,10 @@ impl Table {
         let key = row.name.value.as_slice();
         if row.children.is_some() {
             return Err(error(node, "use key/value rows terminated with semicolons"));
+        }
+        if key == b"volatile" && row.arguments.is_empty() {
+            self.volatile = true;
+            return Ok(());
         }
         if key == b"hostnames" && row.arguments.is_empty() && self.values.is_empty() {
             self.hosts = Some(routing::Names::default());
@@ -350,6 +356,7 @@ impl MapCache {
 
 /// Map values evaluated for a single request.
 pub struct MapSession<'a> {
+    remaining: usize,
     maps: &'a HttpMaps,
     cache: HashMap<usize, Vec<u8>>,
 }
@@ -381,6 +388,10 @@ impl MapSession<'_> {
         depth: u8,
         builtin: &impl Fn(&ProxyHeaderValue, usize) -> Result<Vec<u8>, StatusCode>,
     ) -> Result<Vec<u8>, StatusCode> {
+        self.remaining = self
+            .remaining
+            .checked_sub(1)
+            .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
         let ProxyHeaderValue::Map(index) = value else {
             return builtin(value, budget);
         };
@@ -423,7 +434,9 @@ impl MapSession<'_> {
                 }
             }
         };
-        self.cache.insert(*index, value.clone());
+        if !matches!(table, Lookup::Map(map) if map.volatile) {
+            self.cache.insert(*index, value.clone());
+        }
         Ok(value)
     }
 

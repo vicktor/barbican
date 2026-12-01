@@ -357,7 +357,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "map",
-        "HTTP maps read by proxy_set_header and upstream hash: composite source, exact keys, hostname masks, ordered PCRE2 expressions with row-local captures, default and chained variables.",
+        "HTTP maps read by proxy_set_header and upstream hash: composite source, exact keys, hostname masks, ordered PCRE2 expressions with row-local captures, default, chained variables and volatile evaluation.",
     ),
     (
         "hash",

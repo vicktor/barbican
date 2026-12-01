@@ -94,7 +94,7 @@ CIDR geo variables now classify IPv4 and IPv6 addresses for proxy headers, maps 
 
 Server and location `if` blocks containing a single `return` support truth, equality and inequality. The [paired comparison](validation.md#conditional-returns) covers Certbot-style redirection, declaration order and internal dispatch.
 
-Request-local `set` assignments now run in declaration order with conditional returns. Maps retain evaluated values across assignments. The [paired set comparison](validation.md#request-local-rewrite-variables) covers proxy and static-only configurations, internal redirects and concurrent callers.
+Request-local `set` assignments now run in declaration order with conditional returns. Maps retain evaluated values across assignments unless declared volatile. The [paired set comparison](validation.md#request-local-rewrite-variables) covers proxy and static-only configurations, internal redirects and concurrent callers.
 
 Bounded PCRE2 URI rewrites now support continuation, `last`, `break`, `redirect` and `permanent`. The [paired rewrite comparison](validation.md#uri-rewrite-flags) checks file selection, generated status and Location, query ordering, proxy targets and cyclic dispatch.
 

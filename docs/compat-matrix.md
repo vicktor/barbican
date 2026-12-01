@@ -68,7 +68,7 @@ Startup always validates the complete serving configuration.
 | `log_format` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `lua_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `mail` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `map` | Supported within the stated scope | HTTP maps read by proxy_set_header and upstream hash: composite source, exact keys, hostname masks, ordered PCRE2 expressions with row-local captures, default and chained variables. |
+| `map` | Supported within the stated scope | HTTP maps read by proxy_set_header and upstream hash: composite source, exact keys, hostname masks, ordered PCRE2 expressions with row-local captures, default, chained variables and volatile evaluation. |
 | `master_process` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `mirror` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `open_file_cache` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

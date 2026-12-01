@@ -1026,9 +1026,11 @@ named redirect evaluated the target location's conditions.
 ### Request-local rewrite variables
 
 On macOS and Debian arm64, both nginx and Barbican ran the same proxy and
-static-only configurations. Seven requests on each connection checked assignment order, an unset
+static-only configurations. Eight requests on each connection checked assignment order, an unset
 variable, map caching across reassignment, a conditional early return, an
-upstream header, and the difference between URI and named redirects.
+upstream header, and the difference between URI and named redirects. A
+volatile map observed a later assignment while a nonvolatile map that had
+already read it retained its original value.
 In each configuration 32 concurrent requests to the same URI each received their own
 header-derived value. [Executable comparison](../tests/compat/rewrite_set.py)
 

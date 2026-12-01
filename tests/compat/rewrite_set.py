@@ -41,6 +41,8 @@ def exercise(binary, name, with_proxy):
 events {{}}
 http {{
     map $tag $category {{ first frozen; default "other:$tag"; }}
+    map $tag $uncached {{ volatile; first initial; default "current:$tag"; }}
+    map $uncached $outer {{ default "seen:$uncached"; }}
     server {{
         listen 127.0.0.1:{port}; root html;
         set $tag "$http_x_token:$uri";
@@ -51,6 +53,12 @@ http {{
             if ($arg_end = yes) {{ return 200 "$snapshot:$category:$tag"; }}
             set $tag "${{tag}}-later";
             return 200 "$tag:$http_x_token";
+        }}
+        location /volatile {{
+            set $tag first;
+            set $snapshot "$outer:$uncached";
+            set $tag second;
+            return 200 "$snapshot|$outer|$uncached";
         }}
         location /origin {{
             set $label "$tag:$arg_id";
@@ -79,6 +87,7 @@ http {{
             ("/copy", "one", "one:/copy"), ("/ordered?end=yes", "two", "frozen:frozen:second"),
             ("/ordered", "three", "second-later:three"), ("/origin?id=7", "four", "four:/origin:7"),
             ("/jump", "five", "five:/dest:from=jump"), ("/named", "six", "local:/named"),
+            ("/volatile", "six", "seen:initial:initial|seen:initial|current:second"),
             ("/empty", "seven", "unset=[]"),
         ]
         with closing(HTTPConnection("127.0.0.1", port, timeout=4)) as client:
