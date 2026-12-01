@@ -11,7 +11,7 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 | 1 | nginx lexer/parser, source positions, includes, -t/-T, representative corpus | Unmodified corpus passes explicit lenient -t for syntax/loading, default -t rejects unsupported semantics, nginx syntax error file/line parity, one hour parser fuzzing |
 | 2 | Static HTTP, host/location selection, MIME/ranges/conditionals, logs, signals, reload, systemd, privileges | Differential semantics and documented static benchmark |
 | 3 | HTTP proxy, upstream algorithms, WebSockets, real IP, PROXY protocol, rewrite/if/set/map/geo | Differential coverage for claimed support |
-| 4 | TLS, control socket, admin transactions/history, shared ACME, Cloudflare DNS-01, cert CLI and renewal timer | Issue/renew/revoke against staging and offline Pebble; import real Certbot renewal state |
+| 4 — complete | TLS, control socket, admin transactions/history, shared ACME, Cloudflare DNS-01, cert CLI and renewal timer | Issue/renew/revoke against staging and offline Pebble; import real Certbot renewal state |
 | 5 | FastCGI, uwsgi, SCGI and site CLI with all seven templates and automatic HTTPS | Applications end to end; each site type works with HTTPS in one command; generated configs pass nginx -t |
 | 6 | Limits, auth, sandbox, migration, secure/audit/doctor | Maximum local audit score; external A+ checks where available; undo restores original bytes |
 | 7 | TCP/UDP stream, ssl_preread, authenticated destination-restricted CONNECT | No open forward proxy; protocol tests |
@@ -103,6 +103,10 @@ Request-local `set` assignments now run in declaration order with conditional re
 
 Bounded PCRE2 URI rewrites now support continuation, `last`, `break`, `redirect` and `permanent`. The [paired rewrite comparison](validation.md#uri-rewrite-flags) checks file selection, generated status and Location, query ordering, proxy targets and cyclic dispatch.
 
+### Phase 4 acceptance
+
+Completed on 2026-12-01. The public staging workflow issued a leaf, renewed it through a linked order and revoked both certificates. The offline gate used Pebble, a real Certbot lineage and a running Barbican listener to verify that migration preserved the source and that native renewal changed the served certificate. The next phase begins with a PHP-FPM FastCGI request. [Phase 4 verification record](validation.md#phase-4-acceptance)
+
 ### Phase 4 implementation status
 
 The owner approved both persistent formats for history and ACME accounts.
@@ -117,7 +121,7 @@ The symlinked certificate rotation comparison verified successful HUP, delivery 
 
 The `ssl_protocols` comparison passed 18 handshakes across HTTP-level inheritance and default-server overrides. Older TLS versions are rejected by Barbican at config-test time.
 
-Certbot 5.10.0 completed issuance, forced renewal and revocation against Pebble 2.10.3, with two distinct HTTP-01 challenges served by Barbican and a real symlinked Certbot lineage. The native administrative CLI remains in progress.
+Certbot 5.10.0 completed issuance, forced renewal and revocation against Pebble 2.10.3, with two distinct HTTP-01 challenges served by Barbican and a real symlinked Certbot lineage. Native CLI migration and renewal are covered by the acceptance test below.
 
 The first implemented administration command, `history`, reads approved v1 manifests without opening snapshot contents. Its CLI tests cover JSON output, missing stores, incompatible records and symlinks.
 
@@ -131,7 +135,7 @@ The native ACME library queried real ARI windows, selected an in-window renewal 
 
 The standalone TLS-ALPN-01 listener now presents an ephemeral challenge certificate for each active DNS name, only when the client offers the validation protocol. Real Pebble validation succeeded for a two-name order. Six ClientHello cases exercise protocol and SNI isolation.
 
-Certbot 4.0.0 also passed the public HTTP-01 reference test with Let’s Encrypt staging on 2026-12-01. The CA issued a replacement with a different serial and acknowledged both revocations. Native Barbican staging is tracked separately. [Staging evidence](validation.md#public-http-01-staging-reference)
+Certbot 4.0.0 also passed the public HTTP-01 reference test with Let’s Encrypt staging on 2026-12-01. The CA issued a replacement with a different serial and acknowledged both revocations. Native Barbican staging passed separately. [Staging evidence](validation.md#public-http-01-staging-reference)
 
 The read-only `cert list` and `cert show` commands inspect configured certificate chains. An OpenSSL comparison verified SAN matching, SHA-256 fingerprints, expiry, OCSP responder URIs and inspection with the private key removed.
 

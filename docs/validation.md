@@ -1099,9 +1099,25 @@ The existing nginx process served the token files. Certbot used isolated configu
 
 On 2026-12-01 the native `barbican-acme` library ran on macOS, with a temporary local account and the public Let’s Encrypt staging directory. Its published-HTTP test driver issued a P-256 certificate, submitted a linked replacement order and received successful revocation responses for both leaves. OpenSSL confirmed the authorized DNS SAN and two distinct serials and staging issuers.
 
-Only the public HTTP-01 challenge material was delivered to the shared Debian server. The driver checked the public HTTP response before acknowledging publication and verified the content before removing its token. Newly created empty directories were removed. The nginx master PID matched before and after the test. The public endpoint remained on nginx. This run exercises the shared client library; installation, managed rollback and scheduled renewal remain separate phase 4 deliverables.
+Only the public HTTP-01 challenge material was delivered to the shared Debian server. The driver checked the public HTTP response before acknowledging publication and verified the content before removing its token. Newly created empty directories were removed. The nginx master PID matched before and after the test. The public endpoint remained on nginx. This run exercises the shared client library; installation, managed rollback and scheduled renewal are covered by the phase 4 acceptance tests below.
 
 
 ## Native public staging in GitHub Actions
 
 On 2026-12-01 the GitHub-hosted runner issued a P-256 certificate for the dedicated staging hostname, sent a linked renewal and revoked both leaves. The serials were `2C3C2E4DBFB9920E799F06CFFBB6836578D8` and `2C800C7A7D3AF778BA4A32AAC5B2D48DA84B`. The client verified the staging issuer and exact SAN on each leaf. The CA reused the first authorization. The Mac published one challenge, removed its file and newly created empty directories, and checked that the nginx master retained PID 733. CI held no SSH or DNS provider credentials. [Successful workflow run](https://github.com/vicktor/barbican/actions/runs/46603390873)
+
+
+## Phase 4 acceptance
+
+| Gate | Executed evidence |
+| --- | --- |
+| Public ACME lifecycle | A GitHub-hosted runner issued and replaced a certificate on Let’s Encrypt staging and revoked both serials. Only public HTTP-01 material went to the dedicated webroot. [Run and serials](#native-public-staging-in-github-actions) |
+| Offline ACME and recovery | Local Pebble validated HTTP-01, TLS-ALPN-01 and wildcard DNS-01. An isolated Debian ARM64 container tested real port-80 issuance with the target stopped, occupied TLS port rollback, later startup with the issued leaf and rejection of an uncontrolled live daemon. [Offline CLI test](../tests/acme/offline_issue.py) |
+| Existing Certbot installation | A real Certbot webroot lineage retained its original files across import, native renewal and rollback. The served SNI leaf changed on renewal. An EAB-required issuer also accepted native renewal after migration. [Import and rollback](../tests/acme/managed_certificates.py) · [EAB migration](../tests/acme/external_account.py) |
+| Certbot plugins | Webroot and nginx authentication passed issuance and forced renewal. The full nginx installer installed HTTPS on one site using the portable TLS template while the second site stayed available. Both strict configuration checks passed. [Installer test](../tests/acme/certbot_installer.py) |
+| TLS policy | nginx and Barbican served the expected SNI leaf, resumed sessions, checked client identities and returned OCSP staples over TLS 1.2 and 1.3. An OCSP proof expiring during service disappeared on the next full handshake. HTTP/2 multiplexing and a held download across reload passed. [OCSP](../tests/compat/tls_ocsp.py) · [HTTP/2](../tests/compat/tls_h2.py) · [mTLS](../tests/compat/tls_clients.py) |
+| Renewal ownership | A past ARI window triggered replacement through each scheduler. The inventory reported the selected time for the matching leaf and retired it on replacement or revocation. [Scheduler test](../tests/acme/managed_certificates.py) |
+
+The native HTTP publisher test also exercised two challenges and a forced authorization reuse with one challenge. Both paths checked separate leaf certificates, successful revocation of both leaves and removal of every published token. The final macOS verification passed 95 Rust tests, strict Clippy, rustfmt and the release build. The generated compatibility matrix matched the registry. Cargo-deny and cargo-audit passed the locked dependency graph.
+
+Public staging used HTTP-01. Cloudflare record creation and cleanup were exercised against a local API double with Pebble’s DNS validator. A live Cloudflare token was outside the test. For a client certificate from an untrusted CA, Barbican terminates TLS and nginx returns HTTP 400. Direct PHP-FPM service is the next phase.

@@ -10,7 +10,7 @@ from certbot_webroot import authority, ports, process
 from native_lifecycle import openssl
 
 
-def exercise(args):
+def exercise(args, reuse):
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         base = Path(tmp)
         port, tls = ports(2)
@@ -19,7 +19,7 @@ def exercise(args):
         (base / "logs").mkdir()
         (base / "site.conf").write_text(f"events {{}} http {{ server {{ listen 127.0.0.1:{port}; root html; }} }}")
         stack.enter_context(process([args.barbican, "-p", base, "-c", "site.conf"], port, base / "daemon.log"))
-        directory, trust = stack.enter_context(authority(base, args.pebble, args.challtestsrv, port, tls))
+        directory, trust = stack.enter_context(authority(base, args.pebble, args.challtestsrv, port, tls, authz_reuse=reuse))
         name = "existing-http.example.test"
         with subprocess.Popen([args.client, base / "state", directory, trust, name], stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True) as client:
@@ -49,13 +49,17 @@ def exercise(args):
                         path.write_text(pem)
                         assert name.encode() in openssl("x509", "-in", path, "-noout", "-ext", "subjectAltName")
                     completed = True
-            assert client.wait(timeout=10) == 0 and completed and len(published) == 2 and not active
+            assert client.wait(timeout=10) == 0 and completed and not active
+            # Pebble 2.10.3 can reuse on a zero random draw even at its zero setting.
+            assert len(published) in ({1} if reuse == 100 else {1, 2}), (reuse, published)
         assert not list(challenges.iterdir())
-        print("Native client issued, renewed and revoked with Barbican serving both tokens on the existing listener.")
+        print(f"Issued, replaced and revoked both leaves. Served and removed {len(published)} HTTP-01 proof(s) with reuse={reuse}.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("barbican", "client", "pebble", "challtestsrv"):
         parser.add_argument("--" + option, required=True, type=Path)
-    exercise(parser.parse_args())
+    args = parser.parse_args()
+    for reuse in (0, 100):
+        exercise(args, reuse)

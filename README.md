@@ -7,10 +7,7 @@
 A Rust web server and reverse proxy targeting nginx configuration compatibility on
 Debian 13 (x86_64/aarch64), with macOS supported for development.
 
-**Pre-alpha.** Barbican serves static files and proxies HTTP/1 requests on
-configurable loopback listeners. It runs unprivileged on macOS and Linux.
-The minimum static server and the documented HTTP reverse proxy passed
-their nginx compatibility gates. [Phase 2 results](docs/validation.md#phase-2-acceptance) · [Phase 3 results](docs/validation.md#phase-3-acceptance)
+**Pre-alpha.** Barbican serves static files and proxies HTTP on configurable loopback listeners. HTTPS supports HTTP/1.1 and HTTP/2. The static server, HTTP reverse proxy and phase 4 certificate lifecycle have passed their acceptance gates on the documented configurations. [Static results](docs/validation.md#phase-2-acceptance) · [Proxy results](docs/validation.md#phase-3-acceptance) · [TLS and ACME results](docs/validation.md#phase-4-acceptance)
 
 Barbican serves HTTP reverse-proxy locations with numeric upstream
 addresses and configurable upstream HTTP/1.0 or HTTP/1.1. The nginx comparison covers prefix replacement, binary POST,
@@ -75,11 +72,14 @@ Use `rewrite` for internal URI changes or HTTP redirects. Fifteen cases
 matched nginx, including paths received by proxied origins after `break` and
 `last`. [Rewrite comparison](docs/validation.md#uri-rewrite-flags)
 
-Phase 4 is underway. The owner has approved the on-disk formats for
-configuration history and ACME accounts. A dedicated loopback listener now serves HTTPS with `listen 127.0.0.1:18443 ssl;`.
+## TLS and certificates
+
+Phase 4 is complete. Native ACME issued, renewed and revoked against Let’s Encrypt staging in GitHub Actions. A native renewal also replaced a certificate imported from a real Certbot installation. [Acceptance evidence](docs/validation.md#phase-4-acceptance)
+
+A dedicated loopback listener serves HTTPS with `listen 127.0.0.1:18443 ssl;`.
 Place one `ssl_certificate` and one `ssl_certificate_key` in the same server
 with absolute PEM paths readable by the service account. Strict `-t` checks
-the pair. TLS 1.2 and 1.3 negotiate HTTP/1.1 in the [nginx comparison](tests/compat/tls_http.py). [Phase 4 progress](docs/roadmap.md#phase-4-implementation-status)
+the pair. TLS 1.2 and 1.3 negotiate HTTP/1.1 in the [nginx comparison](tests/compat/tls_http.py).
 
 Multiple virtual servers can share a TLS socket. Specify `ssl` on each declaration. SNI selects the certificate, and the HTTP Host selects the content. The [paired comparison](tests/compat/tls_sni.py) checks exact names, wildcards, unknown names and the explicit default.
 
@@ -98,15 +98,11 @@ Barbican supports `ssl_session_tickets` and `ssl_session_timeout`. The nginx com
 
 `ssl_session_cache shared:sites:1m;` enables a bounded cache shared across listeners in the active generation. TLS 1.2 and TLS 1.3 both resumed with stateless tickets disabled. For stateful TLS 1.3 tickets rustls advertises a 24-hour hint, while Barbican enforces the configured expiry on the server. [Stateful session test](tests/compat/tls_sessions.py)
 
-
-
 Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against local Pebble with Barbican serving the challenges. The same Certbot client revoked the renewed certificate. [ACME integration test](tests/acme/certbot_webroot.py) Certbot also passed issuance, forced renewal and revocation on Let’s Encrypt staging through an existing nginx webroot. [Public staging result](docs/validation.md#public-http-01-staging-reference)
 
 Certbot can also authenticate through `certonly --nginx` against the running daemon. Issuance, forced renewal and revocation passed against local Pebble. [Certbot adapter](docs/administration.md#using-certbots-nginx-authenticator)
 
 For `certbot --nginx` installation, use the packaged [TLS template](packaging/certbot/options-ssl-nginx.conf). The full installer and forced renewal served the expected leaves over TLS and passed both Barbican and nginx configuration checks. [Installer setup](docs/administration.md#installing-https-with-certbot)
-
-
 
 Use `barbican history --json` to list configuration transaction identifiers and states. A fresh installation returns `[]`. [Administration commands](docs/administration.md)
 
@@ -255,7 +251,7 @@ CI runs formatting, strict Clippy, tests, release builds, MSRV, license/source/
 duplicate checks and RustSec auditing. Local commands use the same gates.
 
 The workspace has 15 crates, including `barbican-control` and `barbican-admin`.
-ACME and the administration CLI are required for v1.0, scheduled for phases 4–6.
+Native certificate administration is available. The site CLI and security administration commands are scheduled for phases 5 and 6.
 See the [administration contract](docs/administration.md).
 
 ## Configuration parsing
@@ -267,7 +263,7 @@ as nginx resolves them. -T preserves raw file contents, including non-UTF-8 byte
 
 Strict -t validates the supported static configuration and rejects unimplemented
 semantics. Explicit barbican_compat lenient checks syntax and loading with
-warnings. Startup always requires a supported configuration. TLS and the administration CLI are scheduled for later phases.
+warnings. Startup always requires a supported configuration. The compatibility matrix records the TLS and HTTP directives that passed differential tests.
 See [parser scope and limits](docs/configuration.md), [phase 1 status](docs/phase-1-status.md)
 and [executed verification](docs/validation.md). No 100% compatibility claim is made.
 

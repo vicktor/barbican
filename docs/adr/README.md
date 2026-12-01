@@ -28,6 +28,7 @@
 | [024](024-http-challenge-leases.md) | Serve HTTP-01 proofs within configured virtual hosts for the lifetime of an authenticated local connection |
 | [025](025-native-renewal-profiles.md) | Store native renewal policy and import a stable Certbot revision |
 | [026](026-renewal-scheduling.md) | Coordinate the daemon and timer using the active generation |
+| [027](027-ocsp-stapling.md) | Authenticate issuer and delegated OCSP responses and refresh them outside the handshake |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

@@ -121,3 +121,12 @@
   Resolve request-local assignments, maps and CIDR geo classifications.
 - Evaluate ordered conditional returns and bounded PCRE2 URI rewrites.
   Publish the [phase 3 acceptance results](docs/validation.md#phase-3-acceptance).
+
+
+### Phase 4 — TLS and certificates
+
+- Serve TLS 1.2 and 1.3, select certificates by SNI, negotiate HTTP/2 per virtual server, and support client certificates, bounded session caches, tickets and verified OCSP stapling.
+- Issue, inspect, renew, revoke and import certificates with the native CLI. Support HTTP-01, TLS-ALPN-01, Cloudflare DNS-01, ARI and external account binding.
+- Deploy certificates through the authenticated control socket, validate the running leaf, and roll back failed deployments. Bootstrap a stopped daemon with a temporary HTTP-01 listener and verify the resulting local site.
+- Import Certbot webroot and nginx lineages without changing their source. Supply a portable TLS profile for Certbot’s nginx installer. Schedule native renewals through the daemon or the packaged timer.
+- Verify public staging issuance, linked replacement and both revocations in GitHub Actions. [Phase 4 acceptance](docs/validation.md#phase-4-acceptance)
