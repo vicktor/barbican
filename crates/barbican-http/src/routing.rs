@@ -48,6 +48,13 @@ impl RewriteMode {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RewriteUri {
+    Original,
+    Changed,
+    InPlace,
+}
+
 pub(super) struct RouteState<'a> {
     pub(super) server: &'a StaticServer,
     pub(super) host: &'a [u8],
@@ -55,12 +62,18 @@ pub(super) struct RouteState<'a> {
     pub(super) query: std::borrow::Cow<'a, str>,
     pub(super) scope: usize,
     pub(super) server_rewrite: bool,
+    pub(super) rewrite_uri: RewriteUri,
     pub(super) remaining: u8,
 }
 
 impl RouteState<'_> {
     fn select_uri(&mut self) -> Result<(), StatusCode> {
         self.server_rewrite = true;
+        self.rewrite_uri = RewriteUri::Changed;
+        self.select_location()
+    }
+
+    fn select_location(&mut self) -> Result<(), StatusCode> {
         self.scope = self
             .server
             .select(&self.path.normalized())
@@ -105,6 +118,29 @@ impl Files {
         file.extension = path.extension();
         Ok(file)
     }
+    fn index_name<'a>(
+        &self,
+        path: &RequestPath,
+        mapped: Option<&RequestPath>,
+        server: &StaticServer,
+        config: &'a barbican_config::StaticFiles,
+        id: usize,
+        issues: &mut super::diagnostics::Issues,
+    ) -> Result<&'a str, StatusCode> {
+        let alias_path;
+        let directory = if let Some(local) = mapped {
+            local
+        } else if let Some(alias) = &self.alias {
+            alias_path = Self::map_alias(alias, path, server).map_err(status)?;
+            &alias_path
+        } else {
+            path
+        };
+        self.root
+            .select_index(directory, config.index_names())
+            .map_err(|error| issues.lookup(config, id, path, error))
+    }
+
     fn map_alias(
         alias: &StaticAlias,
         path: &RequestPath,
@@ -224,27 +260,37 @@ impl Routes {
         Ok((server, path))
     }
 
-    fn rewrite_return(
+    fn rewrite_phase(
         &self,
         route: &mut RouteState<'_>,
         parts: &mut hyper::http::request::Parts,
         forced: Option<StatusCode>,
-    ) -> Result<Option<super::StaticResponse>, StatusCode> {
+    ) -> Result<super::returned::Phase, StatusCode> {
+        use super::returned::{Phase, from_scope};
         let server_scope = route.server.files;
-        if std::mem::take(&mut route.server_rewrite)
-            && route.scope != server_scope
-            && let Some(response) = super::returned::from_scope(
+        if std::mem::take(&mut route.server_rewrite) {
+            match from_scope(
                 &self.config.maps,
                 &self.config.files()[server_scope],
                 route,
                 parts,
                 forced,
-            )?
-        {
-            route.scope = server_scope;
-            return Ok(Some(response));
+            )? {
+                Phase::Response(response) => {
+                    route.scope = server_scope;
+                    return Ok(Phase::Response(response));
+                }
+                Phase::Reselect | Phase::Break => {
+                    route.rewrite_uri = RewriteUri::Changed;
+                    route.select_location()?;
+                }
+                Phase::Content => {}
+            }
         }
-        super::returned::from_scope(
+        if route.scope == server_scope {
+            return Ok(Phase::Content);
+        }
+        from_scope(
             &self.config.maps,
             &self.config.files()[route.scope],
             route,
@@ -265,10 +311,17 @@ impl Routes {
         let server = route.server;
         while route.remaining > 0 {
             route.remaining -= 1;
-            if self.rewrites != RewriteMode::None
-                && let Some(response) = self.rewrite_return(route, parts, forced)?
-            {
-                return Ok(Target::Return(response));
+            if self.rewrites != RewriteMode::None {
+                match self.rewrite_phase(route, parts, forced)? {
+                    super::returned::Phase::Response(response) => {
+                        return Ok(Target::Return(response));
+                    }
+                    super::returned::Phase::Reselect => {
+                        route.select_location()?;
+                        continue;
+                    }
+                    super::returned::Phase::Content | super::returned::Phase::Break => {}
+                }
             }
             let id = route.scope;
             let config = &self.config.files()[id];
@@ -305,6 +358,7 @@ impl Routes {
                         Some(local)
                     }
                     Choice::Named(next) => {
+                        route.rewrite_uri = RewriteUri::Changed;
                         route.scope = next;
                         continue;
                     }
@@ -327,19 +381,7 @@ impl Routes {
                     || config.try_files.is_some()
                     || !config.error_pages.is_empty())
             {
-                let mapped;
-                let directory = if let Some(candidate) = &local {
-                    candidate
-                } else if let Some(alias) = &policy.alias {
-                    mapped = Files::map_alias(alias, path, server).map_err(status)?;
-                    &mapped
-                } else {
-                    &*path
-                };
-                let name = policy
-                    .root
-                    .select_index(directory, config.index_names())
-                    .map_err(|error| issues.lookup(config, id, path, error))?;
+                let name = policy.index_name(path, local.as_ref(), server, config, id, issues)?;
                 path.append_index(name).map_err(status)?;
                 route.select_uri()?;
                 continue;

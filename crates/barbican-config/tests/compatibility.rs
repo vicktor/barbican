@@ -181,6 +181,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "real_ip_recursive",
             "recursive_error_pages",
             "return",
+            "rewrite",
             "root",
             "server",
             "server_name",

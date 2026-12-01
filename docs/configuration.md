@@ -781,3 +781,26 @@ Each assigned value is bounded to 8 KiB and their combined size to 64 KiB.
 A URI internal redirect re-runs server assignments for the new path. A named
 location keeps the existing assignments and starts its own steps. A map
 already read by the request retains its selected value across assignments.
+
+### URI rewrites
+
+Declare `rewrite REGEX REPLACEMENT [FLAG];` in a server or location. The
+regex matches the current normalized path. The replacement accepts
+numbered captures from `$1` through `$9` and supported request variables.
+Use a path beginning with `/` for an internal rewrite.
+
+```nginx
+rewrite ^/articles/([0-9]+)$ /archive/$1?source=article last;
+```
+
+With no flag the next rewrite step sees the changed URI. When the scope
+finishes, the server selects a location for the changed URI. `last` selects
+a location immediately. `break` continues with the existing location's
+content handler. At a proxy location with `break`, the complete rewritten
+URI goes to the origin. New arguments precede the previous arguments. A
+trailing `?` on the replacement discards the previous arguments.
+
+Use `redirect` for 302 and `permanent` for 301. A replacement starting
+with `http://`, `https://` or `$scheme://` defaults to 302. Internal rewrites
+share the existing bounded redirection loop. `$request_uri` keeps the
+original request target throughout.

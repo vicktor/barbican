@@ -49,6 +49,8 @@ impl RequestExpression {
 pub enum RewriteStep {
     /// Return when a request satisfies the condition.
     Guard(ConditionalReturn),
+    /// Match and change the current URI or issue a redirect.
+    Rewrite(crate::RewriteRule),
     /// Overwrite a request-local variable.
     Set(usize, RequestExpression),
 }
@@ -59,11 +61,14 @@ impl RewriteStep {
     pub fn request_specific(&self) -> bool {
         match self {
             Self::Guard(rule) => rule.request_specific(),
-            Self::Set(..) => true,
+            Self::Set(..) | Self::Rewrite(_) => true,
         }
     }
 
     pub(crate) fn compile(node: &Directive, maps: &HttpMaps) -> Result<Self, ConfigError> {
+        if node.name.value == b"rewrite" {
+            return crate::RewriteRule::compile(node, maps).map(Self::Rewrite);
+        }
         if node.name.value == b"if" {
             return ConditionalReturn::compile(node, maps).map(Self::Guard);
         }

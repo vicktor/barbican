@@ -31,6 +31,8 @@ mod proxy_pass;
 pub use proxy_pass::{ProxyBuffers, ProxyPass, ProxyRedirect};
 mod real_ip;
 pub use real_ip::RealIp;
+mod rewrite;
+pub use rewrite::{Replacement, RewriteFlag, RewriteRule};
 mod rewrite_step;
 pub use rewrite_step::{RequestExpression, RewriteStep};
 mod return_rule;

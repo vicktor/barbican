@@ -45,6 +45,7 @@ impl Resume {
             query: Cow::Owned(self.query),
             scope: self.scope,
             server_rewrite: false,
+            rewrite_uri: crate::routing::RewriteUri::Changed,
             remaining: self.remaining,
         };
         let mut response = response;
@@ -80,6 +81,7 @@ impl Routes {
             query: Cow::Borrowed(original.query().unwrap_or_default()),
             scope: *scope,
             server_rewrite: true,
+            rewrite_uri: crate::routing::RewriteUri::Original,
             remaining: 11,
         };
         self.process(route, parts, scope, issues, None)
@@ -192,6 +194,7 @@ impl Routes {
         match value.first() {
             Some(b'/') => {
                 route.server_rewrite = true;
+                route.rewrite_uri = crate::routing::RewriteUri::Changed;
                 let (path, query) =
                     value.split_at(value.iter().position(|b| *b == b'?').unwrap_or(value.len()));
                 route.path = RequestPath::from_mapped(path).map_err(crate::routing::status)?;
@@ -218,6 +221,7 @@ impl Routes {
                 }
             }
             Some(b'@') => {
+                route.rewrite_uri = crate::routing::RewriteUri::Changed;
                 route.scope = route
                     .server
                     .named(&value)

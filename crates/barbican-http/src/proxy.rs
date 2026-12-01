@@ -205,7 +205,8 @@ pub(super) fn target(
     if parts.method == Method::CONNECT {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
-    let original = route.remaining == 10;
+    let original =
+        route.remaining == 10 && route.rewrite_uri == crate::routing::RewriteUri::Original;
     if original && pass.replacement.is_none() {
         return parts
             .uri
@@ -214,7 +215,11 @@ pub(super) fn target(
             .ok_or(StatusCode::BAD_REQUEST);
     }
     let path = route.path.normalized();
-    let (mut uri, skip) = pass.replacement.clone().unwrap_or_default();
+    let (mut uri, skip) = if route.rewrite_uri == crate::routing::RewriteUri::InPlace {
+        (String::new(), 0)
+    } else {
+        pass.replacement.clone().unwrap_or_default()
+    };
     let suffix = path.get(skip..).ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
     let quoted = !original || parts.uri.path().contains('%');
     for &byte in suffix {

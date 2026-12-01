@@ -1034,8 +1034,12 @@ header-derived value. [Executable comparison](../tests/compat/rewrite_set.py)
 
 ### URI rewrite flags
 
-Eleven nginx requests measured server and location rewrites, sequential
+On macOS and Debian arm64, fifteen requests to each daemon compared server
+and location rewrites, sequential
 rules, `last` location selection, `break` retaining the current root,
 argument append and discard, 301 and 302 targets, and a bounded rewrite
 cycle. The response bodies expose the current URI, current arguments and
-original request target. [Executable comparison](../tests/compat/http_rewrite.py)
+original request target. A local origin also checked the complete rewritten
+URI after `break` and the selected prefix replacement after `last`. The
+comparison includes encoded spaces in a redirect and a captured query value.
+[Executable comparison](../tests/compat/http_rewrite.py)

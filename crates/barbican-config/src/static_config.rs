@@ -314,7 +314,7 @@ pub(crate) fn compile_optional(
             prefix,
             &mut files,
             &mut state,
-            effective.return_rule.is_some(),
+            effective.terminal_return(),
         )?;
         routes.primary_name = primary_name.unwrap_or_default();
         let routes = Arc::new(routes);
@@ -636,8 +636,7 @@ fn compile_locations(
         ));
     }
     let mut routes = StaticServer::new(files.len());
-    let terminal =
-        server_returns || effective.return_rule.is_some() || effective.proxy_pass.is_some();
+    let terminal = server_returns || effective.terminal_return() || effective.proxy_pass.is_some();
     if !terminal && effective.root.is_none() {
         return Err(error(
             node,
@@ -729,7 +728,7 @@ fn settings(
                 files
                     .return_rule
                     .get_or_insert(crate::ReturnRule::compile(node, &state.maps)?);
-            } else if matches!(node.name.value.as_slice(), b"if" | b"set") {
+            } else if matches!(node.name.value.as_slice(), b"if" | b"set" | b"rewrite") {
                 if skip.contains(&b"server".as_slice()) {
                     return Err(wrong_context(node));
                 }
@@ -844,6 +843,10 @@ struct FileSettings {
 }
 
 impl FileSettings {
+    fn terminal_return(&self) -> bool {
+        self.return_rule.is_some() && !self.rewrite_steps.iter().any(|step| matches!(step, crate::RewriteStep::Rewrite(rule) if matches!(rule.flag, crate::RewriteFlag::Break | crate::RewriteFlag::Last)))
+    }
+
     fn compiled_proxy(&self) -> Option<Arc<crate::ProxyPass>> {
         let mut pass = self.proxy_pass.clone()?;
         pass.request_headers = self.proxy_set.clone().unwrap_or_default();

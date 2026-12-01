@@ -2,11 +2,25 @@
 import argparse
 from contextlib import ExitStack, closing
 from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 import socket
 import tempfile
 
+from proxy_retries import origins
 from static_http import running
+
+
+class Origin(BaseHTTPRequestHandler):
+    def do_GET(self):
+        data = self.path.encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *_):
+        pass
 
 
 def exercise(binary, name):
@@ -18,6 +32,7 @@ def exercise(binary, name):
         (base / "html/file.txt").write_bytes(b"ordinary root")
         (base / "alternate").mkdir()
         (base / "alternate/file.txt").write_bytes(b"break root")
+        ports, _ = origins(stack, Origin, "A")
         with socket.socket() as reserve:
             reserve.bind(("127.0.0.1", 0))
             port = reserve.getsockname()[1]
@@ -47,6 +62,13 @@ http {{
         location /away/ {{ rewrite ^/away/(.*)$ https://dest.example/$1?new=yes redirect; }}
         location /implicit/ {{ rewrite ^/implicit/(.*)$ https://dest.example/$1?; }}
         location /again/ {{ rewrite ^/again/(.*)$ /output/$1; }}
+        location /query/ {{ rewrite ^/query/(.*)$ /output/end?copy=$1 last; }}
+        location /via/ {{
+            rewrite ^/via/(.*)$ /new/$1?hop=1 break;
+            proxy_pass http://127.0.0.1:{ports[0]}/ignored/;
+        }}
+        location /handoff/ {{ rewrite ^/handoff/(.*)$ /up/$1 last; }}
+        location /up/ {{ proxy_pass http://127.0.0.1:{ports[0]}/origin/; }}
         location /cycle {{ rewrite ^ /cycle last; }}
         location /output/ {{ return 200 "$uri|$args|$request_uri"; }}
     }}
@@ -65,6 +87,10 @@ http {{
             ("/jump/tag?old=1", 301, f"http://frontend.test:{port}/go/tag?old=1"),
             ("/away/tag?old=1", 302, "https://dest.example/tag?new=yes&old=1"),
             ("/implicit/tag?old=1", 302, "https://dest.example/tag"),
+            ("/jump/hello%20world", 301, f"http://frontend.test:{port}/go/hello%20world"),
+            ("/query/red%20blue?x=1", 200, "/output/end|copy=red%20blue&x=1|/query/red%20blue?x=1"),
+            ("/via/key?x=1", 200, "/new/key?hop=1&x=1"),
+            ("/handoff/abc?x=2", 200, "/origin/abc?x=2"),
             ("/cycle", 500, None),
         ]
         with closing(HTTPConnection("127.0.0.1", port, timeout=4)) as client:

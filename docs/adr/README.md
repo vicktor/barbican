@@ -22,6 +22,7 @@
 | [018](018-forwarded-client-identity.md) | Keep forwarded client identity within an HTTP request |
 | [019](019-http-proxy-preamble.md) | Read load balancer metadata at connection acceptance |
 | [020](020-request-rewrite-variables.md) | Evaluate assignments in request-local rewrite order |
+| [021](021-uri-rewrite-dispatch.md) | Distinguish location selection from URI internal redirects |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

@@ -96,7 +96,7 @@ Server and location `if` blocks containing a single `return` support truth, equa
 
 Request-local `set` assignments now run in declaration order with conditional returns. Maps retain evaluated values across assignments. The [paired set comparison](validation.md#request-local-rewrite-variables) covers proxy and static-only configurations, internal redirects and concurrent callers.
 
-The [URI rewrite reference](validation.md#uri-rewrite-flags) measures flag handling, query strings and location dispatch.
+Bounded PCRE2 URI rewrites now support continuation, `last`, `break`, `redirect` and `permanent`. The [paired rewrite comparison](validation.md#uri-rewrite-flags) checks file selection, generated status and Location, query ordering, proxy targets and cyclic dispatch.
 
 ## Release requirements
 

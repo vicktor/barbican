@@ -14,37 +14,109 @@ use hyper::{
 #[derive(Clone, Copy)]
 pub(super) struct Special;
 
+pub(super) enum Phase {
+    Content,
+    Reselect,
+    Break,
+    Response(StaticResponse),
+}
+
 pub(super) fn from_scope(
     maps: &barbican_config::HttpMaps,
     policy: &barbican_config::StaticFiles,
-    route: &super::routing::RouteState<'_>,
+    route: &mut super::routing::RouteState<'_>,
     parts: &mut Parts,
     forced: Option<StatusCode>,
-) -> Result<Option<StaticResponse>, StatusCode> {
-    if policy.rewrite_steps.is_empty() && policy.return_rule.is_none() {
-        return Ok(None);
-    }
-    let outcome = super::variables::evaluate(maps, route, parts, None, |variables| {
-        let mut selected = policy.return_rule.as_ref();
-        for step in &policy.rewrite_steps {
-            match step {
-                barbican_config::RewriteStep::Set(i, expr) => variables.assign(*i, expr)?,
-                barbican_config::RewriteStep::Guard(rule) => {
-                    if rule.matches(|expr| variables.expression(expr, 65536))? {
-                        selected = Some(&rule.action);
-                        break;
+) -> Result<Phase, StatusCode> {
+    use barbican_config::RewriteStep;
+    let mut changed = false;
+    let mut selected = policy.return_rule.as_ref();
+    for step in &policy.rewrite_steps {
+        match step {
+            RewriteStep::Set(i, expr) => {
+                super::variables::evaluate(maps, route, parts, None, |vars| vars.assign(*i, expr))?;
+            }
+            RewriteStep::Guard(guard) => {
+                if super::variables::evaluate(maps, route, parts, None, |vars| {
+                    guard.matches(|expr| vars.expression(expr, 65536))
+                })? {
+                    selected = Some(&guard.action);
+                    break;
+                }
+            }
+            RewriteStep::Rewrite(rule) => {
+                let current = route.path.normalized();
+                let quoted = parts.uri.path().bytes().any(|b| matches!(b, b'%' | b'+'));
+                let target = super::variables::evaluate(maps, route, parts, None, |vars| {
+                    rule.replace(&current, route.query.as_bytes(), quoted, |v, room| {
+                        vars.piece(v, room)
+                    })
+                })?;
+                if let Some(target) = target {
+                    if let Some(phase) = apply_rewrite(rule.flag, target, route, &parts.method)? {
+                        return Ok(phase);
                     }
+                    changed = true;
                 }
             }
         }
-        selected
-            .map(|rule| Ok((rule, variables.expression(&rule.value, 65536)?)))
-            .transpose()
-    })?;
-    Ok(outcome.map(|(rule, value)| {
+    }
+    if let Some(rule) = selected {
+        let value = super::variables::evaluate(maps, route, parts, None, |vars| {
+            vars.expression(&rule.value, 65536)
+        })?;
         let mime = policy.content_type(route.path.extension().as_deref());
-        respond(rule, value, mime, parts, forced)
-    }))
+        return Ok(Phase::Response(respond(rule, value, mime, parts, forced)));
+    }
+    Ok(if changed {
+        Phase::Reselect
+    } else {
+        Phase::Content
+    })
+}
+
+fn apply_rewrite(
+    flag: barbican_config::RewriteFlag,
+    target: barbican_config::Replacement,
+    route: &mut super::routing::RouteState<'_>,
+    method: &Method,
+) -> Result<Option<Phase>, StatusCode> {
+    use super::routing::RewriteUri;
+    use barbican_config::RewriteFlag;
+    if let RewriteFlag::Redirect(status) = flag {
+        let mut location = target.path;
+        if !target.args.is_empty() {
+            location.push(b'?');
+            location.extend_from_slice(&target.args);
+        }
+        let mut response = special(status, method);
+        if location.starts_with(b"/") {
+            response.extensions_mut().insert(LocalLocation(location));
+        } else {
+            response.headers_mut().insert(
+                LOCATION,
+                HeaderValue::from_bytes(&location)
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?,
+            );
+        }
+        return Ok(Some(Phase::Response(response)));
+    }
+    route.path =
+        barbican_static::RequestPath::from_mapped(&target.path).map_err(super::routing::status)?;
+    route.query = std::borrow::Cow::Owned(
+        String::from_utf8(target.args).map_err(|_| StatusCode::BAD_REQUEST)?,
+    );
+    route.rewrite_uri = if flag == RewriteFlag::Break {
+        RewriteUri::InPlace
+    } else {
+        RewriteUri::Changed
+    };
+    Ok(match flag {
+        RewriteFlag::Continue => None,
+        RewriteFlag::Break => Some(Phase::Break),
+        RewriteFlag::Last => Some(Phase::Reselect),
+        RewriteFlag::Redirect(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
+    })
 }
 
 fn respond(
