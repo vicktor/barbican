@@ -20,10 +20,10 @@ impl Routes {
         mut parts: Parts,
         scope: &mut usize,
         issues: &mut crate::diagnostics::Issues,
-    ) -> StaticResponse {
+    ) -> Result<StaticResponse, Box<crate::proxy::Upstream>> {
         let (server, path) = match self.resolve(host, parts.uri.path(), scope) {
             Ok(value) => value,
-            Err(status) => return empty(status),
+            Err(status) => return Ok(empty(status)),
         };
         let original = parts.uri.clone();
         let mut route = RouteState {
@@ -44,19 +44,29 @@ impl Routes {
         loop {
             let target = self.lookup(&mut route, &parts, forced, issues);
             *scope = route.scope;
-            let mut response = render(target, &parts, forced, previous.is_some());
+            let mut response = match render(target, &parts, forced, previous.is_some()) {
+                Ok(response) => response,
+                Err((pass, path)) => {
+                    return Err(Box::new(crate::proxy::Upstream {
+                        pass,
+                        path,
+                        parts,
+                        forced,
+                    }));
+                }
+            };
             if let Some(prior) = previous.take() {
                 inherit_headers(prior, &mut response);
             }
             if !allow_mapping || response.extensions().get::<Special>().is_none() {
-                return response;
+                return Ok(response);
             }
             let policy = &self.config.files()[route.scope];
             let Some(page) = policy.error_pages.get(&response.status()) else {
-                return response;
+                return Ok(response);
             };
             if route.remaining == 0 {
-                return special(StatusCode::INTERNAL_SERVER_ERROR, &parts.method);
+                return Ok(special(StatusCode::INTERNAL_SERVER_ERROR, &parts.method));
             }
             forced = match page.status {
                 ErrorStatus::Original => Some(response.status()),
@@ -65,9 +75,9 @@ impl Routes {
             };
             allow_mapping = policy.recursive_error_pages;
             match self.follow(page, &mut route, &mut parts) {
-                Ok(Some(external)) => return external,
+                Ok(Some(external)) => return Ok(external),
                 Ok(None) => previous = Some(response),
-                Err(status) => return special(status, &parts.method),
+                Err(status) => return Ok(special(status, &parts.method)),
             }
         }
     }
@@ -151,8 +161,15 @@ fn render(
     parts: &Parts,
     forced: Option<StatusCode>,
     handling_error: bool,
-) -> StaticResponse {
-    match target {
+) -> Result<
+    StaticResponse,
+    (
+        std::sync::Arc<barbican_config::ProxyPass>,
+        hyper::http::uri::PathAndQuery,
+    ),
+> {
+    Ok(match target {
+        Ok(Target::Proxy(pass, uri)) => return Err((pass, uri)),
         Ok(Target::Return(response)) => response,
         Ok(Target::Directory(path, query)) => {
             redirect::directory(&path, Some(&query), &parts.method)
@@ -171,7 +188,7 @@ fn render(
             response
         }
         Err(status) => empty(status),
-    }
+    })
 }
 
 fn inherit_headers(mut prior: StaticResponse, response: &mut StaticResponse) {

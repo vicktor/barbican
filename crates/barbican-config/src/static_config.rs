@@ -119,6 +119,8 @@ pub struct StaticFiles {
     pub recursive_error_pages: bool,
     /// Document root resolved against the configuration prefix.
     pub root: Option<PathBuf>,
+    /// Upstream HTTP content handler.
+    pub proxy_pass: Option<Arc<crate::ProxyPass>>,
     /// Terminal rewrite action declared in this scope.
     pub return_rule: Option<crate::ReturnRule>,
     /// Probes local to this scope. Child locations have their own policy.
@@ -588,8 +590,15 @@ fn compile_locations(
             "use at most 1024 servers and locations per listener",
         ));
     }
+    if effective.proxy_pass.is_some() && effective.try_files.is_some() {
+        return Err(error(
+            node,
+            "put try_files in a separate location with a fallback to the proxy location",
+        ));
+    }
     let mut routes = StaticServer::new(files.len());
-    let terminal = server_returns || effective.return_rule.is_some();
+    let terminal =
+        server_returns || effective.return_rule.is_some() || effective.proxy_pass.is_some();
     if !terminal && effective.root.is_none() {
         return Err(error(
             node,
@@ -600,6 +609,7 @@ fn compile_locations(
         error_logs: effective.error_logs.clone().unwrap_or_default(),
         error_pages: effective.error_pages.clone().unwrap_or_default(),
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
+        proxy_pass: effective.proxy_pass.clone(),
         return_rule: effective.return_rule.clone(),
         try_files: effective.try_files.clone(),
         alias: effective.alias.clone(),
@@ -741,6 +751,7 @@ struct FileSettings {
     error_logs: Option<Arc<Vec<crate::ErrorLog>>>,
     error_pages: Option<ErrorPages>,
     recursive_error_pages: Option<bool>,
+    proxy_pass: Option<Arc<crate::ProxyPass>>,
     return_rule: Option<crate::ReturnRule>,
     try_files: Option<crate::TryFiles>,
     alias: Option<StaticAlias>,
@@ -756,6 +767,7 @@ impl FileSettings {
         Self {
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
             try_files: self.try_files,
+            proxy_pass: self.proxy_pass,
             return_rule: self.return_rule,
             error_logs: self.error_logs.or_else(|| parent.error_logs.clone()),
             error_pages: self.error_pages.or_else(|| parent.error_pages.clone()),
@@ -808,6 +820,10 @@ impl FileSettings {
         location: Option<&Matcher>,
     ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
+            b"proxy_pass" => {
+                let origin = crate::ProxyPass::compile(node, argument(node)?, location)?;
+                set_once(&mut self.proxy_pass, Arc::new(origin), node)
+            }
             b"error_page" => crate::ErrorPage::add(
                 node,
                 Arc::make_mut(self.error_pages.get_or_insert_with(Arc::default)),

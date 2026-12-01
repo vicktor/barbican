@@ -10,10 +10,10 @@ Debian 13 (x86_64/aarch64), with macOS supported for development.
 **Pre-alpha.** Barbican serves static HTML over HTTP/1 on configurable loopback
 listeners. The minimum static HTTP phase has passed its compatibility checks. The server runs unprivileged on macOS and Linux.
 
-Phase 3 has started with a real HTTP origin behind nginx. The reference
-covers URI mapping, request bodies, response headers, keep-alive and upstream
-failure. The proxy library now performs bounded HTTP/1.0 exchanges over TCP.
-The CLI still rejects `proxy_pass` in strict configurations.
+Phase 3 now serves HTTP reverse-proxy locations with numeric upstream
+addresses. The nginx comparison covers prefix replacement, binary POST,
+duplicate response headers, frontend keep-alive and upstream connection
+failure. [Configuration example](docs/configuration.md#literal-http-reverse-proxy) ·
 [Proxy verification](docs/validation.md#http-reverse-proxy-reference)
 
 ## Try it locally
@@ -138,8 +138,7 @@ as nginx resolves them. -T preserves raw file contents, including non-UTF-8 byte
 
 Strict -t validates the supported static configuration and rejects unimplemented
 semantics. Explicit barbican_compat lenient checks syntax and loading with
-warnings. Startup always requires a supported configuration. TLS, proxying
-and the administration CLI are scheduled for later work.
+warnings. Startup always requires a supported configuration. TLS, upstream pools and the administration CLI are scheduled for later work.
 See [parser scope and limits](docs/configuration.md), [phase 1 status](docs/phase-1-status.md)
 and [executed verification](docs/validation.md). No 100% compatibility claim is made.
 

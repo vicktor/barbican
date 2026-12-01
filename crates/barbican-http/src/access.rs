@@ -270,6 +270,10 @@ impl Sent {
             self.header_len += 1;
             self.tail = (self.tail << 8) | u32::from(byte);
             if self.tail == u32::from_be_bytes(*b"\r\n\r\n") {
+                if (100..200).contains(&self.status) && self.status != 101 {
+                    *self = Self::default();
+                    continue;
+                }
                 self.in_body = true;
                 self.body += data.len() - i - 1;
                 return;
@@ -332,6 +336,14 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Meter<'_, W> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn informational_response_precedes_final_status_and_body() {
+        let mut sent = Sent::default();
+        sent.observe(b"HTTP/1.1 100 Continue\r\n\r");
+        sent.observe(b"\nHTTP/1.1 201 Created\r\nContent-Length: 4\r\n\r\ndata");
+        assert_eq!((sent.status, sent.body), (201, 4));
+    }
+
     #[test]
     fn counts_partial_body_only_after_the_complete_wire_header() {
         let mut sent = Sent::default();

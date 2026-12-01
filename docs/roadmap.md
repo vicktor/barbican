@@ -44,11 +44,11 @@ rollback passed the macOS and Debian comparisons. Unprivileged standalone SIGUSR
 
 ### Phase 3 implementation status
 
-The nginx reference for literal HTTP `proxy_pass` now runs in CI. It checks
-what the origin receives and what the client receives from nginx. The Rust
-origin transport passes local TCP tests for binary POST, chunked decoding,
-duplicate cookies and incomplete responses. Connecting the transport to the
-configuration compiler and request routing is the next milestone.
+Literal numeric HTTP `proxy_pass` works from the CLI through the compiled
+location table. The differential observes the origin and the client for URI
+mapping, binary uploads, duplicate cookies, origin 404 and unavailable origin
+502. Simultaneous GETs to the same URI retain their own forwarded headers.
+[Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements
 

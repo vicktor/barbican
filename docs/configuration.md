@@ -397,3 +397,31 @@ asks systemd to adopt its ready successor and synchronizes notifications before
 exiting. Subsequent `systemctl reload` and `systemctl stop` target the successor.
 The socket unit's listener must remain in the successor configuration. PID and
 log destinations must be distinct, including `.oldbin`.
+
+## Literal HTTP reverse proxy
+
+A location may forward to a numeric HTTP endpoint. The server still needs
+an explicit root for its static fallback. For example, with the gallery
+configuration and a local application on port 9000, add this to its server
+block. A request to `/api/items?limit=2` reaches the application as
+`/v1/items?limit=2`.
+
+```nginx
+location /api/ {
+    proxy_pass http://127.0.0.1:9000/v1/;
+}
+```
+
+Omit the URI after the authority to forward the original request target on
+a direct request. A literal replacement path is supported in prefix and
+exact locations. Upstream requests use HTTP/1.0 and Connection: close.
+Client keep-alive is independent. The transport buffers up to 1 MiB per body
+and allows ten seconds for the complete origin exchange. Larger requests
+receive 413. A failed connection, incomplete response or oversized response
+produces 502. An expired upstream deadline produces 504. Proxy exchanges
+always contact the origin separately for each client request.
+
+The first implementation accepts fixed-length request bodies. DNS names,
+TLS origins, WebSockets, upstream pools and streaming bodies are pending.
+Put `try_files` in a separate location that falls back to the proxy.
+Automatic proxy redirects and upstream-specific error handling are pending.

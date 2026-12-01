@@ -453,6 +453,19 @@ impl RequestPath {
     /// # Errors
     /// Returns a path or access error for invalid encodings, components or traversal.
     pub fn parse(uri_path: &str) -> Result<Self, StaticError> {
+        Self::parse_components(uri_path, false)
+    }
+
+    /// Normalize parent components for upstream routing. Callers must verify
+    /// that the selected content handler is a proxy before using this path.
+    ///
+    /// # Errors
+    /// Returns an error for an invalid path or an attempt to walk above root.
+    pub fn parse_proxy(uri_path: &str) -> Result<Self, StaticError> {
+        Self::parse_components(uri_path, true)
+    }
+
+    fn parse_components(uri_path: &str, proxy: bool) -> Result<Self, StaticError> {
         if uri_path.len() > MAX_PATH_BYTES
             || !uri_path.starts_with('/')
             || uri_path.contains(['?', '#'])
@@ -486,6 +499,10 @@ impl RequestPath {
                 continue;
             }
             if name == b".." {
+                if proxy && components.pop().is_some() {
+                    directory = true;
+                    continue;
+                }
                 return Err(StaticError::Forbidden);
             }
             if components.len() >= MAX_COMPONENTS {

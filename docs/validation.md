@@ -694,5 +694,12 @@ client received the origin status (201 or 404), both Set-Cookie fields and the
 body, with HEAD preserving Content-Length and sending zero bytes. After the
 origin stopped listening the same client received 502.
 
-Run `python3 tests/compat/proxy_http.py --nginx /path/to/nginx`. The optional
-`--barbican /path/to/barbican` runs the same assertions against Barbican.
+Run `python3 tests/compat/proxy_http.py --nginx /path/to/nginx`. Add
+`--barbican /path/to/barbican` to run the same assertions against Barbican.
+
+Both CLIs passed the original six-request sequence and refusal check on macOS
+and Debian 13 arm64. The extended harness also checks a 64 KiB binary upload
+and 16 concurrent clients requesting the same URI with distinct headers. Each
+client must receive its own value and the origin must see all 16 requests.
+The full static HTTP and configuration comparisons passed on macOS after
+integrating the proxy.

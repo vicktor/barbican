@@ -7,6 +7,7 @@ mod error_page;
 mod lifecycle;
 mod listeners;
 mod pending;
+mod proxy;
 mod ranges;
 mod redirect;
 mod representation;
@@ -27,7 +28,7 @@ use std::{
 };
 
 use barbican_config::StaticConfig;
-use http_body_util::Full;
+use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
     Method, Request, Response, StatusCode, Version,
     body::{Bytes, Incoming},
@@ -202,20 +203,19 @@ async fn serve_connection(
         {
             return;
         }
-        let read = read_request_head(&mut stream, &mut pending, &mut draining, number == 1);
-        let end = match timeout(HEAD_TIMEOUT, read).await {
-            Ok(Ok(Some(end))) => end,
-            Ok(Ok(None)) => return,
-            error => {
-                let status = match error {
-                    Ok(Err(status)) => status,
-                    _ => StatusCode::REQUEST_TIMEOUT,
-                };
-                reject_head(&mut stream, &site, peer, &pending, status).await;
-                return;
-            }
+        let Some((end, body_bytes)) = framed_request(
+            &mut stream,
+            &mut pending,
+            &mut draining,
+            number == 1,
+            &site,
+            peer,
+        )
+        .await
+        else {
+            return;
         };
-        // Hyper receives one framed request. Keep the original line for combined.
+        let buffered = pending.len().min(end + body_bytes);
         let head = &pending[..end];
         let reuse = AtomicBool::new(false);
         scope.store(site.routes.listener().default_files(), Ordering::Relaxed);
@@ -236,13 +236,17 @@ async fn serve_connection(
             }
             Ok::<_, io::Error>(response)
         });
-        let meter = access::Meter {
-            inner: &mut stream,
-            sent: site.logs.has_access.then_some(&mut sent),
-        };
-        let io = tokio::io::join(head, meter);
         let send_response = async {
             let _response = site.responses.acquire().await.map_err(io::Error::other)?;
+            let (read, mut write) = stream.split();
+            let meter = access::Meter {
+                inner: &mut write,
+                sent: site.logs.has_access.then_some(&mut sent),
+            };
+            // Expose exactly one request to Hyper and retain any pipelined bytes.
+            let prefix = &pending[..buffered];
+            let tail = read.take((end + body_bytes - buffered) as u64);
+            let io = tokio::io::join(prefix.chain(tail), meter);
             http.serve_connection(TokioIo::new(io), service)
                 .without_shutdown()
                 .await
@@ -265,8 +269,33 @@ async fn serve_connection(
         if !matches!(result, Ok(Ok(()))) || !reuse.load(Ordering::Relaxed) {
             return;
         }
-        pending.drain(..end);
+        pending.drain(..buffered);
     }
+}
+
+async fn framed_request(
+    stream: &mut TcpStream,
+    pending: &mut Vec<u8>,
+    draining: &mut watch::Receiver<()>,
+    first: bool,
+    site: &Site,
+    peer: IpAddr,
+) -> Option<(usize, usize)> {
+    let read = read_request_head(stream, pending, draining, first);
+    let status = match timeout(HEAD_TIMEOUT, read).await {
+        Ok(Ok(Some((end, length)))) => {
+            let length = if site.routes.has_proxy { length } else { 0 };
+            if length <= barbican_proxy::MAX_BODY {
+                return Some((end, length));
+            }
+            StatusCode::PAYLOAD_TOO_LARGE
+        }
+        Ok(Ok(None)) => return None,
+        Ok(Err(status)) => status,
+        Err(_) => StatusCode::REQUEST_TIMEOUT,
+    };
+    reject_head(stream, site, peer, pending, status).await;
+    None
 }
 
 async fn read_request_head(
@@ -274,7 +303,7 @@ async fn read_request_head(
     pending: &mut Vec<u8>,
     draining: &mut watch::Receiver<()>,
     first: bool,
-) -> Result<Option<usize>, StatusCode> {
+) -> Result<Option<(usize, usize)>, StatusCode> {
     if first {
         tokio::select! {
             biased;
@@ -336,14 +365,14 @@ async fn read_idle(
 async fn read_head(
     stream: &mut TcpStream,
     bytes: &mut Vec<u8>,
-) -> Result<Option<usize>, StatusCode> {
+) -> Result<Option<(usize, usize)>, StatusCode> {
     let mut chunk = [0_u8; 1024];
     let mut start = 0;
     loop {
         if let Some(offset) = bytes[start..].windows(4).position(|s| s == b"\r\n\r\n") {
             let end = start + offset + 4;
-            validate_framing(&bytes[..end])?;
-            return Ok(Some(end));
+            let length = validate_framing(&bytes[..end])?;
+            return Ok(Some((end, length)));
         }
         let room = chunk.len().min(MAX_HEAD_BYTES - bytes.len());
         if room == 0 {
@@ -365,13 +394,13 @@ async fn read_head(
     }
 }
 
-fn validate_framing(head: &[u8]) -> Result<(), StatusCode> {
+fn validate_framing(head: &[u8]) -> Result<usize, StatusCode> {
     let mut lines = head.split_inclusive(|&b| b == b'\n');
     let request_line = lines.next().ok_or(StatusCode::BAD_REQUEST)?;
     if request_line == b"\r\n" || !request_line.ends_with(b"\r\n") {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let mut has_length = false;
+    let mut content_length = None;
     for (i, line) in lines.enumerate() {
         let field = line.strip_suffix(b"\r\n").ok_or(StatusCode::BAD_REQUEST)?;
         if field.is_empty() {
@@ -394,13 +423,21 @@ fn validate_framing(head: &[u8]) -> Result<(), StatusCode> {
         if name.eq_ignore_ascii_case(b"content-length") {
             // Hyper retains only one copy of identical lengths.
             let length = field[colon + 1..].trim_ascii();
-            if has_length || length.is_empty() || !length.iter().all(u8::is_ascii_digit) {
+            if content_length.is_some()
+                || length.is_empty()
+                || !length.iter().all(u8::is_ascii_digit)
+            {
                 return Err(StatusCode::BAD_REQUEST);
             }
-            has_length = true;
+            content_length = Some(
+                std::str::from_utf8(length)
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .ok_or(StatusCode::BAD_REQUEST)?,
+            );
         }
     }
-    Ok(())
+    Ok(content_length.unwrap_or(0))
 }
 
 async fn reject(stream: &mut TcpStream, status: StatusCode) -> io::Result<()> {
@@ -417,7 +454,7 @@ async fn handle(
     reuse: &AtomicBool,
     within_budget: bool,
 ) -> StaticResponse {
-    let mut response = match validate_request(&request, site.routes.has_rewrite_or_errors) {
+    let mut response = match validate_request(&request, &site.routes) {
         Ok(authority) => {
             let tokens = request
                 .headers()
@@ -437,7 +474,27 @@ async fn handle(
             reuse.store(persistent && within_budget, Ordering::Relaxed);
             let host = normalized_host(&site.routes, authority.as_ref());
             let listen = site.routes.listener().listen;
-            let mut response = serve_file(request.into_parts().0, site, host).await;
+            let (mut parts, incoming) = request.into_parts();
+            if site.routes.has_proxy
+                && parts
+                    .headers
+                    .get(CONTENT_LENGTH)
+                    .is_some_and(|h| h.as_bytes().iter().any(|&b| b != b'0'))
+            {
+                let Ok(body) = Limited::new(incoming, barbican_proxy::MAX_BODY)
+                    .collect()
+                    .await
+                else {
+                    reuse.store(false, Ordering::Relaxed);
+                    let mut response = empty(StatusCode::BAD_REQUEST);
+                    response
+                        .headers_mut()
+                        .insert(CONNECTION, HeaderValue::from_static("close"));
+                    return response;
+                };
+                parts.extensions.insert(proxy::Payload(body.to_bytes()));
+            }
+            let mut response = serve_file(parts, site, host).await;
             redirect::set_location(&mut response, listen, authority.as_ref());
             response
         }
@@ -511,19 +568,23 @@ fn request_authority(request: &Request<Incoming>) -> Result<Option<Authority>, S
 
 fn validate_request(
     request: &Request<Incoming>,
-    route_methods: bool,
+    routes: &Routes,
 ) -> Result<Option<Authority>, StatusCode> {
     if representation::repeated_condition(request.headers()) {
         return Err(StatusCode::BAD_REQUEST);
     }
     let authority = request_authority(request)?;
-    if !route_methods && !matches!(*request.method(), Method::GET | Method::HEAD) {
+    if !routes.has_rewrite_or_errors
+        && !routes.has_proxy
+        && !matches!(*request.method(), Method::GET | Method::HEAD)
+    {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
-    if request
-        .headers()
-        .get(CONTENT_LENGTH)
-        .is_some_and(|length| length.as_bytes().iter().any(|&b| b != b'0'))
+    if !routes.has_proxy
+        && request
+            .headers()
+            .get(CONTENT_LENGTH)
+            .is_some_and(|length| length.as_bytes().iter().any(|&b| b != b'0'))
     {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -541,7 +602,10 @@ async fn serve_file(
     site: Arc<Site>,
     host: String,
 ) -> StaticResponse {
-    if parts.method == Method::GET && !representation::has_range_or_condition(&parts.headers) {
+    if !site.routes.has_proxy
+        && parts.method == Method::GET
+        && !representation::has_range_or_condition(&parts.headers)
+    {
         // Origin-form paths start with '/', and a validated authority cannot contain '/'.
         let path = parts.uri.path_and_query().map_or("/", |pq| pq.as_str());
         let key = site.routes.needs_host().then(|| format!("{host}{path}"));
@@ -582,7 +646,7 @@ async fn read_response(
     let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
         return empty(StatusCode::SERVICE_UNAVAILABLE);
     };
-    tokio::task::spawn_blocking(move || {
+    let lookup = tokio::task::spawn_blocking(move || {
         // Keep the permit through the last positional read, including cancellation.
         let _read = permit;
         #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
@@ -596,17 +660,24 @@ async fn read_response(
         }
         let mut scope = site.routes.listener().default_files();
         let mut issues = diagnostics::Issues::default();
-        let mut response = site.routes.response(&host, parts, &mut scope, &mut issues);
-        if !issues.0.is_empty() {
-            response.extensions_mut().insert(issues);
-        }
-        if site.logs.needs_scope {
-            response.extensions_mut().insert(LogScope(scope));
-        }
-        response
+        let routed = site.routes.response(&host, parts, &mut scope, &mut issues);
+        (routed, site.logs.needs_scope.then_some(scope), issues)
     })
-    .await
-    .unwrap_or_else(|_| empty(StatusCode::INTERNAL_SERVER_ERROR))
+    .await;
+    let Ok((routed, scope, issues)) = lookup else {
+        return empty(StatusCode::INTERNAL_SERVER_ERROR);
+    };
+    let mut response = match routed {
+        Ok(response) => response,
+        Err(upstream) => upstream.execute().await,
+    };
+    if !issues.0.is_empty() {
+        response.extensions_mut().insert(issues);
+    }
+    if let Some(scope) = scope {
+        response.extensions_mut().insert(LogScope(scope));
+    }
+    response
 }
 
 fn empty(status: StatusCode) -> Response<Full<Bytes>> {
@@ -625,7 +696,7 @@ mod tests {
     #[test]
     fn allows_64_fields_and_rejects_the_65th() {
         for (count, expected) in [
-            (64, Ok(())),
+            (64, Ok(0)),
             (65, Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)),
         ] {
             let fields = "Accept: text/html\r\n".repeat(count - 1);
@@ -637,8 +708,8 @@ mod tests {
     #[test]
     fn accepts_zero_or_absent_length_and_rejects_repeated_lengths() {
         for (fields, expected) in [
-            ("", Ok(())),
-            ("Content-Length: 0\r\n", Ok(())),
+            ("", Ok(0)),
+            ("Content-Length: 0\r\n", Ok(0)),
             (
                 "Content-Length: 0\r\ncontent-length: 0\r\n",
                 Err(StatusCode::BAD_REQUEST),

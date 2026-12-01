@@ -66,6 +66,7 @@ dependencies = [
  "barbican-config",
  "barbican-control",
  "barbican-log",
+ "barbican-proxy",
  "barbican-static",
  "http-body-util",
  "httpdate",

@@ -1,5 +1,6 @@
 """Observe a real HTTP origin behind nginx or Barbican with identical proxy_pass locations."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +30,7 @@ class Origin(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(BODY)))
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("X-Origin", "backend")
+        self.send_header("X-Example", self.headers.get("X-Example", ""))
         for value in COOKIES:
             self.send_header("Set-Cookie", value)
         self.end_headers()
@@ -39,6 +41,22 @@ class Origin(BaseHTTPRequestHandler):
 
     def log_message(self, *_):
         pass
+
+
+def concurrent_requests(port, backend):
+    def one(index):
+        marker = str(index)
+        with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+            client.request("GET", "/plain/private", headers={"X-Example": marker})
+            response = client.getresponse()
+            assert response.status == 201 and response.read() == BODY
+            assert response.getheader("X-Example") == marker
+
+    with ThreadPoolExecutor(max_workers=8) as clients:
+        list(clients.map(one, range(16)))
+    observed = [backend.requests.get(timeout=3) for _ in range(16)]
+    assert all(r[:2] == ("GET", "/plain/private") for r in observed)
+    assert {r[5] for r in observed} == {str(n) for n in range(16)}
 
 
 def exercise(binary, name):
@@ -78,6 +96,7 @@ http {{
                     ("GET", "/mapped/sub/../leaf?one=1&one=2", "/service/leaf?one=1&one=2", None, 201),
                     ("HEAD", "/mapped/info", "/service/info", None, 201),
                     ("POST", "/mapped/form", "/service/form", b"a=1\x00\xff", 201),
+                    ("POST", "/mapped/upload", "/service/upload", bytes(range(256)) * 256, 201),
                     ("GET", "/mapped/missing", "/service/missing", None, 404),
                 ]
                 for method, path, expected, body, status in cases:
@@ -92,6 +111,7 @@ http {{
                     expected_request = (method, expected, "HTTP/1.0", authority, "close", "observed", body or b"")
                     actual = backend.requests.get(timeout=3)
                     assert actual == expected_request, (name, path, expected_request, actual)
+                concurrent_requests(port, backend)
                 backend.shutdown()
                 backend.server_close()
                 client.request("GET", "/mapped/down")
@@ -101,7 +121,7 @@ http {{
         finally:
             backend.shutdown()
             server.join(timeout=3)
-    print(f"{name}: verified six origin requests, frontend connection reuse and refused upstream -> 502.")
+    print(f"{name}: verified seven serial and 16 concurrent origin requests, frontend connection reuse and refused upstream -> 502.")
 
 
 if __name__ == "__main__":

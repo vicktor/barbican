@@ -14,6 +14,8 @@ mod lexer;
 mod loader;
 mod parser;
 pub use error_page::{ErrorPage, ErrorStatus};
+mod proxy_pass;
+pub use proxy_pass::ProxyPass;
 mod return_rule;
 mod routing;
 mod static_config;

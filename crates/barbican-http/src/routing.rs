@@ -13,6 +13,7 @@ pub(super) struct Routes {
     pub(super) config: Arc<StaticConfig>,
     files: Arc<[Option<Files>]>,
     pub(super) has_rewrite_or_errors: bool,
+    pub(super) has_proxy: bool,
     pub(super) root_count: usize,
 }
 
@@ -29,6 +30,10 @@ pub(super) enum Target {
     File(OpenedFile, HeaderValue),
     Directory(Vec<u8>, String),
     Return(super::StaticResponse),
+    Proxy(
+        Arc<barbican_config::ProxyPass>,
+        hyper::http::uri::PathAndQuery,
+    ),
 }
 
 impl Target {
@@ -103,6 +108,7 @@ impl Routes {
                 .files()
                 .iter()
                 .any(|f| f.return_rule.is_some() || !f.error_pages.is_empty()),
+            has_proxy: config.files().iter().any(|f| f.proxy_pass.is_some()),
             endpoint: 0,
             config: Arc::new(config),
             files: files.into(),
@@ -136,7 +142,13 @@ impl Routes {
             .server(host)
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         *scope = server.files;
-        let path = RequestPath::parse(raw).map_err(status)?;
+        let (path, proxy_only) = match RequestPath::parse(raw) {
+            Ok(path) => (path, false),
+            Err(StaticError::Forbidden) if self.has_proxy => {
+                (RequestPath::parse_proxy(raw).map_err(status)?, true)
+            }
+            Err(error) => return Err(status(error)),
+        };
         let id =
             if server.has_locations() && self.config.files()[server.files].return_rule.is_none() {
                 server
@@ -146,6 +158,9 @@ impl Routes {
                 server.files
             };
         *scope = id;
+        if proxy_only && self.config.files()[id].proxy_pass.is_none() {
+            return Err(StatusCode::FORBIDDEN);
+        }
         Ok((server, path))
     }
 
@@ -168,6 +183,13 @@ impl Routes {
                 let mime = config.content_type(path.extension().as_deref());
                 return super::returned::evaluate(rule, route, parts, mime, forced)
                     .map(Target::Return);
+            }
+            if let Some(pass) = &config.proxy_pass {
+                let uri = super::proxy::target(pass, route, parts)?;
+                return Ok(Target::Proxy(Arc::clone(pass), uri));
+            }
+            if parts.extensions.get::<super::proxy::Payload>().is_some() {
+                return Err(StatusCode::BAD_REQUEST);
             }
             if !matches!(parts.method, hyper::Method::GET | hyper::Method::HEAD) {
                 return Err(StatusCode::METHOD_NOT_ALLOWED);
