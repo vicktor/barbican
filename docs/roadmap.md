@@ -94,6 +94,8 @@ CIDR geo variables now classify IPv4 and IPv6 addresses for proxy headers, maps 
 
 Server and location `if` blocks containing a single `return` support truth, equality and inequality. The [paired comparison](validation.md#conditional-returns) covers Certbot-style redirection, declaration order and internal dispatch.
 
+The [set reference](validation.md#request-local-rewrite-variables) measures assignment order, map caching and request isolation.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
