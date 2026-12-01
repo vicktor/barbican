@@ -338,6 +338,10 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "Rewrite origin Location and Refresh with default mapping, off, or ordered literal prefix/replacement pairs in http, server and location.",
     ),
     (
+        "proxy_next_upstream_tries",
+        "Maximum origin attempts for a request, including the first. Zero allows all eligible peers. Inherited across http, server and location.",
+    ),
+    (
         "proxy_intercept_errors",
         "Apply configured error_page mappings to upstream error statuses when on. Defaults to off. Locally generated gateway failures enter normal error handling.",
     ),

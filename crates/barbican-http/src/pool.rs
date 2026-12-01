@@ -239,6 +239,12 @@ pub(super) struct Attempts<'a> {
     key: &'a [u8],
 }
 
+impl Attempts<'_> {
+    pub(super) fn at_limit(&self, limit: u64) -> bool {
+        limit != 0 && u64::from(self.tried.count_ones()) >= limit
+    }
+}
+
 fn address_hash(seed: u32, bytes: &[u8]) -> u32 {
     bytes
         .iter()

@@ -512,3 +512,8 @@ is reached, requests use other eligible peers until the interval expires.
 A successful probe restores the peer. Use `max_fails=0` to disable failure
 accounting. A group containing just one server always tries that server.
 Specify the timeout in whole seconds or descending time units such as `1m30s`.
+
+`proxy_next_upstream_tries N;` limits the total number of attempts for one
+request, counting the first primary and any backups. A value of one allows
+only the initial attempt. Zero (the default) permits all eligible peers.
+Set the limit in `http`, `server` or `location`. The nearest setting wins.

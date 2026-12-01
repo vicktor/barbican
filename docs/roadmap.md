@@ -62,7 +62,8 @@ differential coverage with live, partially delivered responses. IP affinity
 matches nginx over IPv4 and IPv6, including fallback from a capped peer.
 Key hashing and consistent placement matched the backend selected by nginx
 for every request in the same-port comparison. Passive failure tracking has
-paired refusal, restart and timed readmission tests for single and multi-peer groups.
+paired refusal, restart and timed readmission tests for single and multi-peer groups. The per-request
+attempt limit matched nginx across 30 primary and backup routes.
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements

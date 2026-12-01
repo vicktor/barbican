@@ -111,6 +111,9 @@ impl Upstream {
             if matches!(response, Err(ProxyError::Socket(_))) {
                 // Socket errors are produced only by connect, before request bytes are written.
                 peer.completed(false);
+                if attempts.at_limit(self.pass.next_upstream_tries) {
+                    return response;
+                }
             } else {
                 if response.is_ok() {
                     peer.completed(true);

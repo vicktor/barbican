@@ -20,7 +20,8 @@ and keyed `hash` with optional consistent placement. Peer settings include
 `max_conns`, `down` and `backup` for the supported algorithms. With weights 3:1 both daemons chose the same peer for every request,
 and the backup served the next request when the primary stopped listening.
 On restoring the primary, both servers resumed traffic according to its
-`max_fails` threshold and `fail_timeout` interval.
+`max_fails` threshold and `fail_timeout` interval. Locations can cap attempts per request
+with `proxy_next_upstream_tries`, including attempts to reach a backup.
 [Upstream verification](docs/validation.md#named-upstream-reference)
 
 ## Try it locally

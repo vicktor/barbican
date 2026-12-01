@@ -795,3 +795,12 @@ immediately. A fourth, single-peer group returned 502 during both outages
 and served the primary immediately after each restart. After the configured
 two-second failure window, all four groups served the primary. The fixture
 also checks the exit status of eight valid and invalid parameter forms with `-t`.
+
+### Upstream attempt limits
+
+Run `python3 tests/compat/upstream_tries.py --nginx /path/to/nginx --barbican /path/to/barbican`.
+Thirty fresh upstream groups place the responding origin first, second or
+third, behind zero, one or two refused connections. In both daemons each
+request reached the live origin exactly when its position fit the configured
+budget, including a standby in the final position. The fixture checks limits
+of zero through three and inheritance at HTTP, server and location scope.

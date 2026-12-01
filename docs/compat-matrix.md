@@ -81,6 +81,7 @@ Startup always validates the complete serving configuration.
 | `proxy_http_version` | Supported within the stated scope | Upstream HTTP/1.0 (default) or HTTP/1.1, inherited from http, server and location. The default upstream Connection header remains close. |
 | `proxy_intercept_errors` | Supported within the stated scope | Apply configured error_page mappings to upstream error statuses when on. Defaults to off. Locally generated gateway failures enter normal error handling. |
 | `proxy_next_upstream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `proxy_next_upstream_tries` | Supported within the stated scope | Maximum origin attempts for a request, including the first. Zero allows all eligible peers. Inherited across http, server and location. |
 | `proxy_pass` | Supported within the stated scope | Literal HTTP origins with numeric IP addresses or named upstream groups in locations. Optional literal replacement paths in prefix and exact locations. Bounded buffered exchanges, fixed-length request bodies. |
 | `proxy_pass_header` | Supported within the stated scope | Pass literal end-to-end origin fields, including Server and Date. Local pass lists replace inherited pass lists and take priority over hiding. |
 | `proxy_protocol` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

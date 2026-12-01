@@ -242,7 +242,7 @@ fn hash(node: &Directive) -> Result<Balance, ConfigError> {
     Ok(Balance::Hash { key, consistent })
 }
 
-fn count(bytes: &[u8]) -> Option<u64> {
+pub(crate) fn count(bytes: &[u8]) -> Option<u64> {
     std::str::from_utf8(bytes)
         .ok()
         .filter(|s| s.bytes().all(|c| c.is_ascii_digit()))

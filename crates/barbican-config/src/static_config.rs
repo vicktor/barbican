@@ -617,23 +617,7 @@ fn compile_locations(
         error_logs: effective.error_logs.clone().unwrap_or_default(),
         error_pages: effective.error_pages.clone().unwrap_or_default(),
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
-        proxy_pass: effective.proxy_pass.clone().map(|mut pass| {
-            pass.request_headers = effective.proxy_set.clone().unwrap_or_default();
-            if let Some(rules) = &effective.proxy_redirects {
-                pass.redirects = Arc::clone(rules);
-            }
-            pass.intercept_errors = effective.proxy_intercept.unwrap_or(false);
-            pass.http11 = effective.proxy_http11.unwrap_or(false);
-            pass.hide_headers = effective
-                .proxy_hide
-                .as_deref()
-                .map_or_else(Arc::default, |v| Arc::from(v.as_slice()));
-            pass.pass_headers = effective
-                .proxy_allow
-                .as_deref()
-                .map_or_else(Arc::default, |v| Arc::from(v.as_slice()));
-            Arc::new(pass)
-        }),
+        proxy_pass: effective.compiled_proxy(),
         return_rule: effective.return_rule.clone(),
         try_files: effective.try_files.clone(),
         alias: effective.alias.clone(),
@@ -785,6 +769,7 @@ struct FileSettings {
     proxy_set: Option<Arc<Vec<crate::ProxyHeader>>>,
     proxy_redirects: Option<Arc<Vec<crate::ProxyRedirect>>>,
     proxy_intercept: Option<bool>,
+    proxy_tries: Option<u64>,
     proxy_http11: Option<bool>,
     proxy_hide: Option<Arc<Vec<http::HeaderName>>>,
     proxy_allow: Option<Arc<Vec<http::HeaderName>>>,
@@ -799,6 +784,26 @@ struct FileSettings {
 }
 
 impl FileSettings {
+    fn compiled_proxy(&self) -> Option<Arc<crate::ProxyPass>> {
+        let mut pass = self.proxy_pass.clone()?;
+        pass.request_headers = self.proxy_set.clone().unwrap_or_default();
+        if let Some(rules) = &self.proxy_redirects {
+            pass.redirects = Arc::clone(rules);
+        }
+        pass.intercept_errors = self.proxy_intercept.unwrap_or(false);
+        pass.next_upstream_tries = self.proxy_tries.unwrap_or(0);
+        pass.http11 = self.proxy_http11.unwrap_or(false);
+        pass.hide_headers = self
+            .proxy_hide
+            .as_deref()
+            .map_or_else(Arc::default, |v| Arc::from(v.as_slice()));
+        pass.pass_headers = self
+            .proxy_allow
+            .as_deref()
+            .map_or_else(Arc::default, |v| Arc::from(v.as_slice()));
+        Some(Arc::new(pass))
+    }
+
     fn inherit(self, parent: &Self) -> Self {
         Self {
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
@@ -810,6 +815,7 @@ impl FileSettings {
             proxy_pass: self.proxy_pass,
             proxy_set: self.proxy_set.or_else(|| parent.proxy_set.clone()),
             proxy_intercept: self.proxy_intercept.or(parent.proxy_intercept),
+            proxy_tries: self.proxy_tries.or(parent.proxy_tries),
             proxy_http11: self.proxy_http11.or(parent.proxy_http11),
             proxy_hide: self.proxy_hide.or_else(|| parent.proxy_hide.clone()),
             proxy_allow: self.proxy_allow.or_else(|| parent.proxy_allow.clone()),
@@ -885,6 +891,12 @@ impl FileSettings {
                     _ => return Err(error(node, "specify proxy_intercept_errors on or off")),
                 };
                 set_once(&mut self.proxy_intercept, enabled, node)
+            }
+            b"proxy_next_upstream_tries" => {
+                let tries = crate::upstream::count(argument(node)?).ok_or_else(|| {
+                    error(node, "specify a nonnegative number of upstream attempts")
+                })?;
+                set_once(&mut self.proxy_tries, tries, node)
             }
             b"proxy_http_version" => {
                 let http11 = match argument(node)? {
