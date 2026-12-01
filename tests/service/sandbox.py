@@ -77,10 +77,11 @@ include location.conf;
         conf.write_text(common)
         args = [binary, "-p", str(base) + "/", "-c", str(conf), "-g",
                 "daemon off;" if reference else "barbican_sandbox on;"]
-        check = subprocess.run([*args, "-t"], capture_output=True)
+        env = dict(os.environ, TZ="Asia/Kathmandu")
+        check = subprocess.run([*args, "-t"], capture_output=True, env=env)
         if unavailable:
             assert check.returncode and b"Landlock" in check.stderr, check.stderr
-            start = subprocess.run(args, timeout=5, capture_output=True)
+            start = subprocess.run(args, timeout=5, capture_output=True, env=env)
             assert start.returncode and b"Landlock" in start.stderr, start.stderr
             assert not (base / "run/daemon.pid").exists()
             print("Unavailable Landlock: both -t and startup refused, no PID published.")
@@ -88,7 +89,7 @@ include location.conf;
         assert check.returncode == 0, check.stderr
         log = base / "logs/access.log"
         err = base / "logs/error.log"
-        with (base / "stderr").open("w+") as stderr, subprocess.Popen(args, stderr=stderr) as daemon:
+        with (base / "stderr").open("w+") as stderr, subprocess.Popen(args, stderr=stderr, env=env) as daemon:
             try:
                 eventually(lambda: request(http, "/revision") == (200, b"first"), daemon)
                 assert request(https, "/index.html", cert) == (200, document.read_bytes())
@@ -105,6 +106,7 @@ include location.conf;
                 eventually(lambda: log.exists(), daemon)
                 assert request(http, "/index.html") == (200, document.read_bytes())
                 eventually(lambda: b"GET /index.html" in log.read_bytes(), daemon)
+                assert b" +0545]" in log.read_bytes()
                 if not reference:
                     # An ordinary writable directory at the old name has a different inode.
                     authorized = base / "authorized-logs"

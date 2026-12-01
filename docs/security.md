@@ -106,6 +106,8 @@ Keep the main configuration and all includes together, for example in
 log directory and the PID under a private runtime directory. The daemon needs
 ordinary Unix permissions on each resource. Every file in a granted directory
 inherits that directory's sandbox access. Keep unrelated data outside it.
+For local log timestamps the daemon grants read access to the system time-zone
+file or the installed IANA zone selected by `TZ`. Use `TZ=UTC0` for UTC.
 
 Signal-based reload can replace an include within the existing configuration
 tree. Reopen can create a fresh log after rotation. Restart when changing a

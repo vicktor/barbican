@@ -62,10 +62,8 @@ impl Policy {
             ..Self::default()
         };
         policy.add(dir, Access::ReadTree)?;
-        // libc uses the system time zone when formatting local log timestamps.
-        let localtime = Path::new("/etc/localtime");
-        if localtime.try_exists()? {
-            policy.add(localtime, Access::ReadFile)?;
+        if let Some(zone) = log_time_zone()? {
+            policy.add(&zone, Access::ReadFile)?;
         }
         for f in config.files() {
             if let Some(root) = &f.root {
@@ -164,6 +162,36 @@ impl Policy {
         }
         Ok(policy)
     }
+}
+
+// libc reads this TZif file when formatting local access and error log timestamps.
+fn log_time_zone() -> io::Result<Option<PathBuf>> {
+    let Some(zone) = std::env::var_os("TZ") else {
+        let local = PathBuf::from("/etc/localtime");
+        return Ok(local.try_exists()?.then_some(local));
+    };
+    let zone = zone
+        .to_str()
+        .ok_or_else(|| io::Error::other("use a named time zone for sandboxed logging"))?;
+    if matches!(zone, "" | "UTC0" | "GMT0") {
+        return Ok(None);
+    }
+    let zone = Path::new(zone.strip_prefix(':').unwrap_or(zone));
+    if zone == Path::new("/etc/localtime") {
+        return Ok(Some(zone.to_owned()));
+    }
+    let base = std::env::var_os("TZDIR")
+        .map_or_else(|| PathBuf::from("/usr/share/zoneinfo"), PathBuf::from)
+        .canonicalize()?;
+    let file = base.join(zone).canonicalize().map_err(|_| {
+        io::Error::other("use an installed IANA time zone or UTC0 in TZ for sandboxed logging")
+    })?;
+    if !file.starts_with(&base) {
+        return Err(io::Error::other(
+            "use a time zone under TZDIR for sandboxed logging",
+        ));
+    }
+    Ok(Some(file))
 }
 
 /// Install the requested confinement in the short-lived configuration-test process.
