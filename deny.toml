@@ -10,6 +10,7 @@ version = 2
 allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
 confidence-threshold = 0.93
 exceptions = [
+    { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
     { crate = "aws-lc-rs", allow = ["ISC"] },
     { crate = "aws-lc-sys", allow = ["ISC", "BSD-3-Clause"] },
     { crate = "rustls-webpki", allow = ["ISC"] },
@@ -19,6 +20,9 @@ exceptions = [
 
 [bans]
 multiple-versions = "deny"
+# instant-acme uses base64 0.22, while rcgen's pem dependency requires 0.23.
+# Its AWS-LC ring compatibility features need untrusted 0.7; webpki requires 0.9.
+skip = [{ crate = "base64@0.22.1" }, { crate = "untrusted@0.7.1" }]
 wildcards = "deny"
 deny = [{ name = "openssl" }, { name = "openssl-sys" }, { name = "native-tls" }]
 

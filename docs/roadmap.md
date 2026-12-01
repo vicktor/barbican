@@ -121,6 +121,8 @@ The first implemented administration command, `history`, reads approved v1 manif
 
 The cipher comparison passed 18 TLS handshakes across ECDSA and RSA keys with per-SNI TLS 1.2 suite selection, client/server ordering, refusal without a common suite, and independent TLS 1.3 negotiation.
 
+The native ACME library registers and restores P-256 accounts from private v1 metadata and separate PKCS#8 keys. Two local Pebble authorities accepted signed orders after fresh registration, restart and recovery from missing registration metadata.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

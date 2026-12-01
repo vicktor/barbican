@@ -31,6 +31,13 @@ The owner approved the two independently versioned records on 2026-12-01.
 | Configuration transaction | One private directory under `/var/lib/barbican/history/<id>/`, with a versioned JSON manifest and exact file bytes stored separately | Reconstruct the prior bytes, file type, link target, ownership and mode, including a previously absent path |
 | ACME account | Versioned JSON metadata scoped to the CA directory and account identifier, with a separate owner-only PKCS#8 key file (0600) | Reopen the same account after restart, keeping staging and production accounts distinct |
 
+The ACME library stores accounts in `acme/<sha256-directory-url>/<account-name>/`.
+The v1 `account.json` contains `version`, `directory` and the CA-assigned
+`account` URL. The separate `key.pk8` holds DER-encoded PKCS#8. Both files
+use mode 0600. The library takes an exclusive account-directory lock, syncs
+the key before contacting the CA and atomically publishes confirmed metadata.
+An interrupted registration retries with the original key.
+
 The transaction design must preserve non-UTF-8 paths and link targets.
 Encode those byte strings losslessly in the manifest. Record the expected
 pre- and post-change identity of each managed path. Serialize writers

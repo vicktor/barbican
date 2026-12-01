@@ -134,3 +134,14 @@ The history reader uses serde 1.0.229 and serde_json 1.0.154 (MIT or
 Apache-2.0) from the Serde project to read and emit the approved JSON v1
 metadata. It decodes only public fields and caps manifest input at 1 MiB.
 [Serde](https://github.com/serde-rs/serde) · [serde_json](https://github.com/serde-rs/json)
+
+
+The ACME library uses instant-acme 0.8.5 (Apache-2.0) for RFC 8555 signing,
+nonces and orders. A hyper-rustls 0.27.10 HTTP/1 client uses the existing
+AWS-LC provider and caps responses at 1 MiB and 30 seconds. Public roots
+come from webpki-roots 1.0.12 (CDLA-Permissive-2.0). A private CA bundle
+replaces that trust store in the local test. instant-acme's AWS-LC feature
+also pulls in rcgen 0.14.10. The upstream version constraints currently require
+two base64 and untrusted versions; deny.toml exempts just the pinned redundant
+versions from its duplicate check. Advisory checking covers both versions.
+[ACME client](https://github.com/djc/instant-acme) · [HTTPS connector](https://github.com/rustls/hyper-rustls) · [Trust data](https://github.com/rustls/webpki-roots)

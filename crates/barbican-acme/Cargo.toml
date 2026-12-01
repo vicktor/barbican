@@ -10,3 +10,23 @@ description = "Barbican: shared ACME v2 client and certificate lifecycle"
 
 [lints]
 workspace = true
+
+[dependencies]
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+http = "1.5"
+http-body-util = "0.1.5"
+hyper = { version = "1.13", features = ["client", "http1"] }
+hyper-rustls = { version = "0.27.10", default-features = false, features = ["aws-lc-rs", "http1", "tls12"] }
+hyper-util = { version = "0.1.21", features = ["client-legacy", "http1", "tokio"] }
+instant-acme = { version = "0.8.5", default-features = false, features = ["aws-lc-rs"] }
+rustix = { version = "1.1.6", features = ["fs", "process"] }
+rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1.54.1", features = ["time"] }
+webpki-roots = "1.0"
+zeroize = "1.9"
+
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["rt", "net", "time"] }

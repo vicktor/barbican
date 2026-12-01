@@ -47,10 +47,19 @@ def process(args, port, log, env=None):
 def authority(base, pebble, chall, http_port, tls_port):
     ca_port, management, dns, dns_management = ports(4)
     cert, key = base / "pebble.pem", base / "pebble.key"
-    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
-                    "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext",
-                    "subjectAltName=DNS:localhost,IP:127.0.0.1", "-keyout", key, "-out", cert],
-                   capture_output=True, check=True)
+    trust, signer, request = (base / n for n in ("root.pem", "root.key", "pebble.csr"))
+    extensions = base / "server.ext"
+    extensions.write_text("subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n"
+                          "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
+                          "extendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1\n")
+    ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
+    for command in (["req", "-x509", *ec, "-days", "1", "-subj", "/CN=Pebble test root",
+                     "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+                     "-addext", "subjectKeyIdentifier=hash", "-keyout", signer, "-out", trust],
+                    ["req", "-new", *ec, "-subj", "/CN=localhost", "-keyout", key, "-out", request],
+                    ["x509", "-req", "-in", request, "-CA", trust, "-CAkey", signer, "-set_serial", "1",
+                     "-days", "1", "-extfile", extensions, "-out", cert]):
+        subprocess.run(["openssl", *command], capture_output=True, check=True)
     addr = lambda port: f"127.0.0.1:{port}"
     config = base / "pebble.json"
     config.write_text(json.dumps({"pebble": {
@@ -66,7 +75,7 @@ def authority(base, pebble, chall, http_port, tls_port):
                    PEBBLE_AUTHZREUSE="0", PEBBLE_WFE_NONCEREJECT="0")
         stack.enter_context(process([pebble, "-config", config, "-dnsserver", addr(dns)],
                                     ca_port, base / "ca.log", env))
-        yield f"https://{addr(ca_port)}/dir", cert
+        yield f"https://{addr(ca_port)}/dir", trust
 
 
 def exercise(args):

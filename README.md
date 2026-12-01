@@ -91,6 +91,8 @@ Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against
 
 Use `barbican history --json` to list configuration transaction identifiers and states. A fresh installation returns `[]`. [Administration commands](docs/administration.md)
 
+The native ACME library can restore accounts after restart. Two separate local CAs accepted signed orders with the original keys, including after an interrupted registration. [Account recovery test](tests/acme/native_account.py)
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.
