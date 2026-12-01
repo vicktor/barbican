@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build a pinned, non-serving parser reference. Requires C build tools and
+# Build a pinned, nginx compatibility reference. Requires C build tools and
 # PCRE2/OpenSSL/zlib development headers. Never installs or starts a service.
 set -eu
 reference_root=${1:?usage: build-nginx-reference.sh /absolute/temp/directory}
@@ -11,6 +11,6 @@ printf '%s  %s\n' c6b5c6b086c0df9d3ca3ff5e084c1d0ef909e6038279c71c1c3e985f576ff7
 tar -xzf "$reference_root/nginx.tar.gz" -C "$reference_root"
 cd "$reference_root/nginx-1.28.0"
 ./configure --prefix="$reference_root/runtime" --with-stream \
-  --with-http_ssl_module --with-http_v2_module --with-stream_ssl_module \
+  --with-http_realip_module --with-http_ssl_module --with-http_v2_module --with-stream_ssl_module \
   --with-stream_ssl_preread_module
 make -j2

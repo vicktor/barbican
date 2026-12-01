@@ -976,3 +976,14 @@ source, and the result of a second map keyed by the first. Hostname cases
 distinguish an exact name, the longest leading or trailing wildcard, and
 regex fallback. Both origins received the same selected field values.
 [Executable comparison](../tests/compat/http_map.py)
+
+### Trusted client address reference
+
+The nginx 1.28.0 real IP module was exercised on macOS with 13 requests.
+The origin reported both the effective client and the original TCP peer.
+Combined log addresses agreed on every request, including a static file.
+The cases cover an untrusted peer, location-specific trust, default and
+custom headers, IPv4 and IPv6 values with ports, invalid input, repeated
+forwarded-for headers, recursive and single-hop lookup, server processing
+before a location override, and keep-alive requests with changed headers.
+[Executable comparison](../tests/compat/real_ip.py)

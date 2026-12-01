@@ -73,6 +73,7 @@ jobs:
             sysctl -qw "net.ipv4.tcp_wmem=4096 8192 16384"
             exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/compat/proxy_send_time.py --nginx "$3" --barbican "$4"
           ' sh "$(id -u)" "$(id -g)" "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" "$PWD/target/debug/barbican"
+      - run: python3 tests/compat/real_ip.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"
       - run: python3 tests/compat/http_map.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/proxy_websocket.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/proxy_temp_files.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"

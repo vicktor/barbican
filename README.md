@@ -49,6 +49,8 @@ Use `map` in the HTTP block to derive upstream headers, including the WebSocket
 origin headers on both servers. Upstream `hash` can also read a map result
 to choose a backend. [Map comparison](docs/validation.md#http-map-reference)
 
+The [real IP reference](docs/validation.md#trusted-client-address-reference) records how nginx handles trusted forwarding headers.
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.
