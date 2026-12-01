@@ -28,7 +28,7 @@ Use `fastcgi_hide_header X-Powered-By;` in an HTTP, server or location block to 
 
 Preview `barbican secure DOMAIN --only php --dry-run` on a managed PHP, Laravel or WordPress site. It protects scripts under `uploads` URL directories and suppresses the PHP signature while preserving application field filters. [Protect a PHP application](docs/administration.md#protect-a-php-application)
 
-Use `limit_conn_zone` and `limit_conn` to cap active HTTP/1 requests and HTTP/2 streams per client address. A route can share one zone with other sites and apply an additional zone to its own downloads. Idle keep-alive sockets use no slot. [Connection limits](docs/configuration.md#concurrent-requests-per-client)
+Use `limit_conn_zone` and `limit_conn` to cap active HTTP/1 requests and HTTP/2 streams per client address. A route can share one zone with other sites and apply an additional zone to its own downloads. An upload holds its slot from complete request headers through delivery of the response. Idle keep-alive sockets use no slot. [Connection limits](docs/configuration.md#concurrent-requests-per-client)
 
 The WordPress template serves PHP through the selected pool, blocks XML-RPC and PHP in uploads, and rate-limits the login per client. A real WordPress installation served its homepage and login through Barbican and nginx with the same configuration. [WordPress site](docs/administration.md#create-a-wordpress-site)
 

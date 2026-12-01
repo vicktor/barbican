@@ -1070,7 +1070,10 @@ Barbican admits up to four concurrent requests in this location per effective
 client IP. The next receives 503. Each HTTP/2 stream counts separately. An
 idle HTTP/1 keep-alive connection uses no slot. Trusted real-IP selection
 precedes counting. Rewrites that return immediately run before admission.
-The count covers the frontend response, including a flow-controlled download.
+Admission runs after the complete request headers and before reading a gateway
+upload. An admitted request keeps its slots while the body arrives, while the
+origin runs and during frontend response delivery, including a flow-controlled
+download.
 
 The supported key is `$binary_remote_addr`, with a count between 1 and 65535.
 Zones share a 64 MiB total budget with request-rate zones. The active-address

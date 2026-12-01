@@ -105,7 +105,8 @@ def exercise(args):
                 location = /unavailable.php {{ include fastcgi.conf; fastcgi_pass 127.0.0.1:{unavailable}; }}
                 location ~ \.php(/|$) {{ include snippets/fastcgi-php.conf; fastcgi_pass {upstream}; }}
             """)
-            config.write_text(f"""events {{}} http {{ root {html}; index index.php; fastcgi_hide_header x-POWERED-by;
+            limits = "" if unix else "limit_conn_zone $binary_remote_addr zone=php:1m; limit_conn php 8;"
+            config.write_text(f"""events {{}} http {{ {limits} root {html}; index index.php; fastcgi_hide_header x-POWERED-by;
                 server {{ listen 127.0.0.1:{listen}; server_name app.test; include site-locations.conf; }}
                 server {{ listen 127.0.0.1:{tls} ssl; http2 on; ssl_certificate {cert}; ssl_certificate_key {key};
                           server_name app.test; fastcgi_hide_header X-App; include site-locations.conf; }}

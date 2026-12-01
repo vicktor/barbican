@@ -751,33 +751,40 @@ async fn handle(
                     .is_some_and(|h| h.as_bytes().iter().any(|&b| b != b'0'))
                     || (parts.version == Version::HTTP_2
                         && !hyper::body::Body::is_end_stream(&incoming));
-                if body_expected && (site.routes.has_gateway || parts.version == Version::HTTP_2) {
-                    if !site.routes.has_gateway {
-                        return empty(StatusCode::BAD_REQUEST);
+                let mut response = if body_expected
+                    && site.routes.client.connections
+                    && site.routes.has_gateway
+                {
+                    parts.extensions.insert(error_page::AwaitUpload);
+                    let mut upload = Some(incoming);
+                    let response = read_response(parts, site, host, None, &mut upload).await;
+                    if upload.is_some() || response.extensions().get::<BodyReadFailed>().is_some() {
+                        reuse.store(false, Ordering::Relaxed);
                     }
-                    match Limited::new(incoming, barbican_proxy::MAX_BODY)
-                        .collect()
-                        .await
+                    response
+                } else {
+                    if body_expected
+                        && (site.routes.has_gateway || parts.version == Version::HTTP_2)
                     {
-                        Ok(body) => {
-                            parts.extensions.insert(proxy::Payload(body.to_bytes()));
+                        if !site.routes.has_gateway {
+                            return empty(StatusCode::BAD_REQUEST);
                         }
-                        Err(error) => {
-                            reuse.store(false, Ordering::Relaxed);
-                            let status = if error.is::<http_body_util::LengthLimitError>() {
-                                StatusCode::PAYLOAD_TOO_LARGE
-                            } else {
-                                StatusCode::BAD_REQUEST
-                            };
-                            let mut response = empty(status);
-                            response
-                                .headers_mut()
-                                .insert(CONNECTION, HeaderValue::from_static("close"));
-                            return response;
+                        match read_upload(incoming).await {
+                            Ok(body) => {
+                                parts.extensions.insert(proxy::Payload(body));
+                            }
+                            Err(status) => {
+                                reuse.store(false, Ordering::Relaxed);
+                                let mut response = empty(status);
+                                response
+                                    .headers_mut()
+                                    .insert(CONNECTION, HeaderValue::from_static("close"));
+                                return response;
+                            }
                         }
                     }
-                }
-                let mut response = serve_file(parts, site, host).await;
+                    serve_file(parts, site, host).await
+                };
                 redirect::set_location(&mut response, listen, encrypted, authority.as_ref());
                 response
             }
@@ -923,6 +930,23 @@ fn validate_request(
     Ok(authority)
 }
 
+#[derive(Clone, Copy)]
+struct BodyReadFailed;
+
+async fn read_upload(incoming: Incoming) -> Result<Bytes, StatusCode> {
+    Limited::new(incoming, barbican_proxy::MAX_BODY)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+        .map_err(|error| {
+            if error.is::<http_body_util::LengthLimitError>() {
+                StatusCode::PAYLOAD_TOO_LARGE
+            } else {
+                StatusCode::BAD_REQUEST
+            }
+        })
+}
+
 async fn serve_file(
     parts: hyper::http::request::Parts,
     site: Arc<Site>,
@@ -947,11 +971,20 @@ async fn serve_file(
         };
         let group = site.pending.join(key.as_deref().unwrap_or(path));
         return group
-            .get_or_init(|| read_response(parts, site, host, Some((Arc::clone(&group), key))))
+            .get_or_init(|| async {
+                read_response(
+                    parts,
+                    site,
+                    host,
+                    Some((Arc::clone(&group), key)),
+                    &mut None,
+                )
+                .await
+            })
             .await
             .clone();
     }
-    read_response(parts, site, host, None).await
+    read_response(parts, site, host, None, &mut None).await
 }
 
 async fn read_response(
@@ -959,6 +992,7 @@ async fn read_response(
     site: Arc<Site>,
     host: String,
     group: Option<(Arc<tokio::sync::OnceCell<StaticResponse>>, Option<String>)>,
+    upload: &mut Option<Incoming>,
 ) -> StaticResponse {
     let origin = parts.extensions.get::<watch::Sender<bool>>().cloned();
     // Let runnable GETs join before the blocking worker seals this disk read.
@@ -1005,19 +1039,37 @@ async fn read_response(
         return empty(StatusCode::INTERNAL_SERVER_ERROR);
     };
     let mut response = loop {
-        let upstream = match outcome {
+        let next = match outcome {
             Ok(response) => break response,
-            Err(upstream) => upstream,
-        };
-        if let Some(tx) = &origin {
-            tx.send_replace(true);
-        }
-        let (response, resume) = upstream.execute(&site, scope).await;
-        if let Some(tx) = &origin {
-            tx.send_replace(false);
-        }
-        let Some(resume) = resume else {
-            break response;
+            Err(error_page::Work::Backend(upstream)) => {
+                if let Some(tx) = &origin {
+                    tx.send_replace(true);
+                }
+                let (response, resume) = upstream.execute(&site, scope).await;
+                if let Some(tx) = &origin {
+                    tx.send_replace(false);
+                }
+                let Some(resume) = resume else {
+                    break response;
+                };
+                Box::new(error_page::Deferred::after_response(resume, response))
+            }
+            Err(error_page::Work::Upload(mut resume)) => {
+                let Some(incoming) = upload.take() else {
+                    break empty(StatusCode::INTERNAL_SERVER_ERROR);
+                };
+                match read_upload(incoming).await {
+                    Ok(bytes) => {
+                        resume.attach_body(bytes);
+                        resume
+                    }
+                    Err(status) => {
+                        let mut response = empty(status);
+                        response.extensions_mut().insert(BodyReadFailed);
+                        break response;
+                    }
+                }
+            }
         };
         let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
             break empty(StatusCode::SERVICE_UNAVAILABLE);
@@ -1026,7 +1078,7 @@ async fn read_response(
         let host = host.clone();
         let next = tokio::task::spawn_blocking(move || {
             let _read = permit;
-            let next = resume.apply(&routes, &host, response, &mut scope, &mut issues);
+            let next = next.apply(&routes, &host, &mut scope, &mut issues);
             (next, scope, issues)
         })
         .await;

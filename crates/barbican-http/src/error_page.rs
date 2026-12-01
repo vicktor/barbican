@@ -13,13 +13,41 @@ use hyper::{
 };
 use std::borrow::Cow;
 
-/// State retained only when an upstream response may enter a configured error page.
+/// Routing state retained across an asynchronous frontend or backend operation.
 pub(super) struct Resume {
     parts: Parts,
     path: RequestPath,
     query: String,
     scope: usize,
     remaining: u8,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct AwaitUpload;
+
+pub(super) enum Work {
+    Backend(Backend),
+    Upload(Box<Deferred>),
+}
+
+pub(super) struct Deferred {
+    resume: Resume,
+    start: Start,
+    rewrite_uri: crate::routing::RewriteUri,
+    mapping: Mapping,
+}
+
+#[derive(Default)]
+struct Mapping {
+    forced: Option<StatusCode>,
+    previous: Option<StaticResponse>,
+    finished: bool,
+}
+
+enum Start {
+    Lookup,
+    Gateway,
+    Response(StaticResponse),
 }
 
 pub(super) enum Backend {
@@ -48,14 +76,42 @@ impl Backend {
 }
 
 impl Resume {
+    fn at(parts: Parts, route: RouteState<'_>) -> Self {
+        Self {
+            parts,
+            path: route.path,
+            query: route.query.into_owned(),
+            scope: route.scope,
+            remaining: route.remaining,
+        }
+    }
+}
+
+impl Deferred {
+    pub(super) fn after_response(resume: Resume, mut response: StaticResponse) -> Self {
+        response.extensions_mut().insert(Special);
+        Self {
+            resume,
+            start: Start::Response(response),
+            rewrite_uri: crate::routing::RewriteUri::Changed,
+            mapping: Mapping::default(),
+        }
+    }
+
+    pub(super) fn attach_body(&mut self, body: hyper::body::Bytes) {
+        self.resume
+            .parts
+            .extensions
+            .insert(crate::proxy::Payload(body));
+    }
+
     pub(super) fn apply(
         self,
         routes: &Routes,
         host: &str,
-        response: StaticResponse,
         scope: &mut usize,
         issues: &mut crate::diagnostics::Issues,
-    ) -> Result<StaticResponse, Backend> {
+    ) -> Result<StaticResponse, Work> {
         let Ok(server) = routes.listener().server(host) else {
             return Ok(empty(StatusCode::INTERNAL_SERVER_ERROR));
         };
@@ -66,16 +122,21 @@ impl Resume {
             } else {
                 host.as_bytes()
             },
-            path: self.path,
-            query: Cow::Owned(self.query),
-            scope: self.scope,
+            path: self.resume.path,
+            query: Cow::Owned(self.resume.query),
+            scope: self.resume.scope,
             server_rewrite: false,
-            rewrite_uri: crate::routing::RewriteUri::Changed,
-            remaining: self.remaining,
+            rewrite_uri: self.rewrite_uri,
+            remaining: self.resume.remaining,
         };
-        let mut response = response;
-        response.extensions_mut().insert(Special);
-        routes.process(route, self.parts, scope, issues, Some(response))
+        routes.process(
+            route,
+            self.resume.parts,
+            scope,
+            issues,
+            self.start,
+            self.mapping,
+        )
     }
 }
 
@@ -86,7 +147,7 @@ impl Routes {
         mut parts: Parts,
         scope: &mut usize,
         issues: &mut crate::diagnostics::Issues,
-    ) -> Result<StaticResponse, Backend> {
+    ) -> Result<StaticResponse, Work> {
         let (server, path) = match self.resolve(host, parts.uri.path(), scope) {
             Ok(value) => value,
             Err(status) => return Ok(empty(status)),
@@ -109,7 +170,14 @@ impl Routes {
             rewrite_uri: crate::routing::RewriteUri::Original,
             remaining: 11,
         };
-        self.process(route, parts, scope, issues, None)
+        self.process(
+            route,
+            parts,
+            scope,
+            issues,
+            Start::Lookup,
+            Mapping::default(),
+        )
     }
 
     fn process(
@@ -118,33 +186,43 @@ impl Routes {
         mut parts: Parts,
         scope: &mut usize,
         issues: &mut crate::diagnostics::Issues,
-        mut pending: Option<StaticResponse>,
-    ) -> Result<StaticResponse, Backend> {
-        let mut forced = None;
-        let mut previous = None;
-        let mut allow_mapping = true;
+        mut start: Start,
+        mut mapping: Mapping,
+    ) -> Result<StaticResponse, Work> {
         loop {
-            let mut response = if let Some(response) = pending.take() {
+            let initial = std::mem::replace(&mut start, Start::Lookup);
+            let mut response = if let Start::Response(response) = initial {
                 response
             } else {
-                let target = self.lookup(&mut route, &mut parts, forced, issues);
+                let target = if matches!(initial, Start::Gateway) {
+                    self.gateway_target(&mut route, &mut parts)
+                        .and_then(|v| v.ok_or(StatusCode::INTERNAL_SERVER_ERROR))
+                } else {
+                    self.lookup(&mut route, &mut parts, mapping.forced, issues)
+                };
                 *scope = route.scope;
-                match render(target, &parts, forced, previous.is_some()) {
+                match render(target, &parts, mapping.forced, mapping.previous.is_some()) {
                     Ok(response) => response,
                     Err(dispatch) => {
                         let (pass, path) = match dispatch {
+                            Dispatch::Upload => {
+                                return Err(Work::Upload(Box::new(Deferred {
+                                    start: Start::Gateway,
+                                    rewrite_uri: route.rewrite_uri,
+                                    mapping,
+                                    resume: Resume::at(parts, route),
+                                })));
+                            }
                             Dispatch::Proxy(pass, path) => (pass, path),
                             Dispatch::Local(request) => {
-                                let resume = (allow_mapping
+                                let resume = (!mapping.finished
                                     && !self.config.files()[route.scope].error_pages.is_empty())
-                                .then(|| Resume {
-                                    parts,
-                                    path: route.path,
-                                    query: route.query.into_owned(),
-                                    scope: route.scope,
-                                    remaining: route.remaining,
-                                });
-                                return Err(Backend::Local(request, forced, resume.map(Box::new)));
+                                .then(|| Resume::at(parts, route));
+                                return Err(Work::Backend(Backend::Local(
+                                    request,
+                                    mapping.forced,
+                                    resume.map(Box::new),
+                                )));
                             }
                         };
                         let (overrides, hash_key) = match crate::proxy::request_options(
@@ -156,38 +234,34 @@ impl Routes {
                             Ok(fields) => fields,
                             Err(status) => return Ok(special(status, &parts.method)),
                         };
-                        let resume = (allow_mapping
+                        let resume = (!mapping.finished
                             && !self.config.files()[route.scope].error_pages.is_empty())
-                        .then(|| Resume {
-                            parts: parts.clone(),
-                            path: route.path,
-                            query: route.query.into_owned(),
-                            scope: route.scope,
-                            remaining: route.remaining,
-                        });
-                        return Err(Backend::Http(Box::new(crate::proxy::Upstream {
-                            pool: match &pass.endpoint {
-                                barbican_config::Endpoint::Socket(_)
-                                | barbican_config::Endpoint::Unix(_) => None,
-                                barbican_config::Endpoint::Group(group) => {
-                                    self.pools.get(&group.name).cloned()
-                                }
+                        .then(|| Resume::at(parts.clone(), route));
+                        return Err(Work::Backend(Backend::Http(Box::new(
+                            crate::proxy::Upstream {
+                                pool: match &pass.endpoint {
+                                    barbican_config::Endpoint::Socket(_)
+                                    | barbican_config::Endpoint::Unix(_) => None,
+                                    barbican_config::Endpoint::Group(group) => {
+                                        self.pools.get(&group.name).cloned()
+                                    }
+                                },
+                                pass,
+                                path,
+                                parts,
+                                forced: mapping.forced,
+                                overrides,
+                                hash_key,
+                                resume,
                             },
-                            pass,
-                            path,
-                            parts,
-                            forced,
-                            overrides,
-                            hash_key,
-                            resume,
-                        })));
+                        ))));
                     }
                 }
             };
-            if let Some(prior) = previous.take() {
+            if let Some(prior) = mapping.previous.take() {
                 inherit_headers(prior, &mut response);
             }
-            if !allow_mapping || response.extensions().get::<Special>().is_none() {
+            if mapping.finished || response.extensions().get::<Special>().is_none() {
                 return Ok(response);
             }
             let policy = &self.config.files()[route.scope];
@@ -197,15 +271,15 @@ impl Routes {
             if route.remaining == 0 {
                 return Ok(special(StatusCode::INTERNAL_SERVER_ERROR, &parts.method));
             }
-            forced = match page.status {
+            mapping.forced = match page.status {
                 ErrorStatus::Original => Some(response.status()),
                 ErrorStatus::Target => None,
                 ErrorStatus::Fixed(code) => Some(code),
             };
-            allow_mapping = policy.recursive_error_pages;
+            mapping.finished = !policy.recursive_error_pages;
             match self.follow(page, &mut route, &mut parts) {
                 Ok(Some(external)) => return Ok(external),
-                Ok(None) => previous = Some(response),
+                Ok(None) => mapping.previous = Some(response),
                 Err(status) => return Ok(special(status, &parts.method)),
             }
         }
@@ -263,6 +337,7 @@ impl Routes {
                 if parts.method != Method::HEAD {
                     parts.method = Method::GET;
                     parts.extensions.remove::<crate::proxy::Payload>();
+                    parts.extensions.remove::<AwaitUpload>();
                     parts.headers.remove(hyper::header::CONTENT_LENGTH);
                 }
             }

@@ -101,6 +101,7 @@ pub(super) enum Target {
 }
 
 pub(super) enum Dispatch {
+    Upload,
     Local(Box<super::gateway::Local>),
     Proxy(
         Arc<barbican_config::ProxyPass>,
@@ -531,12 +532,20 @@ impl Routes {
         }
     }
 
-    fn gateway_target(
+    pub(super) fn gateway_target(
         &self,
         route: &mut RouteState<'_>,
         parts: &mut hyper::http::request::Parts,
     ) -> Result<Option<Target>, StatusCode> {
         let config = &self.config.files()[route.scope];
+        if (config.proxy_pass.is_some() || config.fastcgi.is_some() || config.gateway.is_some())
+            && parts
+                .extensions
+                .remove::<super::error_page::AwaitUpload>()
+                .is_some()
+        {
+            return Ok(Some(Target::Gateway(Dispatch::Upload)));
+        }
         if let Some(pass) = &config.proxy_pass {
             let uri = super::proxy::target(pass, route, parts)?;
             return Ok(Some(Target::Gateway(Dispatch::Proxy(

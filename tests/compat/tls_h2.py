@@ -49,6 +49,7 @@ def exercise(binary, nginx):
         tls = f"listen 127.0.0.1:{port} ssl; root html; ssl_certificate {cert}; ssl_certificate_key {key};"
         config = base / "site.conf"
         config.write_text(f"""pid {base}/daemon.pid; events {{}} http {{ http2 on;
+            limit_conn_zone $binary_remote_addr zone=h2clients:1m; limit_conn h2clients 8;
             server {{ {tls} server_name one.test;
                 location /echo {{ proxy_pass http://127.0.0.1:{origin.server_port}; }}
             }}

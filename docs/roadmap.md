@@ -349,6 +349,9 @@ compatible reload and two simultaneous HTTP/2 streams. A flow-controlled
 stream held its slot across both listeners until cancellation. Multiple zones
 on one location also matched nginx. A refusal in a later zone released the
 slot acquired in the first, and a location with its own list replaced the parent rules.
+A proxy upload held the slot after `100 Continue` while a second client
+remained eligible. Tests also cover a PHP front controller and HTTP/2 uploads
+without a Content-Length field.
 [Connection limits](../tests/compat/http_connection_limits.py)
 
 Phase 6 remains open for authentication, service isolation

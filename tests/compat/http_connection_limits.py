@@ -29,6 +29,13 @@ class Origin(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"ok")
 
+    def do_POST(self):
+        data = self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def log_message(self, *_):
         pass
 
@@ -96,6 +103,7 @@ def exercise(binary, nginx):
                 server_name localhost;
             }}
             server {{ listen 127.0.0.1:{http}; server_name localhost; set_real_ip_from 127.0.0.1; real_ip_header X-Real-IP;
+                location /upload {{ proxy_pass http://127.0.0.1:{backend.server_port}; }}
                 location /hold {{ proxy_pass http://127.0.0.1:{backend.server_port}; }}
                 location /both {{ limit_conn second 1; limit_conn clients 1; }}
                 location /second-only {{ limit_conn second 1; }}
@@ -150,6 +158,21 @@ def exercise(binary, nginx):
                 assert held.getresponse().read() == b"ok"
             assert get("/small") == (200, b"ok")
             assert get("/both") == (200, b"ok")
+        # Both endpoints acknowledge the upload headers before the client sends its body.
+        with socket.create_connection(("127.0.0.1", http), timeout=5) as conn:
+            conn.sendall(b"POST /upload HTTP/1.1\r\nHost: localhost\r\nX-Real-IP: 192.0.2.1\r\n"
+                         b"Expect: 100-continue\r\nContent-Length: 4\r\nConnection: close\r\n\r\n")
+            with conn.makefile("rb") as wire:
+                assert wire.readline().split()[:2] == [b"HTTP/1.1", b"100"]
+                while (line := wire.readline()) != b"\r\n":
+                    assert line
+                assert get("/small")[0] == 503
+                assert get("/small", "192.0.2.2") == (200, b"ok")
+                conn.sendall(b"test")
+                assert wire.readline().split()[:2] == [b"HTTP/1.1", b"200"]
+                assert wire.read().endswith(b"\r\n\r\ntest")
+        assert get("/small") == (200, b"ok")
+
         def check_plain():
             assert get("/small", "127.0.0.1")[0] == 503
 
