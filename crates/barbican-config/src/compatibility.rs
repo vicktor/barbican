@@ -371,7 +371,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "listen",
-        "One or more explicit numeric loopback sockets, each with a port from 1 to 65535. Supports default_server, positive backlog and sndbuf. Specify socket options on one listen declaration per address.",
+        "One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports default_server, positive backlog and sndbuf. Specify socket options on one listen declaration per address.",
     ),
     (
         "server_name",
@@ -379,7 +379,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "location",
-        "Exact, longest prefix, ^~ and ordered ~ or ~* regex matches, including nested locations. Named jumps and variable roots are unsupported.",
+        "Exact, longest prefix, ^~ and ordered ~ or ~* regex matches, including nested locations. Named locations are internal targets for try_files and error_page.",
     ),
     (
         "root",

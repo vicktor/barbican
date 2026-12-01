@@ -61,9 +61,9 @@ Startup always validates the complete serving configuration.
 | `limit_conn_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `limit_req_zone` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `listen` | Supported within the stated scope | One or more explicit numeric loopback sockets, each with a port from 1 to 65535. Supports default_server, positive backlog and sndbuf. Specify socket options on one listen declaration per address. |
+| `listen` | Supported within the stated scope | One or more explicit IPv4 or IPv6 loopback sockets, each with a port from 1 to 65535. Supports default_server, positive backlog and sndbuf. Specify socket options on one listen declaration per address. |
 | `load_module` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `location` | Supported within the stated scope | Exact, longest prefix, ^~ and ordered ~ or ~* regex matches, including nested locations. Named jumps and variable roots are unsupported. |
+| `location` | Supported within the stated scope | Exact, longest prefix, ^~ and ordered ~ or ~* regex matches, including nested locations. Named locations are internal targets for try_files and error_page. |
 | `log_format` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `lua_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `mail` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

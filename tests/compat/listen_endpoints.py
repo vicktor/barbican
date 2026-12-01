@@ -10,6 +10,41 @@ from reload import fetch, until, wait_for_root
 from shutdown import BODY, closed_listener, download
 
 
+def compare_address_families(base, nginx, barbican, running):
+    # Both sockets have the same port. Selecting by port alone would leak roots.
+    with socket.socket() as v4, socket.socket(socket.AF_INET6) as v6:
+        v4.bind(("127.0.0.1", 0))
+        port = v4.getsockname()[1]
+        v6.bind(("::1", port))
+    (base / "dual.conf").write_text(f"""
+events {{}}
+http {{
+    server {{ listen 127.0.0.1:{port} default_server; server_name local; root a; }}
+    server {{ listen [::1]:{port} default_server; server_name local; root b; }}
+    server {{ listen 127.0.0.1:{port}; listen [::1]:{port}; server_name shared; root shared; }}
+}}
+""")
+    for name, binary in (("nginx", nginx), ("barbican", barbican)):
+        args = [binary, "-p", str(base) + "/", "-c", "dual.conf"]
+        if name == "nginx":
+            args += ["-g", "daemon off;"]
+        with running(args, port, name):
+            for address, expected in (("127.0.0.1", b"a"), ("::1", b"b")):
+                with closing(HTTPConnection(address, port, timeout=3)) as client:
+                    client.connect()
+                    peer = client.sock
+                    for host, body in (("local", expected), ("shared", b"shared"), ("unknown", expected)):
+                        client.request("GET", "/", headers={"Host": host})
+                        reply = client.getresponse()
+                        assert reply.status == 200 and reply.read() == body and client.sock is peer
+                    client.request("GET", "/dir?keep=yes")
+                    reply = client.getresponse()
+                    authority = "[::1]" if address == "::1" else address
+                    assert reply.status == 301 and reply.getheader("Location") == f"http://{authority}:{port}/dir/?keep=yes"
+                    reply.read()
+    print("Matched IPv4 and IPv6 loopback on one port, isolated roots, Host changes and bracketed IPv6 redirects.")
+
+
 def compare(nginx, barbican, running):
     with tempfile.TemporaryDirectory(prefix="barbican-endpoints-") as tmp:
         base = Path(tmp)
@@ -77,4 +112,5 @@ def compare(nginx, barbican, running):
                     assert response.read() == BODY[1:]
                 closed_listener(a)
                 assert int((base / "logs/nginx.pid").read_text()) == proc.pid
+        compare_address_families(base, nginx, barbican, running)
     print("Matched port-scoped Host, redirects, multi-socket reload, bind rollback and active download against nginx.")

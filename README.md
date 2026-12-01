@@ -49,7 +49,7 @@ target is 90% on both architectures.
 | Implemented | Verified behavior |
 | --- | --- |
 | Static HTTP/1 and keep-alive | Bounded concurrent reads and responses, GET and HEAD, fresh file reads |
-| Multiple listen endpoints | Each address and port selects its own default and named hosts. Reload can add and retire sockets while downloads finish. |
+| Multiple listen endpoints | IPv4 and IPv6 can serve distinct roots on the same port. Each socket selects its own default and named hosts. Reload can add and retire sockets while downloads finish. |
 | TCP listen backlog | A live reload resizes the accept queue on the same socket. Compared with nginx on Debian. |
 | Virtual hosts, locations and MIME tables | Host and path selection, ordered index files, internal redirects and configured media types compared with nginx |
 | Ranges and cache validation | Single and multipart ranges, ETag and date preconditions |

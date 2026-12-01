@@ -611,3 +611,11 @@ no_new_privs, reduced real/effective/saved IDs and disabled dumps. A replacement
 configured for a different account failed and returned the PID to the original.
 The successor also rejected a subsequent account change on reload.
 Run `sudo python3 tests/compat/binary_upgrade.py --root-start --nginx /path/to/nginx`.
+
+### Address-family isolation on one port
+
+On macOS and Debian arm64, nginx 1.28.0 and Barbican bound 127.0.0.1 and ::1
+on the same port. Three Host values on each persistent connection selected the
+address-specific default or shared root. Each server used the accepting port
+and a bracketed IPv6 address in its absolute directory redirect and preserved
+the query string. The static HTTP differential runs these cases.

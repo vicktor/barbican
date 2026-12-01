@@ -115,7 +115,7 @@ strict configuration checks even when the operator used lenient mode for `-t`.
 Each server can declare one or more numeric loopback sockets. Only servers
 declaring the local address and port participate in Host selection. On each
 socket the first server is the default unless one declaration includes
-`default_server`. The same hostname may serve different roots on different ports.
+`default_server`. The same hostname may serve different roots on different ports, or on IPv4 and IPv6 loopback at the same port. Use brackets around the IPv6 address, for example `listen [::1]:18081;`.
 Host matching ignores ASCII case, the port and one trailing dot. Exact names
 win, followed by the longest leading wildcard, the longest trailing wildcard
 and the first matching regex in declaration order. `.example.test` covers the
