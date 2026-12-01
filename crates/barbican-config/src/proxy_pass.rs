@@ -6,6 +6,8 @@ use std::net::{IpAddr, SocketAddr};
 /// Destination and optional prefix replacement for one proxy location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyPass {
+    /// Use HTTP/1.1 on the origin socket (the nginx 1.28 default is HTTP/1.0).
+    pub http11: bool,
     /// Upstream TCP socket selected by the configuration.
     pub endpoint: SocketAddr,
     /// Host header value used for the upstream request.
@@ -71,6 +73,7 @@ impl ProxyPass {
             Some((replacement.to_owned(), path.len()))
         };
         Ok(Self {
+            http11: false,
             endpoint: SocketAddr::new(ip, port),
             host,
             replacement,

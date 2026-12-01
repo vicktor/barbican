@@ -703,3 +703,10 @@ and 16 concurrent clients requesting the same URI with distinct headers. Each
 client must receive its own value and the origin must see all 16 requests.
 The full static HTTP and configuration comparisons passed on macOS after
 integrating the proxy.
+
+The version differential checks four explicit selections. With HTTP/1.1 set
+at HTTP scope the default server forwarded HTTP/1.1, and a second server
+overriding the setting forwarded HTTP/1.0. A location inherited HTTP/1.1
+from its parent and a sibling explicitly selected HTTP/1.0. In all four
+requests the origin saw Connection: close. Both CLIs rejected an unsupported
+version and a duplicate declaration with `-t`.

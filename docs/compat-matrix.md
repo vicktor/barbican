@@ -78,9 +78,9 @@ Startup always validates the complete serving configuration.
 | `proxy_cache*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_connect_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_hide_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `proxy_http_version` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `proxy_http_version` | Supported within the stated scope | Upstream HTTP/1.0 (default) or HTTP/1.1, inherited from http, server and location. The default upstream Connection header remains close. |
 | `proxy_next_upstream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `proxy_pass` | Supported within the stated scope | Literal HTTP origins with numeric IP addresses in locations. Optional literal replacement paths in prefix and exact locations. HTTP/1.0 upstream, bounded buffered exchanges, fixed-length request bodies. |
+| `proxy_pass` | Supported within the stated scope | Literal HTTP origins with numeric IP addresses in locations. Optional literal replacement paths in prefix and exact locations. Bounded buffered exchanges, fixed-length request bodies. |
 | `proxy_pass_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_protocol` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_read_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

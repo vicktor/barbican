@@ -609,7 +609,10 @@ fn compile_locations(
         error_logs: effective.error_logs.clone().unwrap_or_default(),
         error_pages: effective.error_pages.clone().unwrap_or_default(),
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
-        proxy_pass: effective.proxy_pass.clone(),
+        proxy_pass: effective.proxy_pass.clone().map(|mut pass| {
+            pass.http11 = effective.proxy_http11.unwrap_or(false);
+            Arc::new(pass)
+        }),
         return_rule: effective.return_rule.clone(),
         try_files: effective.try_files.clone(),
         alias: effective.alias.clone(),
@@ -751,7 +754,8 @@ struct FileSettings {
     error_logs: Option<Arc<Vec<crate::ErrorLog>>>,
     error_pages: Option<ErrorPages>,
     recursive_error_pages: Option<bool>,
-    proxy_pass: Option<Arc<crate::ProxyPass>>,
+    proxy_pass: Option<crate::ProxyPass>,
+    proxy_http11: Option<bool>,
     return_rule: Option<crate::ReturnRule>,
     try_files: Option<crate::TryFiles>,
     alias: Option<StaticAlias>,
@@ -768,6 +772,7 @@ impl FileSettings {
             access_logs: self.access_logs.or_else(|| parent.access_logs.clone()),
             try_files: self.try_files,
             proxy_pass: self.proxy_pass,
+            proxy_http11: self.proxy_http11.or(parent.proxy_http11),
             return_rule: self.return_rule,
             error_logs: self.error_logs.or_else(|| parent.error_logs.clone()),
             error_pages: self.error_pages.or_else(|| parent.error_pages.clone()),
@@ -820,9 +825,17 @@ impl FileSettings {
         location: Option<&Matcher>,
     ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
+            b"proxy_http_version" => {
+                let http11 = match argument(node)? {
+                    b"1.0" => false,
+                    b"1.1" => true,
+                    _ => return Err(error(node, "specify proxy_http_version 1.0 or 1.1")),
+                };
+                set_once(&mut self.proxy_http11, http11, node)
+            }
             b"proxy_pass" => {
                 let origin = crate::ProxyPass::compile(node, argument(node)?, location)?;
-                set_once(&mut self.proxy_pass, Arc::new(origin), node)
+                set_once(&mut self.proxy_pass, origin, node)
             }
             b"error_page" => crate::ErrorPage::add(
                 node,

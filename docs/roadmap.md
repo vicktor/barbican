@@ -47,7 +47,9 @@ rollback passed the macOS and Debian comparisons. Unprivileged standalone SIGUSR
 Literal numeric HTTP `proxy_pass` works from the CLI through the compiled
 location table. The differential observes the origin and the client for URI
 mapping, binary uploads, duplicate cookies, origin 404 and unavailable origin
-502. Simultaneous GETs to the same URI retain their own forwarded headers.
+502. Simultaneous GETs to the same URI retain their own forwarded headers. The
+origin also sees the configured HTTP/1.0 or HTTP/1.1 version across inherited
+and overridden http, server and location settings.
 [Supported forms and limits](configuration.md#literal-http-reverse-proxy)
 
 ## Release requirements

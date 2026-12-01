@@ -22,16 +22,28 @@ const DEADLINE: Duration = Duration::from_secs(10);
 pub struct Origin {
     address: SocketAddr,
     host: HeaderValue,
+    version: Version,
 }
 
 impl Origin {
     /// Set the destination socket and the default nginx upstream Host value.
     #[must_use]
     pub fn new(address: SocketAddr, host: HeaderValue) -> Self {
-        Self { address, host }
+        Self {
+            address,
+            host,
+            version: Version::HTTP_10,
+        }
     }
 
-    /// Issue one HTTP/1.0 request and collect its bounded response. Dropping
+    /// Select HTTP/1.1 for this configured origin.
+    #[must_use]
+    pub fn http11(mut self) -> Self {
+        self.version = Version::HTTP_11;
+        self
+    }
+
+    /// Issue one HTTP/1 request and collect its bounded response. Dropping
     /// the future closes the upstream connection, including during body I/O.
     ///
     /// # Errors
@@ -63,7 +75,7 @@ impl Origin {
         *req.method_mut() = method;
         *req.uri_mut() = path.into();
         *req.headers_mut() = headers;
-        *req.version_mut() = Version::HTTP_10;
+        *req.version_mut() = self.version;
         timeout(DEADLINE, self.send(req))
             .await
             .map_err(|_| ProxyError::Timeout)?

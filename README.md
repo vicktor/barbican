@@ -11,7 +11,7 @@ Debian 13 (x86_64/aarch64), with macOS supported for development.
 listeners. The minimum static HTTP phase has passed its compatibility checks. The server runs unprivileged on macOS and Linux.
 
 Phase 3 now serves HTTP reverse-proxy locations with numeric upstream
-addresses. The nginx comparison covers prefix replacement, binary POST,
+addresses and configurable upstream HTTP/1.0 or HTTP/1.1. The nginx comparison covers prefix replacement, binary POST,
 duplicate response headers, frontend keep-alive and upstream connection
 failure. [Configuration example](docs/configuration.md#literal-http-reverse-proxy) ·
 [Proxy verification](docs/validation.md#http-reverse-proxy-reference)

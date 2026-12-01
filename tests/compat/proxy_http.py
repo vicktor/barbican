@@ -59,6 +59,40 @@ def concurrent_requests(port, backend):
     assert {r[5] for r in observed} == {str(n) for n in range(16)}
 
 
+def version_scopes(binary, name, base, port, authority, backend):
+    fixture = base / "versions.conf"
+    fixture.write_text(f"""
+events {{}}
+http {{
+    proxy_http_version 1.1;
+    root html;
+    server {{
+        listen 127.0.0.1:{port};
+        location /origin {{ proxy_pass http://{authority}; }}
+    }}
+    server {{
+        listen 127.0.0.1:{port};
+        server_name legacy.test;
+        proxy_http_version 1.0;
+        location /origin {{ proxy_pass http://{authority}; }}
+    }}
+}}
+""")
+    args = [binary, "-p", str(base) + "/", "-c", fixture.name]
+    options = ["-g", "daemon off;"] if name == "nginx" else []
+    with running(args + options, port, name), closing(HTTPConnection("127.0.0.1", port, timeout=4)) as client:
+        for host, version in [("main.test", "HTTP/1.1"), ("legacy.test", "HTTP/1.0")]:
+            client.request("GET", "/origin", headers={"Host": host})
+            reply = client.getresponse()
+            assert reply.status == 201 and reply.read() == BODY
+            actual = backend.requests.get(timeout=3)
+            assert actual[:5] == ("GET", "/origin", version, authority, "close"), actual
+    original = fixture.read_text()
+    for setting in ["proxy_http_version 2;", "proxy_http_version 1.0; proxy_http_version 1.1;"]:
+        fixture.write_text(original.replace("proxy_http_version 1.1;", setting, 1))
+        assert subprocess.run([*args, "-t"], timeout=4, capture_output=True).returncode != 0
+
+
 def exercise(binary, name):
     with tempfile.TemporaryDirectory(prefix="barbican-proxy-") as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Origin) as backend:
         base = Path(tmp)
@@ -73,12 +107,18 @@ def exercise(binary, name):
                 reserve.bind(("127.0.0.1", 0))
                 port = reserve.getsockname()[1]
             authority = f"127.0.0.1:{backend.server_port}"
+            version_scopes(binary, name, base, port, authority, backend)
             (base / "site.conf").write_text(f"""
 events {{}}
 http {{
     server {{
         listen 127.0.0.1:{port};
         root html;
+        location /modern/ {{
+            proxy_http_version 1.1;
+            location /modern/inherited/ {{ proxy_pass http://{authority}; }}
+            location /modern/legacy/ {{ proxy_http_version 1.0; proxy_pass http://{authority}; }}
+        }}
         location /plain/ {{ proxy_pass http://{authority}; }}
         location /mapped/ {{ proxy_pass http://{authority}/service/; }}
     }}
@@ -111,6 +151,12 @@ http {{
                     expected_request = (method, expected, "HTTP/1.0", authority, "close", "observed", body or b"")
                     actual = backend.requests.get(timeout=3)
                     assert actual == expected_request, (name, path, expected_request, actual)
+                for path, version in [("/modern/inherited/test", "HTTP/1.1"), ("/modern/legacy/test", "HTTP/1.0")]:
+                    client.request("GET", path)
+                    reply = client.getresponse()
+                    assert reply.status == 201 and reply.read() == BODY
+                    actual = backend.requests.get(timeout=3)
+                    assert actual[:5] == ("GET", path, version, authority, "close"), actual
                 concurrent_requests(port, backend)
                 backend.shutdown()
                 backend.server_close()
@@ -121,7 +167,7 @@ http {{
         finally:
             backend.shutdown()
             server.join(timeout=3)
-    print(f"{name}: verified seven serial and 16 concurrent origin requests, frontend connection reuse and refused upstream -> 502.")
+    print(f"{name}: verified eleven serial and 16 concurrent origin requests, frontend connection reuse and refused upstream -> 502.")
 
 
 if __name__ == "__main__":

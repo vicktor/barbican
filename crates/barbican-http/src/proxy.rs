@@ -29,6 +29,11 @@ impl Upstream {
             .map_or_else(Bytes::new, |p| p.0);
         let method = self.parts.method;
         let origin = Origin::new(self.pass.endpoint, self.pass.host.clone());
+        let origin = if self.pass.http11 {
+            origin.http11()
+        } else {
+            origin
+        };
         let mut response = match origin
             .exchange(method.clone(), self.path, self.parts.headers, body)
             .await

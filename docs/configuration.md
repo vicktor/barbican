@@ -414,7 +414,9 @@ location /api/ {
 
 Omit the URI after the authority to forward the original request target on
 a direct request. A literal replacement path is supported in prefix and
-exact locations. Upstream requests use HTTP/1.0 and Connection: close.
+exact locations. Upstream requests default to HTTP/1.0. Set `proxy_http_version 1.1;` in
+http, server or location to change the request line. A nearer declaration
+overrides the inherited version. Both versions use Connection: close by default.
 Client keep-alive is independent. The transport buffers up to 1 MiB per body
 and allows ten seconds for the complete origin exchange. Larger requests
 receive 413. A failed connection, incomplete response or oversized response
