@@ -83,3 +83,22 @@ pub(super) fn https(trust: Option<&[u8]>) -> Result<Https, Error> {
     let client = Client::builder(TokioExecutor::new()).build(connector);
     Ok(Https(client))
 }
+
+pub(super) fn read_roots(path: &std::path::Path) -> Result<Vec<u8>, Error> {
+    use rustix::fs::{Mode, OFlags, open};
+    use std::{fs::File, io::Read};
+    let f = File::from(open(
+        path,
+        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
+    if !f.metadata()?.is_file() {
+        return Err(Error::Invalid("CA bundle must be a regular file"));
+    }
+    let mut pem = Vec::new();
+    f.take(1_048_577).read_to_end(&mut pem)?;
+    if pem.len() > 1_048_576 {
+        return Err(Error::Invalid("CA bundle exceeds 1 MiB"));
+    }
+    Ok(pem)
+}

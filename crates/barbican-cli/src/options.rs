@@ -26,6 +26,7 @@ pub enum Action {
         socket: PathBuf,
         json: bool,
     },
+    Managed(Box<crate::managed::Command>),
     Admin(String),
 }
 
@@ -136,10 +137,13 @@ impl Options {
                     .filter(|s| !s.starts_with('-'))
                     .ok_or("cert show requires a DNS name")?,
             ),
-            _ => {
-                self.action = Action::Admin("cert".into());
+            Some(op @ ("issue" | "renew" | "revoke" | "import")) => {
+                let cmd =
+                    crate::managed::Command::parse(op, args, &mut self.config, &mut self.prefix)?;
+                self.action = Action::Managed(Box::new(cmd));
                 return Ok(());
             }
+            _ => return Err("expected cert issue, renew, revoke, import, list or show".into()),
         };
         let mut json = false;
         while let Some(flag) = args.next() {

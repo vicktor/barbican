@@ -149,6 +149,8 @@ The native client now publishes HTTP-01 proofs through the running daemon’s Un
 
 Certbot’s `ssl_dhparam` directive is accepted with a notice. A local comparison used the same DH parameters and all 18 TLS negotiations per server, and checked rejection of duplicate, misplaced and malformed declarations. nginx requires the file on a TLS listener. Barbican uses ECDHE and leaves the path unopened. [Cipher and DH parameter comparison](../tests/compat/tls_ciphers.py)
 
+The four native certificate mutation commands now deploy through the journal and control socket. Certbot import and autonomous renewal were verified with a real webroot lineage, original files protected, and served SNI leaf inspected before and after renewal. Failed TLS listener activation restored the plaintext site. [Acceptance test](../tests/acme/managed_certificates.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

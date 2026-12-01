@@ -105,6 +105,8 @@ The shared ACME client can also use an existing HTTP server. A local Pebble test
 
 With the control socket enabled, the ACME client can serve HTTP-01 challenges directly from a running Barbican instance. A local Pebble test issued, renewed and revoked a certificate on a listener shared by two sites. Only the requested host served the proof, and its normal route resumed when the client disconnected. [Virtual host isolation test](tests/acme/daemon_http.py)
 
+The native CLI supports `cert issue`, `cert renew`, `cert revoke` and `cert import --from-certbot`. A macOS integration test imported an actual Certbot lineage, renewed it through Barbican and retrieved the replacement leaf over TLS. The original Certbot files remained byte-identical. [Certificate administration](docs/administration.md#managed-certificate-deployment) · [Integration test](tests/acme/managed_certificates.py)
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.

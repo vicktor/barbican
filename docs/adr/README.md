@@ -26,6 +26,7 @@
 | [022](022-persistent-administration-formats.md) | Store transaction snapshots and per-CA ACME accounts in separate versioned records |
 | [023](023-local-administration-control.md) | Authenticate local administration requests and acknowledge the active generation |
 | [024](024-http-challenge-leases.md) | Serve HTTP-01 proofs within configured virtual hosts for the lifetime of an authenticated local connection |
+| [025](025-native-renewal-profiles.md) | Store native renewal policy and import a stable Certbot revision |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

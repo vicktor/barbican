@@ -1,0 +1,150 @@
+use super::{Result, Stored};
+use barbican_acme::profile::Profile;
+use barbican_config::{Directive, LoadedConfig};
+use std::{
+    collections::BTreeSet,
+    fmt::Write,
+    net::SocketAddr,
+    path::{Path, PathBuf},
+};
+
+pub(super) struct Edit {
+    pub file: PathBuf,
+    pub offset: usize,
+    pub text: String,
+    pub diff: String,
+}
+
+fn quote(path: &Path) -> Result<String> {
+    let s = path.to_str().ok_or("certificate path must be UTF-8")?;
+    if !path.is_absolute()
+        || s.bytes()
+            .any(|b| b.is_ascii_control() || matches!(b, b'$' | b'\\' | b'"'))
+    {
+        return Err("use a literal absolute certificate path".into());
+    }
+    Ok(format!("\"{s}\""))
+}
+
+fn servers(doc: &LoadedConfig) -> impl Iterator<Item = &Directive> {
+    doc.directives
+        .iter()
+        .filter(|n| n.name.value == b"http")
+        .flat_map(|h| h.children.iter().flatten())
+        .filter(|n| n.name.value == b"server")
+}
+
+fn block(children: &[Directive], profile: &Profile, files: &Stored) -> Result<String> {
+    let mut addresses = BTreeSet::new();
+    for d in children.iter().filter(|d| d.name.value == b"listen") {
+        let addr = d
+            .arguments
+            .first()
+            .and_then(|a| std::str::from_utf8(&a.value).ok())
+            .and_then(|s| s.parse::<SocketAddr>().ok())
+            .ok_or("use explicit numeric HTTP listeners for certificate deployment")?;
+        if !addr.ip().is_loopback() {
+            return Err("expected loopback listener".into());
+        }
+        if !d.arguments.iter().any(|a| a.value == b"ssl") {
+            addresses.insert(SocketAddr::new(addr.ip(), profile.https_port));
+        }
+    }
+    if addresses.is_empty() {
+        return Err("certificate installation requires a plaintext listener".into());
+    }
+    let mut text = String::from("\n    # barbican:begin certificate v1\n");
+    for addr in &addresses {
+        writeln!(text, "    listen {addr} ssl;")?;
+    }
+    write!(
+        text,
+        "    ssl_certificate {};\n    ssl_certificate_key {};\n    # barbican:end certificate\n",
+        quote(&files.cert)?,
+        quote(&files.key)?
+    )?;
+    Ok(text)
+}
+
+pub(super) fn plan(doc: &LoadedConfig, profile: &Profile, files: &Stored) -> Result<Option<Edit>> {
+    let primary = &profile.names[0];
+    let mut candidates = servers(doc).filter(|s| {
+        s.children
+            .iter()
+            .flatten()
+            .filter(|n| n.name.value == b"server_name")
+            .flat_map(|n| &n.arguments)
+            .any(|a| a.value.eq_ignore_ascii_case(primary.as_bytes()))
+    });
+    let site = candidates
+        .next()
+        .ok_or("add an explicit server_name for the certificate's first DNS name")?;
+    if candidates.next().is_some() {
+        return Err("certificate deployment needs an unambiguous server_name".into());
+    }
+    let children = site.children.as_ref().ok_or("missing site block")?;
+    let source = doc
+        .sources
+        .iter()
+        .find(|s| s.path == site.span.file)
+        .ok_or("missing site source")?;
+    let offset = site.header_terminator.end.offset;
+    let body = source
+        .bytes
+        .get(offset..site.span.end.offset)
+        .ok_or("invalid site offsets")?;
+    let text = block(children, profile, files)?;
+    let identity: Vec<_> = children
+        .iter()
+        .filter(|n| {
+            matches!(
+                n.name.value.as_slice(),
+                b"ssl_certificate" | b"ssl_certificate_key"
+            )
+        })
+        .collect();
+    if body.starts_with(text.as_bytes()) && identity.len() == 2 {
+        return Ok(None);
+    }
+    if !identity.is_empty()
+        || body
+            .windows(b"# barbican:begin certificate".len())
+            .any(|w| w == b"# barbican:begin certificate")
+    {
+        return Err("site already has a certificate block; use its existing managed profile or choose one plaintext site".into());
+    }
+    // Inserting immediately after the opening brace preserves all original bytes, including inline directives.
+    let line = site.header_terminator.end.line;
+    let start = source.bytes[..offset]
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .map_or(0, |i| i + 1);
+    let tail = &source.bytes[offset..];
+    let end = tail.iter().position(|b| *b == b'\n').unwrap_or(tail.len());
+    // Avoid echoing existing directives, which can carry credentials, in previews.
+    let diff = if tail[..end].iter().all(u8::is_ascii_whitespace) && start < offset {
+        let added = text.trim_start_matches('\n');
+        format!(
+            "@@ -{line},0 +{},{} @@\n{}",
+            line + 1,
+            added.lines().count(),
+            added.lines().fold(String::new(), |mut output, line| {
+                output.push('+');
+                output.push_str(line);
+                output.push('\n');
+                output
+            })
+        )
+    } else {
+        format!(
+            "Insert after {}:{}\n{}",
+            line, site.header_terminator.end.column, text
+        )
+    };
+    Ok(Some(Edit {
+        file: site.span.file.as_ref().clone(),
+        offset,
+        text,
+        diff,
+    }))
+}

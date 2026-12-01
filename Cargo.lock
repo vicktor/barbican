@@ -129,15 +129,18 @@ dependencies = [
 name = "barbican-cli"
 version = "0.1.0-dev"
 dependencies = [
+ "barbican-acme",
  "barbican-admin",
  "barbican-config",
  "barbican-control",
  "barbican-http",
  "barbican-tls",
  "nix",
+ "rustix",
  "serde_json",
  "tokio",
  "tracing-subscriber",
+ "zeroize",
 ]
 
 [[package]]

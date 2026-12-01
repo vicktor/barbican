@@ -16,6 +16,9 @@ name = "barbican"
 path = "src/main.rs"
 
 [dependencies]
+barbican-acme = { path = "../barbican-acme", version = "0.1.0-dev" }
+rustix = { version = "1.1.6", features = ["fs", "process"] }
+zeroize = "1.9"
 barbican-tls = { path = "../barbican-tls", version = "0.1.0-dev" }
 serde_json = "1"
 tokio = { version = "1.54.1", features = ["rt", "net", "time"] }

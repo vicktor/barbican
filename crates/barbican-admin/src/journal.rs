@@ -64,6 +64,14 @@ struct Manifest {
     entries: Vec<Entry>,
 }
 
+/// File state observed when a caller prepared its change.
+pub struct ExpectedFile<'a> {
+    /// Managed path relative to the journal root.
+    pub path: &'a Path,
+    /// Expected contents and mode, or absence for a new file.
+    pub file: Option<(&'a [u8], u32)>,
+}
+
 /// An exclusive handle on a private journal and the selected configuration root.
 pub struct Journal {
     state: File,
@@ -275,6 +283,20 @@ impl Journal {
         )
     }
 
+    /// Confirm under the writer lock that a new transaction can start.
+    ///
+    /// # Errors
+    /// Fails for a full journal or an interrupted operation that needs recovery.
+    pub fn ensure_ready(&self) -> Result<(), Error> {
+        let previous = crate::list_dir(&self.history)?;
+        if previous.len() >= crate::MAX_RECORDS || previous.iter().any(|r| r.status.pending()) {
+            return Err(Error::Invalid(
+                "recover pending transactions or rotate a full journal before applying changes",
+            ));
+        }
+        Ok(())
+    }
+
     /// Save a durable intent, install the changes and verify the resulting generation.
     /// The callback also verifies the restored configuration when recovery is needed.
     /// Returns no record for an unchanged plan.
@@ -284,17 +306,25 @@ impl Journal {
     pub fn apply(
         &mut self,
         changes: &[Change],
+        verify: impl FnMut() -> Result<(), Error>,
+    ) -> Result<Option<Record>, Error> {
+        self.apply_checked(changes, &[], verify)
+    }
+
+    /// Apply changes only if the expected source files still match the plan.
+    ///
+    /// # Errors
+    /// Fails before staging when a planned file was edited or replaced.
+    pub fn apply_checked(
+        &mut self,
+        changes: &[Change],
+        expected: &[ExpectedFile<'_>],
         mut verify: impl FnMut() -> Result<(), Error>,
     ) -> Result<Option<Record>, Error> {
         if changes.len() > 128 {
             return Err(Error::Invalid("too many paths in one transaction"));
         }
-        let previous = crate::list_dir(&self.history)?;
-        if previous.len() >= crate::MAX_RECORDS || previous.iter().any(|r| r.status.pending()) {
-            return Err(Error::Invalid(
-                "recover pending transactions or rotate a full journal before applying changes",
-            ));
-        }
+        self.ensure_ready()?;
         let mut random = [0u8; 16];
         aws_lc_rs::rand::fill(&mut random)
             .map_err(|_| Error::Invalid("transaction entropy unavailable"))?;
@@ -319,6 +349,17 @@ impl Journal {
             }
             let target = self.target(path)?;
             let (before, data) = target.capture()?;
+            if let Some(check) = expected.iter().find(|e| e.path == change.path)
+                && !match (&before, check.file) {
+                    (Stamp::Absent, None) => true,
+                    (Stamp::File { mode, .. }, Some((old, perms))) => {
+                        *mode == perms && data.as_slice() == old
+                    }
+                    _ => false,
+                }
+            {
+                return Err(Error::Invalid("managed file changed since planning"));
+            }
             let after = desired(&change.desired, &before)?;
             if before == after {
                 continue;

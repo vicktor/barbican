@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod inventory;
+pub mod probe;
 
 use std::{
     fs::File,

@@ -1,0 +1,427 @@
+//! Native ACME certificate operations and journaled local deployment.
+mod args;
+mod site;
+mod store;
+mod verify;
+use crate::options::Options;
+pub(crate) use args::Command;
+use args::Op;
+use barbican_acme::{Certificate, certbot, profile::Profile};
+use barbican_admin::{Change, Desired, ExpectedFile, Journal};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    fs,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use store::{FOLDER, Stored};
+use tokio::runtime::Runtime;
+use zeroize::Zeroizing;
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+struct Deployment {
+    profile: Profile,
+    files: Stored,
+    cert: Option<Certificate>,
+    edit: Option<site::Edit>,
+    event: &'static str,
+    previous: Prior,
+}
+
+fn outside_content(config: &barbican_config::StaticConfig, paths: &[&Path]) -> Result<()> {
+    for files in config.files() {
+        let Some(root) = &files.root else { continue };
+        let root = root.canonicalize()?;
+        for path in paths {
+            let canonical = if path.exists() {
+                path.canonicalize()?
+            } else {
+                path.parent()
+                    .ok_or("missing private directory parent")?
+                    .canonicalize()?
+                    .join(path.file_name().ok_or("missing private directory name")?)
+            };
+            if canonical.starts_with(&root) {
+                return Err("keep private administration state and certificates outside every document root and alias".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn run(opts: &Options, cmd: &Command) -> Result<()> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let doc = crate::load_config(opts)?;
+    let config = barbican_config::compile_static(&doc.directives, &opts.prefix)?;
+    let prefix = &opts.prefix;
+    outside_content(&config, &[&prefix.join(FOLDER), &cmd.state])?;
+    store::directory(prefix, false)?;
+    let mut journal = if cmd.dry {
+        None
+    } else {
+        Some(Journal::open(&cmd.state, prefix)?)
+    };
+    if let Some(j) = &journal {
+        j.ensure_ready()?;
+    }
+    let instance = if cmd.dry {
+        None
+    } else {
+        Some(verify::daemon(&rt, &cmd.socket, &config)?.instance)
+    };
+    let mut work = Vec::new();
+    let mut pending = BTreeSet::new();
+    let inputs = inputs(prefix, cmd)?;
+    for (profile, cert) in inputs {
+        profile.validate()?;
+        if !pending.insert(profile.names[0].clone()) {
+            return Err("multiple lineages claim one primary name".into());
+        }
+        let files = Stored::for_name(prefix, &profile.names[0])?;
+        let edit = site::plan(&doc, &profile, &files)?;
+        let existing = files.load()?;
+        let mut previous = Prior::new();
+        for (path, private) in [
+            (&files.cert, false),
+            (&files.key, true),
+            (&files.profile, true),
+        ] {
+            previous.insert(path.to_owned(), store::contents(path, private)?);
+        }
+        if existing.is_some() && edit.is_some() {
+            return Err(
+                "managed TLS block was removed; inspect the configuration before renewing".into(),
+            );
+        }
+        let mut item = Deployment {
+            profile,
+            files,
+            cert,
+            edit,
+            event: "unchanged",
+            previous,
+        };
+        if !cmd.dry && existing.is_none() {
+            verify::probe(&rt, &config, prefix, &item.profile)?;
+        }
+        prepare(&rt, cmd, &mut item, existing.as_ref())?;
+        work.push(item);
+    }
+    let (changes, old) = changes(prefix, &doc, &mut work)?;
+    let mut report:Vec<Value>=work.iter().map(|w|json!({"name":w.profile.names[0],"action":w.event,"config_diff":w.edit.as_ref().map(|e|&e.diff)})).collect();
+    if let Some(journal) = &mut journal
+        && !changes.is_empty()
+    {
+        let instance = instance.as_deref().ok_or("missing authenticated daemon")?;
+        store::directory(prefix, true)?;
+        let expected: Vec<_> = old
+            .iter()
+            .map(|(p, old)| ExpectedFile {
+                path: p,
+                file: old.as_ref().map(|(b, m)| (b.as_slice(), *m)),
+            })
+            .collect();
+        let affected: Vec<_> = work
+            .iter()
+            .filter(|w| w.event != "unchanged")
+            .map(|w| w.profile.clone())
+            .collect();
+        let record = journal.apply_checked(&changes, &expected, || {
+            verify::generation(&rt, opts, cmd, instance, &affected)
+                .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
+        })?;
+        if let Some(record) = record {
+            deploy_hooks(&work, &record.id)?;
+            for row in &mut report {
+                row["transaction"] = json!(record.id);
+            }
+        }
+    }
+    output(cmd, report)
+}
+
+fn deploy_hooks(work: &[Deployment], id: &str) -> Result<()> {
+    for w in work {
+        if matches!(w.event, "issued" | "renewed" | "imported")
+            && let Some(hook) = &w.profile.deploy_hook
+            && !std::process::Command::new(hook)
+                .env("RENEWED_DOMAINS", w.profile.names.join(" "))
+                .env("BARBICAN_CERTIFICATE", &w.files.cert)
+                .status()?
+                .success()
+        {
+            return Err(
+                format!("certificate transaction {id} committed; deploy hook failed").into(),
+            );
+        }
+    }
+    Ok(())
+}
+
+fn output(cmd: &Command, report: Vec<Value>) -> Result<()> {
+    if cmd.json {
+        println!(
+            "{}",
+            serde_json::to_string(&json!({"dry_run":cmd.dry,"certificates":report}))?
+        );
+    } else if report.is_empty() {
+        println!("No managed certificates.");
+    } else {
+        for row in report {
+            println!(
+                "{}  {}",
+                row["name"].as_str().unwrap_or_default(),
+                row["action"].as_str().unwrap_or_default()
+            );
+            if cmd.dry
+                && let Some(diff) = row["config_diff"].as_str()
+            {
+                println!("{diff}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn inputs(prefix: &Path, cmd: &Command) -> Result<Vec<(Profile, Option<Certificate>)>> {
+    Ok(match cmd.op {
+        Op::Import => {
+            let mut list = Vec::new();
+            for entry in certbot::read_lineages(
+                cmd.source
+                    .as_deref()
+                    .ok_or("missing Certbot installation")?,
+                Some(&cmd.challenge),
+            )? {
+                let mut p = entry.profile;
+                p.trust.clone_from(&cmd.trust);
+                p.deploy_hook.clone_from(&cmd.hook);
+                if let Some(port) = cmd.https_port {
+                    p.https_port = port;
+                }
+                if let Some(health) = &cmd.health {
+                    p.health_path.clone_from(health);
+                }
+                list.push((p, Some(entry.certificate)));
+            }
+            if list.is_empty() {
+                return Err("no Certbot renewal lineages found".into());
+            }
+            list
+        }
+        Op::Issue => vec![(cmd.profile(), None)],
+        Op::Renew | Op::Revoke => profiles(prefix, cmd)?
+            .into_iter()
+            .map(|p| (p, None))
+            .collect(),
+    })
+}
+
+fn profiles(prefix: &Path, cmd: &Command) -> Result<Vec<Profile>> {
+    if !cmd.all {
+        let files = Stored::for_name(prefix, &cmd.names[0])?;
+        return Ok(vec![
+            files.load()?.ok_or("unknown managed certificate name")?,
+        ]);
+    }
+    if !store::directory(prefix, false)? {
+        return Ok(Vec::new());
+    }
+    let mut list = Vec::new();
+    for entry in fs::read_dir(prefix.join(FOLDER))? {
+        let p = entry?.path();
+        if p.extension().is_none_or(|s| s != "json") {
+            continue;
+        }
+        let name = p
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .ok_or("invalid profile filename")?;
+        let f = Stored::for_name(prefix, name)?;
+        list.push(f.load()?.ok_or("missing profile")?);
+        if list.len() > 1024 {
+            return Err("too many managed certificates".into());
+        }
+    }
+    list.sort_by(|a, b| a.names[0].cmp(&b.names[0]));
+    Ok(list)
+}
+
+fn prepare(
+    rt: &Runtime,
+    cmd: &Command,
+    w: &mut Deployment,
+    existing: Option<&Profile>,
+) -> Result<()> {
+    if existing.is_none()
+        && (store::contents(&w.files.key, true)?.is_some()
+            || store::contents(&w.files.cert, false)?.is_some())
+    {
+        return Err("unmanaged certificate files already exist at the destination".into());
+    }
+    if let Some(old) = existing {
+        let mut intended = w.profile.clone();
+        intended.native = old.native;
+        if matches!(cmd.op, Op::Import | Op::Issue) {
+            if &intended != old {
+                return Err("existing renewal profile differs from requested settings".into());
+            }
+            if old.revoked {
+                return Err("existing profile is revoked".into());
+            }
+            let chain =
+                store::contents(&w.files.cert, false)?.ok_or("missing managed certificate")?;
+            if !old.native
+                && let Some(source) = &w.cert
+                && source.chain.as_bytes() != chain.0.as_slice()
+            {
+                return Err("import source changed since the previous import".into());
+            }
+            store::contents(&w.files.key, true)?.ok_or("missing managed key")?;
+            w.cert = None;
+            return Ok(());
+        }
+    }
+    if cmd.op == Op::Import {
+        w.event = "imported";
+        return Ok(());
+    }
+    if w.profile.revoked {
+        return Ok(());
+    }
+    w.event = match cmd.op {
+        Op::Issue => "issued",
+        Op::Renew => "renewed",
+        Op::Revoke => "revoked",
+        Op::Import => unreachable!(),
+    };
+    if cmd.dry {
+        w.event = match cmd.op {
+            Op::Issue => "would_issue",
+            Op::Renew if cmd.force => "would_renew",
+            Op::Renew => "would_check_renewal",
+            Op::Revoke => "would_revoke",
+            Op::Import => unreachable!(),
+        };
+        return Ok(());
+    }
+    let old = if existing.is_some() {
+        Some(
+            store::contents(&w.files.cert, false)?
+                .ok_or("missing managed certificate")?
+                .0,
+        )
+    } else {
+        None
+    };
+    let chain = old.as_ref().map(|b| std::str::from_utf8(b)).transpose()?;
+    let account = rt.block_on(w.profile.account(&cmd.state))?;
+    if let Some(email) = &w.profile.email
+        && cmd.op == Op::Issue
+    {
+        rt.block_on(account.update_contacts(&[&format!("mailto:{email}")]))
+            .map_err(|_| "ACME contact update failed")?;
+    }
+    if cmd.op == Op::Revoke {
+        rt.block_on(barbican_acme::revoke(
+            &account,
+            chain.ok_or("missing managed leaf")?,
+            cmd.reason.clone(),
+        ))?;
+        w.profile.revoked = true;
+        return Ok(());
+    }
+    if cmd.op == Op::Renew && !cmd.force {
+        let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())?;
+        if rt
+            .block_on(barbican_acme::renewal_plan(
+                &account,
+                chain.ok_or("missing managed leaf")?,
+                now,
+            ))?
+            .renew_at
+            > now
+        {
+            w.event = "unchanged";
+            return Ok(());
+        }
+    }
+    w.cert = Some(rt.block_on(w.profile.obtain(&account, &cmd.socket, chain))?);
+    w.profile.native = true;
+    Ok(())
+}
+
+type Prior = BTreeMap<PathBuf, Option<(Zeroizing<Vec<u8>>, u32)>>;
+fn changes(
+    prefix: &Path,
+    doc: &barbican_config::LoadedConfig,
+    work: &mut [Deployment],
+) -> Result<(Vec<Change>, Prior)> {
+    let mut pending = Vec::new();
+    let mut prior = Prior::new();
+    let mut edits: BTreeMap<&Path, Vec<&site::Edit>> = BTreeMap::new();
+    let mut add = |path: &Path, bytes: Zeroizing<Vec<u8>>, mode: u32, before| {
+        let rel = path.strip_prefix(prefix)?.to_owned();
+        if prior.insert(rel.clone(), before).is_some() {
+            return Err("duplicate managed path".into());
+        }
+        pending.push(Change {
+            path: rel,
+            desired: Desired::File { bytes, mode },
+        });
+        Ok(()) as Result<()>
+    };
+    for w in work {
+        if w.event == "unchanged" {
+            continue;
+        }
+        if let Some(e) = &w.edit {
+            edits.entry(&e.file).or_default().push(e);
+        }
+        if let Some(cert) = &w.cert {
+            add(
+                &w.files.cert,
+                cert.chain.as_bytes().to_vec().into(),
+                0o644,
+                w.previous.remove(&w.files.cert).flatten(),
+            )?;
+            add(
+                &w.files.key,
+                cert.key.as_bytes().to_vec().into(),
+                0o600,
+                w.previous.remove(&w.files.key).flatten(),
+            )?;
+        }
+        add(
+            &w.files.profile,
+            serde_json::to_vec_pretty(&w.profile)?.into(),
+            0o600,
+            w.previous.remove(&w.files.profile).flatten(),
+        )?;
+    }
+    for (file, mut patches) in edits {
+        let (bytes, mode) =
+            store::contents(file, false)?.ok_or("missing editable server configuration")?;
+        if !doc
+            .sources
+            .iter()
+            .any(|s| s.path.as_path() == file && s.bytes.as_ref() == bytes.as_slice())
+        {
+            return Err("server configuration changed during planning".into());
+        }
+        let mut after = bytes.clone();
+        patches.sort_by_key(|e| std::cmp::Reverse(e.offset));
+        if patches.windows(2).any(|p| p[0].offset == p[1].offset) {
+            return Err("multiple profiles select one server block".into());
+        }
+        for e in patches {
+            after.splice(e.offset..e.offset, e.text.bytes());
+        }
+        add(file, after, mode, Some((bytes, mode)))?;
+    }
+    Ok((pending, prior))
+}

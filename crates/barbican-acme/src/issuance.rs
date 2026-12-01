@@ -17,14 +17,17 @@ use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
 /// Private key algorithm for a new leaf certificate.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum KeyType {
     /// ECDSA with the P-256 curve.
     #[default]
+    #[serde(rename = "ecdsa-p256")]
     P256,
     /// 2048-bit RSA.
+    #[serde(rename = "rsa2048")]
     Rsa2048,
     /// 3072-bit RSA.
+    #[serde(rename = "rsa3072")]
     Rsa3072,
 }
 
@@ -392,11 +395,19 @@ pub async fn revoke(
     chain: &str,
     reason: Option<RevocationReason>,
 ) -> Result<(), Error> {
-    account
+    match account
         .revoke(&RevocationRequest {
             certificate: &leaf(chain)?,
             reason,
         })
         .await
-        .map_err(|_| Error::Remote("certificate revocation"))
+    {
+        Ok(()) => Ok(()),
+        Err(instant_acme::Error::Api(problem))
+            if problem.r#type.as_deref() == Some("urn:ietf:params:acme:error:alreadyRevoked") =>
+        {
+            Ok(())
+        }
+        Err(_) => Err(Error::Remote("certificate revocation")),
+    }
 }

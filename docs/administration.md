@@ -108,6 +108,23 @@ and execute explicit deploy hooks. Test issuance/renewal/revocation with Pebble
 offline and Let's Encrypt staging online, never production. Certbot import must
 preserve working renewal behavior; existing --nginx/--webroot users remain supported.
 
+### Managed certificate deployment
+
+Start with a running Barbican daemon, its authenticated control socket, and one unambiguous plaintext server with an explicit primary `server_name`. The process executing a mutation needs write access to the configuration prefix. Its protected `managed-certificates/` directory holds a private JSON v1 profile, a 0600 key and a public chain. Use the same operating system account for the daemon and these files, and place all credential storage outside document roots and aliases. The default HTTPS port is 443. Use `--https-port PORT` when testing unprivileged.
+
+```sh
+barbican cert import --from-certbot /etc/letsencrypt --dry-run --json
+barbican cert import --from-certbot /etc/letsencrypt
+barbican cert issue example.org www.example.org --staging --email admin@example.org
+barbican cert renew example.org --force
+barbican cert renew --all
+barbican cert revoke example.org --reason superseded
+```
+
+All commands accept `-p PREFIX -c CONFIG --socket PATH --state-dir DIR` and `--json`. A dry run performs local planning and avoids account registration, remote revocation, journal writes, reloads and hooks. With `--ca URL`, use `--ca-bundle /absolute/path.pem` for a private CA. For DNS specify `--challenge dns --dns-provider cloudflare --dns-zone ZONE --dns-zone-id ID --dns-credentials FILE`. A new managed block adds a TLS socket and the PEM paths to the selected virtual server. Existing unmanaged TLS declarations require operator review. A failed configuration test, reload or bounded local HEAD probe restores the preceding deployment. Probes check SNI, the pinned leaf, handshake signature and a 2xx/3xx response. Use `--health-path /ready` to choose a site-specific URL. An explicit `--deploy-hook /absolute/executable` runs after successful commit.
+
+Import reads stable Certbot archive revisions and copies the key and chain. Webroot, nginx and standalone HTTP authenticators migrate to native HTTP-01. Review existing explicit Certbot hooks separately. A DNS import requires explicit scoped provider settings. The first native renewal uses Barbican's account. Subsequent replacements link native orders when the CA supports ARI. The original Certbot configuration, account, keys and scheduler are left to their operator. Coordinate the original scheduler after cutover. Revocation is a remote CA action and file rollback cannot undo it. [Profile decision](adr/025-native-renewal-profiles.md)
+
 ## Security profiles and auditing (phase 6)
 
 `secure <domain>` (or --all) supports --profile modern|intermediate|strict,
