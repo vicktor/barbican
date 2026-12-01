@@ -104,8 +104,8 @@ Startup always validates the complete serving configuration.
 | `return` | Supported within the stated scope | Unconditional server/location responses, redirect URLs and connection close (444). Supports request URI, host, scheme, query, method, headers and request-local variables on bodyless requests. |
 | `rewrite` | Supported within the stated scope | Ordered URI regex rewrites in server and location; numeric captures, current query propagation, last, break, redirect and permanent. |
 | `root` | Supported within the stated scope | One explicit literal document root in http, server or location. Relative paths use the -p prefix. |
-| `scgi_param` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `scgi_pass` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `scgi_param` | Supported within the stated scope | Inherited application parameters, the standard scgi_params include and if_not_empty. CONTENT_LENGTH is generated from the request body. |
+| `scgi_pass` | Supported within the stated scope | Local SCGI requests to an absolute Unix or loopback TCP socket in a location with a document root. |
 | `secure_link` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `send_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `sendfile` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
@@ -141,8 +141,8 @@ Startup always validates the complete serving configuration.
 | `types` | Supported within the stated scope | Literal type/subtype and extension mappings in http, server and location. A local table replaces its inherited table. Empty and repeated blocks and included MIME tables are supported. |
 | `upstream` | Supported within the stated scope | Local single-peer FastCGI groups with optional keepalive. Named HTTP groups with numeric TCP peers, weighted round robin, down and backup. Refused connections can fail over before any request bytes are sent. |
 | `user` | Supported within the stated scope | Main-context account and optional group. Linux root startup drops credentials before serving; unprivileged startup warns and ignores the directive. |
-| `uwsgi_param` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `uwsgi_pass` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `uwsgi_param` | Supported within the stated scope | Inherited application parameters, the standard uwsgi_params include and if_not_empty. Management variables are excluded. |
+| `uwsgi_pass` | Supported within the stated scope | Local standard WSGI requests with zero modifiers to an absolute Unix or loopback TCP socket in a location with a document root. |
 | `worker_connections` | Accepted and ignored | Events context, once. Accepts one positive integer. Emits a notice. |
 | `worker_processes` | Accepted and ignored | Main context, once. Accepts auto or one nonnegative integer. Emits a notice. |
 

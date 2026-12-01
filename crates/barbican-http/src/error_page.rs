@@ -24,8 +24,8 @@ pub(super) struct Resume {
 
 pub(super) enum Backend {
     Http(Box<crate::proxy::Upstream>),
-    Php(
-        Box<crate::fastcgi::Request>,
+    Local(
+        Box<crate::gateway::Local>,
         Option<StatusCode>,
         Option<Box<Resume>>,
     ),
@@ -39,9 +39,9 @@ impl Backend {
     ) -> (StaticResponse, Option<Resume>) {
         match self {
             Self::Http(upstream) => upstream.execute(site, scope).await,
-            Self::Php(request, forced, resume) => match request.execute(forced).await {
+            Self::Local(request, forced, resume) => match request.execute(forced).await {
                 Ok(response) => (response, None),
-                Err(status) => (special(status, &request.method), resume.map(|r| *r)),
+                Err(status) => (special(status, request.method()), resume.map(|r| *r)),
             },
         }
     }
@@ -134,7 +134,7 @@ impl Routes {
                     Err(dispatch) => {
                         let (pass, path) = match dispatch {
                             Dispatch::Proxy(pass, path) => (pass, path),
-                            Dispatch::Php(request) => {
+                            Dispatch::Local(request) => {
                                 let resume = (allow_mapping
                                     && !self.config.files()[route.scope].error_pages.is_empty())
                                 .then(|| Resume {
@@ -144,11 +144,7 @@ impl Routes {
                                     scope: route.scope,
                                     remaining: route.remaining,
                                 });
-                                return Err(Backend::Php(
-                                    Box::new(request),
-                                    forced,
-                                    resume.map(Box::new),
-                                ));
+                                return Err(Backend::Local(request, forced, resume.map(Box::new)));
                             }
                         };
                         let (overrides, hash_key) = match crate::proxy::request_options(

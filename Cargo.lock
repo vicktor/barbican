@@ -196,6 +196,7 @@ dependencies = [
  "barbican-proxy",
  "barbican-static",
  "barbican-tls",
+ "barbican-uwsgi",
  "http-body-util",
  "httpdate",
  "hyper",
@@ -266,6 +267,11 @@ dependencies = [
 [[package]]
 name = "barbican-uwsgi"
 version = "0.1.0-dev"
+dependencies = [
+ "barbican-fastcgi",
+ "thiserror",
+ "tokio",
+]
 
 [[package]]
 name = "base64"

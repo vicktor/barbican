@@ -142,9 +142,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/routing-pcre2
       - run: rustup show active-toolchain
-      - run: sudo apt-get update && sudo apt-get install -y iproute2 libpcre2-dev libssl-dev zlib1g-dev php8.3-fpm
+      - run: sudo apt-get update && sudo apt-get install -y iproute2 libpcre2-dev libssl-dev zlib1g-dev php8.3-fpm uwsgi uwsgi-plugin-python3
       - run: sh scripts/build-nginx-reference.sh "$RUNNER_TEMP/nginx-reference" > "$RUNNER_TEMP/nginx-build.log" 2>&1
       - run: cargo build --locked --bin barbican
+      - name: Compare SCGI and a real uWSGI application against nginx
+        run: python3 tests/compat/application_gateways.py --uwsgi /usr/bin/uwsgi --uwsgi-plugin --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Compare direct PHP-FPM over Unix sockets and TCP with nginx
         run: python3 tests/compat/php_fpm.py --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Install and roll back a generated PHP-FPM site

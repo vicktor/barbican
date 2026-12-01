@@ -191,6 +191,8 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "return",
             "rewrite",
             "root",
+            "scgi_param",
+            "scgi_pass",
             "server",
             "server_name",
             "set",
@@ -213,6 +215,8 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "types",
             "upstream",
             "user",
+            "uwsgi_param",
+            "uwsgi_pass",
         ]
     );
     for pair in registry.windows(2) {

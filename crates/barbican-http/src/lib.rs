@@ -4,11 +4,13 @@
 mod access;
 mod acme_http;
 mod admin_control;
+mod cgi;
 mod diagnostics;
 mod error_page;
 mod exchange;
 mod fastcgi;
 mod fastcgi_cache;
+mod gateway;
 mod hash_ring;
 mod http2;
 mod lifecycle;

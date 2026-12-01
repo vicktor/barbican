@@ -938,3 +938,29 @@ configured through `extension` or `zend_extension` in the FPM PHP configuration.
 To inspect that configuration, run the pool's `php-fpm -i` and look for the
 loaded configuration file and additional INI scan directory. Reload PHP-FPM
 after changing extensions. [PHP configuration files](https://www.php.net/manual/en/configuration.file.php)
+
+## Local uwsgi and SCGI applications
+
+Choose the directive matching the protocol spoken by the application socket.
+The following locations can share a server with an explicit document root.
+Put the nginx parameter includes next to the main configuration.
+
+```nginx
+location /app/ {
+    include uwsgi_params;
+    uwsgi_pass unix:/run/myapp/uwsgi.sock;
+}
+location /service/ {
+    include scgi_params;
+    scgi_pass 127.0.0.1:9900;
+}
+```
+
+Each request opens one local connection. The uwsgi client sends a standard WSGI
+request with both modifiers zero. SCGI sends the actual body length first and
+sets SCGI to 1. Both use a 15-second deadline, at most 65,535 bytes of encoded
+parameters, 8 KiB of response headers and a 1 MiB body in each direction.
+Valid CGI headers and HTTP/1.x status lines are accepted. Duplicate cookies,
+status, binary bodies and HEAD lengths passed the nginx differential. The
+Python HTTP site template is for an application listening in HTTP mode.
+[Application gateway comparison](../tests/compat/application_gateways.py)

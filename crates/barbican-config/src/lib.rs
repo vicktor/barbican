@@ -13,11 +13,13 @@ pub use condition::ConditionalReturn;
 mod duration;
 mod error_log;
 mod fastcgi;
+mod gateway;
 mod geo;
 pub use error_log::{ErrorLog, LogLevel};
 pub use fastcgi::{
     FastcgiEndpoint, FastcgiParam, FastcgiPass, FastcgiValue, MAX_FASTCGI_IDLE, ScriptCheck,
 };
+pub use gateway::{GatewayKind, GatewayPass};
 mod error_page;
 mod lexer;
 mod loader;

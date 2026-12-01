@@ -199,6 +199,8 @@ pub struct StaticFiles {
     pub root: Option<PathBuf>,
     /// Local PHP-FPM content handler.
     pub fastcgi: Option<Arc<crate::FastcgiPass>>,
+    /// A local WSGI or SCGI application.
+    pub gateway: Option<Arc<crate::GatewayPass>>,
     /// Upstream HTTP content handler.
     pub proxy_pass: Option<Arc<crate::ProxyPass>>,
     /// Ordered assignments and conditional actions before the terminal return.
@@ -784,26 +786,7 @@ fn compile_locations(
             "use at most 1024 servers and locations per listener",
         ));
     }
-    if effective.proxy_pass.is_some() && effective.try_files.is_some() {
-        return Err(error(
-            node,
-            "put try_files in a separate location with a fallback to the proxy location",
-        ));
-    }
-    if let Some((limit, source)) = &effective.proxy_temp_limit
-        && *limit != 0
-        && *limit
-            < effective
-                .proxy_buffers
-                .unwrap_or_default()
-                .size
-                .max(rustix::param::page_size())
-    {
-        return Err(ConfigError::new(
-            "proxy_max_temp_file_size must be zero or at least the larger of the page and proxy buffer sizes",
-            source.clone(),
-        ));
-    }
+    effective.check_proxy_buffers(node)?;
     let mut routes = StaticServer::new(files.len());
     let terminal = server_returns || effective.terminal_return() || effective.proxy_pass.is_some();
     if !terminal && effective.root.is_none() {
@@ -818,6 +801,12 @@ fn compile_locations(
         error_pages: effective.error_pages.clone().unwrap_or_default(),
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
         fastcgi: effective.compiled_fastcgi(node)?,
+        gateway: effective.gateway.compile(
+            node,
+            effective.fcgi_endpoint.is_some()
+                || effective.proxy_pass.is_some()
+                || effective.try_files.is_some(),
+        )?,
         proxy_pass: effective.compiled_proxy(),
         rewrite_steps: effective.rewrite_steps.clone(),
         return_rule: effective.return_rule.clone(),
@@ -902,6 +891,11 @@ fn settings(
                     | b"fastcgi_keep_conn"
             ) {
                 files.fastcgi_setting(node, location.is_some(), &state.groups)?;
+            } else if matches!(
+                node.name.value.as_slice(),
+                b"uwsgi_pass" | b"uwsgi_param" | b"scgi_pass" | b"scgi_param"
+            ) {
+                files.gateway.set(node, location.is_some(), &state.maps)?;
             } else if node.name.value == b"fastcgi_param" {
                 crate::fastcgi::param(
                     node,
@@ -1014,6 +1008,7 @@ struct FileSettings {
     error_logs: Option<Arc<Vec<crate::ErrorLog>>>,
     error_pages: Option<ErrorPages>,
     recursive_error_pages: Option<bool>,
+    gateway: crate::gateway::Settings,
     fcgi_endpoint: Option<crate::fastcgi::Target>,
     fcgi_keep_conn: Option<bool>,
     fcgi_params: Option<Arc<Vec<crate::FastcgiParam>>>,
@@ -1048,6 +1043,30 @@ struct FileSettings {
 }
 
 impl FileSettings {
+    fn check_proxy_buffers(&self, node: &Directive) -> Result<(), ConfigError> {
+        if self.proxy_pass.is_some() && self.try_files.is_some() {
+            return Err(error(
+                node,
+                "put try_files in a separate location with a fallback to the proxy location",
+            ));
+        }
+        if let Some((limit, source)) = &self.proxy_temp_limit
+            && *limit != 0
+            && *limit
+                < self
+                    .proxy_buffers
+                    .unwrap_or_default()
+                    .size
+                    .max(rustix::param::page_size())
+        {
+            return Err(ConfigError::new(
+                "proxy_max_temp_file_size must be zero or at least the larger of the page and proxy buffer sizes",
+                source.clone(),
+            ));
+        }
+        Ok(())
+    }
+
     fn terminal_return(&self) -> bool {
         self.return_rule.is_some() && !self.rewrite_steps.iter().any(|step| matches!(step, crate::RewriteStep::Rewrite(rule) if matches!(rule.flag, crate::RewriteFlag::Break | crate::RewriteFlag::Last)))
     }
@@ -1100,6 +1119,7 @@ impl FileSettings {
                 .proxy_redirects
                 .or_else(|| parent.proxy_redirects.clone())
                 .or_else(|| self.proxy_pass.as_ref().map(|p| Arc::clone(&p.redirects))),
+            gateway: self.gateway.inherit(&parent.gateway),
             fcgi_endpoint: self.fcgi_endpoint.or_else(|| parent.fcgi_endpoint.clone()),
             fcgi_params: self.fcgi_params.or_else(|| parent.fcgi_params.clone()),
             fcgi_index: self.fcgi_index.or_else(|| parent.fcgi_index.clone()),

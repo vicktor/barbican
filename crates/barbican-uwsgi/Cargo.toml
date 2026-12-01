@@ -10,3 +10,8 @@ description = "Barbican: uwsgi and SCGI codecs and clients"
 
 [lints]
 workspace = true
+
+[dependencies]
+barbican-fastcgi = { path = "../barbican-fastcgi", version = "0.1.0-dev" }
+thiserror = "2"
+tokio = { version = "1.54.1", features = ["io-util", "macros"] }

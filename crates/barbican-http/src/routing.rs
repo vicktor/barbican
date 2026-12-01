@@ -91,7 +91,7 @@ pub(super) enum Target {
 }
 
 pub(super) enum Dispatch {
-    Php(super::fastcgi::Request),
+    Local(Box<super::gateway::Local>),
     Proxy(
         Arc<barbican_config::ProxyPass>,
         hyper::http::uri::PathAndQuery,
@@ -219,7 +219,7 @@ impl Routes {
             has_gateway: config
                 .files()
                 .iter()
-                .any(|f| f.proxy_pass.is_some() || f.fastcgi.is_some()),
+                .any(|f| f.proxy_pass.is_some() || f.fastcgi.is_some() || f.gateway.is_some()),
             endpoint: 0,
             config: Arc::new(config),
             files: files.into(),
@@ -363,7 +363,45 @@ impl Routes {
             .as_ref()
             .and_then(|(name, _)| self.fastcgi_caches.get(name))
             .cloned();
-        Ok(Target::Gateway(Dispatch::Php(request)))
+        Ok(Target::Gateway(Dispatch::Local(Box::new(
+            super::gateway::Local::Php(request),
+        ))))
+    }
+
+    fn gateway_target(
+        &self,
+        route: &mut RouteState<'_>,
+        parts: &mut hyper::http::request::Parts,
+    ) -> Result<Option<Target>, StatusCode> {
+        let config = &self.config.files()[route.scope];
+        if let Some(pass) = &config.proxy_pass {
+            let uri = super::proxy::target(pass, route, parts)?;
+            return Ok(Some(Target::Gateway(Dispatch::Proxy(
+                Arc::clone(pass),
+                uri,
+            ))));
+        }
+        if let Some(pass) = &config.fastcgi {
+            return self.php_target(pass, route, parts).map(Some);
+        }
+        if let Some(pass) = &config.gateway {
+            let root = config
+                .root
+                .as_deref()
+                .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+            let request = super::gateway::Request::prepare(
+                pass,
+                root,
+                self.listener().listen,
+                &self.config.maps,
+                route,
+                parts,
+            )?;
+            return Ok(Some(Target::Gateway(Dispatch::Local(Box::new(
+                super::gateway::Local::Application(request),
+            )))));
+        }
+        Ok(None)
     }
 
     pub(super) fn lookup(
@@ -392,17 +430,15 @@ impl Routes {
             }
             let id = route.scope;
             let config = &self.config.files()[id];
-            let path = &mut route.path;
             if self.has_real_ip {
                 super::real_ip::Identity::apply(&config.real_ip, parts);
             }
-            if let Some(pass) = &config.proxy_pass {
-                let uri = super::proxy::target(pass, route, parts)?;
-                return Ok(Target::Gateway(Dispatch::Proxy(Arc::clone(pass), uri)));
+            if self.has_gateway
+                && let Some(target) = self.gateway_target(route, parts)?
+            {
+                return Ok(target);
             }
-            if let Some(pass) = &config.fastcgi {
-                return self.php_target(pass, route, parts);
-            }
+            let path = &mut route.path;
             // POST may reach a gateway through try_files or an index redirect.
             // Recheck the method and framing before serving any static file.
             let static_error = static_request_error(parts);
