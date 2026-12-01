@@ -94,3 +94,7 @@ Linux CLI startup uses nix 0.32.0 (MIT), with only the user and process features
 for NSS account lookup, supplementary groups, setresuid/setresgid and prctl.
 The lockfile adds its build dependency cfg_aliases 0.2.2. Workspace license and
 advisory checks cover both. [Upstream](https://github.com/nix-rust/nix)
+
+The HTTP runtime also uses the existing MIT-licensed nix 0.32.0 `process`
+feature on Linux and macOS for `posix_spawn` with file actions. This avoids
+running application code between fork and exec in a multithreaded daemon.

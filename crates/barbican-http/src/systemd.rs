@@ -42,6 +42,10 @@ impl Manager {
         Ok(())
     }
 
+    pub(super) fn supervised(&self) -> bool {
+        self.activated || self.notify.is_some()
+    }
+
     pub(super) fn reloading(&self) -> io::Result<()> {
         if self.notify.is_some() {
             use rustix::time::{ClockId, clock_gettime};

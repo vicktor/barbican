@@ -67,5 +67,6 @@ The listen backlog comparison reads the effective TCP accept queue using `ss`
 from iproute2 on Linux and exercises configuration and reload on macOS.
 
 Run `python3 tests/compat/binary_upgrade.py --nginx /path/to/nginx` for the
-SIGUSR2 reference. It starts a private daemonized copy of nginx, replaces that
-copy on disk and checks recovery and takeover while a download is in progress.
+SIGUSR2 differential. It starts private copies of nginx and Barbican on two
+ports, replaces each executable and checks failed upgrades, successor exit and
+takeover while a download is in progress. Use `--barbican` to choose another build.

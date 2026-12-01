@@ -118,12 +118,42 @@ pub fn serve_with_listeners(
     listeners: Vec<std::net::TcpListener>,
     load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
 ) -> Result<(), ServeError> {
+    serve_process(config, listeners, load, None)
+}
+
+/// Serve from the CLI with foreground binary replacement enabled.
+///
+/// # Errors
+/// Returns an error when startup resources, binary discovery or socket admission fails.
+pub fn serve_cli(
+    config: StaticConfig,
+    listeners: Vec<std::net::TcpListener>,
+    dropped: bool,
+    load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
+) -> Result<(), ServeError> {
+    let binary = (!dropped)
+        .then(super::upgrade::Binary::current)
+        .transpose()?;
+    serve_process(config, listeners, load, binary)
+}
+
+fn serve_process(
+    config: StaticConfig,
+    listeners: Vec<std::net::TcpListener>,
+    load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
+    binary: Option<super::upgrade::Binary>,
+) -> Result<(), ServeError> {
     let mut prebound = super::listeners::Prebound::new();
     for socket in listeners {
         if prebound.insert(socket.local_addr()?, socket).is_some() {
             return Err(io::Error::other("duplicate prebound listener").into());
         }
     }
+    let incoming = if binary.is_some() {
+        super::upgrade::receive(&config, &mut prebound)?
+    } else {
+        None
+    };
     let initial = Generation::prepare(
         config,
         &Arc::new(Semaphore::new(MAX_FILE_READS)),
@@ -139,7 +169,7 @@ pub fn serve_with_listeners(
         .enable_time()
         .max_blocking_threads(MAX_FILE_READS)
         .build()?
-        .block_on(run(initial, prebound, Arc::new(load)))
+        .block_on(run(initial, prebound, Arc::new(load), binary, incoming))
 }
 
 struct Live {
@@ -152,6 +182,109 @@ struct Live {
 }
 
 impl Live {
+    async fn start(
+        initial: Generation,
+        mut prebound: super::listeners::Prebound,
+    ) -> Result<Self, ServeError> {
+        let manager = Manager::detect()?;
+        let mut activated = None;
+        if manager.activated {
+            let socket = super::inherited_listener()?;
+            let address = socket.local_addr()?;
+            activated = Some(address);
+            if prebound.insert(address, socket).is_some() {
+                return Err(io::Error::other("duplicate activated listener").into());
+            }
+        }
+        let listeners = super::listeners::prepare(&initial.sites, &[], prebound, activated).await?;
+        Ok(Self {
+            listeners,
+            activated,
+            manager,
+            pid: initial.publish_pid()?,
+            generation: initial,
+            drain: watch::channel(()).0,
+        })
+    }
+
+    async fn finish_reload(
+        &mut self,
+        result: Result<Result<Generation, ServeError>, tokio::task::JoinError>,
+        logs: &mut Vec<std::sync::Weak<Logs>>,
+        upgrading: bool,
+    ) {
+        let ready = result
+            .map_err(io::Error::other)
+            .map_err(ServeError::from)
+            .and_then(|next| next);
+        let result = match ready {
+            Ok(next) if upgrading && next.pid_path != self.generation.pid_path => {
+                Err(io::Error::other("cannot change the PID path during binary replacement").into())
+            }
+            Ok(next) => self.switch(next).await,
+            Err(error) => Err(error),
+        };
+        let status = match result {
+            Ok(()) => {
+                logs.retain(|old| old.strong_count() > 0);
+                logs.push(Arc::downgrade(&self.generation.logs));
+                self.generation
+                    .logs
+                    .daemon(LogLevel::Notice, "configuration reloaded");
+                "READY=1\nSTATUS=Serving reloaded configuration"
+            }
+            Err(error) => {
+                self.generation.logs.daemon(
+                    LogLevel::Emerg,
+                    &format!("reload failed; retaining active configuration: {error}"),
+                );
+                "READY=1\nSTATUS=Reload failed; serving previous configuration"
+            }
+        };
+        if let Err(error) = self.manager.notify(status) {
+            tracing::warn!(%error, "notifying reload completion");
+        }
+    }
+
+    fn announce(&self, incoming: Option<std::os::unix::net::UnixDatagram>) -> io::Result<()> {
+        self.generation.logs.daemon(
+            LogLevel::Notice,
+            &format!("static HTTP listeners ready: {}", self.listeners.len()),
+        );
+        self.manager.notify("READY=1\nSTATUS=Serving HTTP")?;
+        if let Some(channel) = incoming {
+            barbican_control::sockets::acknowledge_ready(&channel)?;
+        }
+        Ok(())
+    }
+
+    fn start_upgrade(
+        &mut self,
+        binary: Option<&super::upgrade::Binary>,
+        successor: &mut Option<super::upgrade::Successor>,
+        transfer: &mut JoinSet<io::Result<()>>,
+        reloading: bool,
+    ) -> io::Result<()> {
+        if successor.is_some() || !transfer.is_empty() || reloading {
+            return Err(io::Error::other("another process transition is active"));
+        }
+        let binary = binary
+            .filter(|_| !self.manager.supervised())
+            .ok_or_else(|| {
+                io::Error::other(
+                    "binary replacement requires an unprivileged standalone CLI process",
+                )
+            })?;
+        *successor = Some(super::upgrade::Successor::start(
+            binary,
+            &self.listeners,
+            &mut self.pid,
+            &self.generation.pid_path,
+            transfer,
+        )?);
+        Ok(())
+    }
+
     async fn switch(&mut self, next: Generation) -> Result<(), ServeError> {
         let listeners = super::listeners::prepare(
             &next.sites,
@@ -176,9 +309,13 @@ impl Live {
 
 async fn run(
     initial: Generation,
-    mut prebound: super::listeners::Prebound,
+    prebound: super::listeners::Prebound,
     load: Arc<impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static>,
+    binary: Option<super::upgrade::Binary>,
+    incoming: Option<std::os::unix::net::UnixDatagram>,
 ) -> Result<(), ServeError> {
+    let mut upgrade = signal(SignalKind::user_defined2())?;
+    let mut children = signal(SignalKind::child())?;
     let mut reopen = signal(SignalKind::user_defined1())?;
     let mut reload = signal(SignalKind::hangup())?;
     let mut quit = signal(SignalKind::quit())?;
@@ -188,38 +325,22 @@ async fn run(
         initial.sites[0].routes.root_count + initial.logs.file_count() + initial.sites.len(),
     );
     let connections = Arc::new(Semaphore::new(limit));
-    let manager = Manager::detect()?;
-    let mut activated = None;
-    if manager.activated {
-        let socket = super::inherited_listener()?;
-        let address = socket.local_addr()?;
-        activated = Some(address);
-        if prebound.insert(address, socket).is_some() {
-            return Err(io::Error::other("duplicate activated listener").into());
-        }
-    }
-    let listeners = super::listeners::prepare(&initial.sites, &[], prebound, activated).await?;
-    let mut live = Live {
-        listeners,
-        activated,
-        manager,
-        pid: initial.publish_pid()?,
-        generation: initial,
-        drain: watch::channel(()).0,
-    };
+    let mut live = Live::start(initial, prebound).await?;
+    let mut quitting = false;
+    let mut successor: Option<super::upgrade::Successor> = None;
+    let mut transfer = JoinSet::new();
     let mut preparing = JoinSet::new();
     let mut reopening = JoinSet::new();
     let mut logs = vec![Arc::downgrade(&live.generation.logs)];
-    live.generation.logs.daemon(
-        LogLevel::Notice,
-        &format!("static HTTP listeners ready: {}", live.listeners.len()),
-    );
-    live.manager.notify("READY=1\nSTATUS=Serving HTTP")?;
-    loop {
+    live.announce(incoming)?;
+    let exit = loop {
+        if quitting && transfer.is_empty() {
+            break None;
+        }
         tokio::select! {
-            _ = terminate.recv() => return Ok(()),
-            _ = interrupt.recv() => return Ok(()),
-            _ = quit.recv() => { live.generation.logs.daemon(LogLevel::Notice, "gracefully shutting down"); break; },
+            _ = terminate.recv() => break Some(Ok(())),
+            _ = interrupt.recv() => break Some(Ok(())),
+            _ = quit.recv() => { live.generation.logs.daemon(LogLevel::Notice, "gracefully shutting down"); quitting = true; },
             _ = reload.recv(), if preparing.is_empty() => {
                 if let Err(error) = live.manager.reloading() { tracing::warn!(%error, "notifying reload start"); }
                 let load = Arc::clone(&load);
@@ -228,24 +349,39 @@ async fn run(
                 preparing.spawn_blocking(move || Generation::prepare(load()?, &reads, &responses));
             }
             Some(result) = preparing.join_next() => {
-                let ready = result.map_err(io::Error::other).map_err(ServeError::from).and_then(|next| next);
-                let result = match ready {
-                    Ok(next) => live.switch(next).await,
-                    Err(error) => Err(error),
-                };
-                let status = match result {
-                    Ok(()) => {
-                        logs.retain(|old| old.strong_count() > 0);
-                        logs.push(Arc::downgrade(&live.generation.logs));
-                        live.generation.logs.daemon(LogLevel::Notice, "configuration reloaded");
-                        "READY=1\nSTATUS=Serving reloaded configuration"
+                live.finish_reload(result, &mut logs, successor.is_some()).await;
+            }
+            _ = upgrade.recv() => {
+                if let Err(error) = live.start_upgrade(binary.as_ref(), &mut successor, &mut transfer, !preparing.is_empty()) {
+                    live.generation.logs.daemon(LogLevel::Error, &format!("binary upgrade failed: {error}"));
+                }
+            }
+            Some(result) = transfer.join_next() => {
+                if let Some(child) = successor.as_mut() {
+                    match result.map_err(io::Error::other).and_then(|v| v) {
+                        Ok(()) => {
+                            child.ready = true;
+                            live.generation.logs.daemon(LogLevel::Notice, "successor ready");
+                        }
+                        Err(error) => {
+                            child.abort();
+                            live.generation.logs.daemon(LogLevel::Error, &format!("binary handoff failed: {error}"));
+                        }
                     }
-                    Err(error) => {
-                        live.generation.logs.daemon(LogLevel::Emerg, &format!("reload failed; retaining active configuration: {error}"));
-                        "READY=1\nSTATUS=Reload failed; serving previous configuration"
+                }
+            }
+            _ = children.recv(), if successor.is_some() => {
+                if let Some(child) = successor.as_mut() {
+                    match child.stopped(&mut live.pid) {
+                        Ok(true) => {
+                            transfer = JoinSet::new();
+                            successor = None;
+                            live.generation.logs.daemon(LogLevel::Notice, "successor exited; original PID restored");
+                        }
+                        Ok(false) => {}
+                        Err(error) => live.generation.logs.daemon(LogLevel::Error, &format!("restoring PID after upgrade: {error}")),
                     }
-                };
-                if let Err(error) = live.manager.notify(status) { tracing::warn!(%error, "notifying reload completion"); }
+                }
             }
             _ = reopen.recv(), if reopening.is_empty() => {
                 live.generation.logs.daemon(LogLevel::Notice, "reopening logs");
@@ -255,8 +391,14 @@ async fn run(
             Some(result) = reopening.join_next() => {
                 if let Err(error) = result { tracing::error!(%error, "access log reopen task failed"); }
             }
-            result = accept_connections(&live.listeners, &connections, live.drain.subscribe()) => return result,
+            result = accept_connections(&live.listeners, &connections, live.drain.subscribe()) => break Some(result),
         }
+    };
+    if let Some(child) = successor.as_mut() {
+        child.cancel_pending(&mut live.pid)?;
+    }
+    if let Some(result) = exit {
+        return result;
     }
     if let Err(error) = live.manager.notify("STOPPING=1") {
         tracing::warn!(%error, "notifying graceful shutdown");

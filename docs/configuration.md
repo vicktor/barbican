@@ -365,3 +365,25 @@ and request headers. Strict serving configuration checks open every declared
 file. Relative paths resolve under `-p`. The parent directory must exist and
 be writable by the service account. Error and access destinations share
 regular-file checks and the `-s reopen` rotation mechanism.
+
+## Standalone binary replacement
+
+For an unprivileged foreground CLI process, install the new executable by
+atomically renaming it over the original executable path. Keep the configured
+PID path and retained listener backlogs the same during replacement. Apply
+backlog changes with `-s reload` first. Send SIGUSR2 to the running PID. The
+original process moves its locked PID record to the same path with `.oldbin`
+appended. The successor loads the configuration, receives the listening sockets
+and publishes its PID at the primary path. Both processes can accept connections.
+
+Wait for the original process's notice-level `successor ready` log entry and
+verify the new configuration over HTTP. Send SIGQUIT directly to the PID in
+`.oldbin` to drain the original generation. The CLI's `-s quit` targets the
+primary PID, which now belongs to the successor. To roll back while the
+original is running, quit the successor and wait for the primary PID to revert.
+A failed exec, failed configuration or five-second handoff timeout leaves the
+original generation serving. A subsequent SIGUSR2 can retry the upgrade.
+
+Systemd-supervised and root-started instances currently report an error on
+SIGUSR2 and continue serving. Use the service manager for binary changes in
+those modes. PID and log destinations must be distinct, including `.oldbin`.

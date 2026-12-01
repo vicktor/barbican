@@ -13,6 +13,10 @@ successor. Pass one endpoint to the new executable through standard input.
 Send a duplicate of each listening descriptor with SCM_RIGHTS, followed by
 an end marker. The receiver obtains owned descriptors through rustix, sets
 close-on-exec before starting threads and confirms readiness separately.
+Use POSIX spawn with a standard-input duplication file action to start the
+successor from the original executable path and arguments. Monitor the
+private socket asynchronously and reap the child on SIGCHLD. If readiness
+takes more than five seconds, stop the provisional process and recover its PID.
 The original process keeps its listeners and the lock on its relocated PID
 file. This IPC is private to the binary handoff and creates no on-disk format.
 

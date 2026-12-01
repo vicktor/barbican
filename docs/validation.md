@@ -581,7 +581,11 @@ served the edited root on the same socket, and the original generation finished
 a backpressured 1,048,576-byte download after SIGQUIT. The harness verifies the
 full body and the removal of both PID files at their respective shutdowns.
 Run `python3 tests/compat/binary_upgrade.py --nginx /path/to/nginx`.
-This establishes the reference behavior for Barbican's pending implementation.
+The unprivileged standalone Barbican CLI passed the same sequence on two
+listening ports on macOS and Debian arm64. Both generations ran from a real
+copy of the executable. Additional Barbican cases verified recovery after
+SIGKILL of the successor, a replacement that never signals readiness, and a
+backlog change rejected before modifying the shared listener.
 
 Barbican's PID-file tests exercise the underlying handoff on macOS and Linux.
 The original generation holds the same locked inode across rename and rollback.

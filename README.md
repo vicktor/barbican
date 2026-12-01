@@ -86,8 +86,10 @@ immediate shutdown. Both commands close the listeners and idle keep-alive socket
 See the [in-flight download measurements](docs/validation.md#fast-and-graceful-shutdown).
 Use `-s reload` to apply edited configuration and includes while existing
 downloads finish. If loading fails, the current generation stays in service.
-Binary replacement via SIGUSR2 is pending. The [nginx reference test](docs/validation.md#binary-upgrade-reference-behavior)
-covers failed startup, successor exit and an in-flight download during takeover. On macOS and Debian, Barbican's control library passed tests for PID rollback and transfer of two bound sockets to a new executable.
+An unprivileged standalone process supports binary replacement via SIGUSR2.
+The successor serves on the same ports while the original process finishes its
+downloads. Both servers recovered their original PID after failed exec, invalid
+configuration and early successor exit in the [nginx comparison](docs/validation.md#binary-upgrade-reference-behavior).
 Linux service supervision uses systemd readiness and reload notifications.
 The hardened unit runs as an unprivileged dynamic user and supports optional
 socket activation. Linux root startup also supports `user www-data;`: it binds

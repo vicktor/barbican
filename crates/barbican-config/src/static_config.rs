@@ -204,7 +204,11 @@ impl CompileState {
         {
             self.log_paths.insert(implicit_log);
         }
-        if self.log_paths.contains(pid_path) {
+        if self.log_paths.contains(pid_path)
+            || self
+                .log_paths
+                .contains(&pid_path.with_added_extension("oldbin"))
+        {
             return Err(error(
                 http,
                 "choose different files for pid and log destinations",

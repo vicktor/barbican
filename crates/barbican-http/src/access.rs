@@ -228,14 +228,16 @@ fn open_log(path: &Path, pid_path: &Path) -> io::Result<File> {
     })?;
     let file = File::from(fd);
     let meta = file.metadata()?;
-    match pid_path.metadata() {
-        Ok(pid) if pid.dev() == meta.dev() && pid.ino() == meta.ino() => {
-            return Err(io::Error::other(
-                "pid and log destination refer to the same file",
-            ));
+    for reserved in [pid_path, &pid_path.with_added_extension("oldbin")] {
+        match reserved.metadata() {
+            Ok(pid) if pid.dev() == meta.dev() && pid.ino() == meta.ino() => {
+                return Err(io::Error::other(
+                    "pid and log destination refer to the same file",
+                ));
+            }
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
         }
-        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-        _ => {}
     }
     if !meta.is_file() {
         return Err(io::Error::other(format!(

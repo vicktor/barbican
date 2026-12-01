@@ -18,16 +18,22 @@ const READY: u8 = b'R';
 ///
 /// # Errors
 /// Returns an error if the descriptor cannot be transferred.
-pub fn send_listener(channel: &UnixDatagram, socket: &impl AsFd) -> io::Result<()> {
+pub fn send_listener(
+    channel: &UnixDatagram,
+    socket: &impl AsFd,
+    backlog: Option<i32>,
+) -> io::Result<()> {
     let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
     let descriptors = [socket.as_fd()];
     let mut control = SendAncillaryBuffer::new(&mut space);
     if !control.push(SendAncillaryMessage::ScmRights(&descriptors)) {
         return Err(io::Error::other("insufficient descriptor message buffer"));
     }
+    let mut record = [LISTENER; 5];
+    record[1..].copy_from_slice(&backlog.unwrap_or(0).to_be_bytes());
     sendmsg(
         channel,
-        &[IoSlice::new(&[LISTENER])],
+        &[IoSlice::new(&record)],
         &mut control,
         SendFlags::empty(),
     )?;
@@ -47,24 +53,23 @@ pub fn finish_listeners(channel: &UnixDatagram) -> io::Result<()> {
 ///
 /// # Errors
 /// Rejects missing or extra descriptors, invalid records, and non-TCP sockets.
-pub fn receive_listener(channel: &UnixDatagram) -> io::Result<Option<TcpListener>> {
+pub fn receive_listener(channel: &UnixDatagram) -> io::Result<Option<(TcpListener, Option<i32>)>> {
     let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
     let mut control = RecvAncillaryBuffer::new(&mut space);
-    let mut tag = [0];
+    let mut record = [0; 5];
     #[cfg(target_os = "linux")]
     let flags = RecvFlags::CMSG_CLOEXEC;
     #[cfg(not(target_os = "linux"))]
     let flags = RecvFlags::empty();
     let msg = recvmsg(
         channel,
-        &mut [IoSliceMut::new(&mut tag)],
+        &mut [IoSliceMut::new(&mut record)],
         &mut control,
         flags,
     )?;
-    if msg.bytes != 1
-        || msg
-            .flags
-            .intersects(ReturnFlags::TRUNC | ReturnFlags::CTRUNC)
+    if msg
+        .flags
+        .intersects(ReturnFlags::TRUNC | ReturnFlags::CTRUNC)
     {
         return Err(io::Error::other("truncated upgrade message"));
     }
@@ -80,9 +85,9 @@ pub fn receive_listener(channel: &UnixDatagram) -> io::Result<Option<TcpListener
             }
         }
     }
-    match (tag[0], received) {
-        (END, None) => Ok(None),
-        (LISTENER, Some(fd)) => {
+    match (record[0], msg.bytes, received) {
+        (END, 1, None) => Ok(None),
+        (LISTENER, 5, Some(fd)) => {
             #[cfg(not(target_os = "linux"))]
             rustix::io::fcntl_setfd(&fd, rustix::io::FdFlags::CLOEXEC)?;
             if sockopt::socket_type(&fd)? != SocketType::STREAM {
@@ -95,7 +100,9 @@ pub fn receive_listener(channel: &UnixDatagram) -> io::Result<Option<TcpListener
             let listener = TcpListener::from(fd);
             // local_addr checks for an IPv4/IPv6 endpoint on both supported platforms.
             listener.local_addr()?;
-            Ok(Some(listener))
+            let [_, a, b, c, d] = record;
+            let backlog = i32::from_be_bytes([a, b, c, d]);
+            Ok(Some((listener, (backlog != 0).then_some(backlog))))
         }
         _ => Err(io::Error::other("invalid upgrade listener record")),
     }

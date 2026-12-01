@@ -14,6 +14,7 @@ mod returned;
 mod routing;
 mod systemd;
 mod try_files;
+mod upgrade;
 
 use std::{
     io,
@@ -86,7 +87,9 @@ pub fn check_access_logs(config: &StaticConfig) -> io::Result<()> {
 #[derive(Clone, Copy)]
 struct LogScope(usize);
 
-pub use lifecycle::{serve, serve_with_listener, serve_with_listeners, serve_with_reload};
+pub use lifecycle::{
+    serve, serve_cli, serve_with_listener, serve_with_listeners, serve_with_reload,
+};
 pub use systemd::inherited_listener;
 
 async fn accept_connections(
