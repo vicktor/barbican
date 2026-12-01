@@ -57,15 +57,23 @@ def exercise(binary, name, prefix, origin, http, https, accounts):
     for file in ("private", "open", "other", "inner", "denied", "missing", "notice"):
         (root / file).write_text(file)
     (first, original), (second, rotated) = accounts
-    users, admins = prefix / "users", prefix / "admins"
+    conf_dir = prefix / "conf"
+    locations = conf_dir / "locations"
+    locations.mkdir(parents=True, exist_ok=True)
+    users, admins = conf_dir / "users", prefix / "admins"
+    install(prefix / "users", rotated)
+    install(locations / "users", rotated)
+    (locations / "relative.conf").write_text('location = /relative { auth_basic_user_file users; }')
+    (root / "relative").write_bytes(b"relative")
     install(users, original)
     install(admins, rotated)
-    config = prefix / "main.conf"
+    config = conf_dir / "main.conf"
     config.write_text(f"""events {{}} http {{ access_log off; root "{root}";
         auth_basic "Private area"; auth_basic_user_file "{users}";
         server {{ listen 127.0.0.1:{http}; server_name local;
             location = / {{ return 200 ready; }}
             location = /open {{ auth_basic off; }}
+            include locations/relative.conf;
             location = /other {{ auth_basic_user_file "{admins}"; }}
             location = /inner {{ auth_basic Nested; }}
             location = /denied {{ deny all; }}
@@ -80,8 +88,10 @@ def exercise(binary, name, prefix, origin, http, https, accounts):
         }}
         server {{ listen 127.0.0.1:{http}; server_name public; auth_basic off; }}
     }}""")
-    cmd = [binary, "-p", str(prefix) + "/", "-c", config]
+    cmd = [binary, "-p", str(prefix) + "/", "-c", "conf/main.conf"]
     subprocess.run([*cmd, "-t"], check=True, capture_output=True)
+    dump = subprocess.run([*cmd, "-T"], check=True, capture_output=True)
+    assert b"location = /relative { auth_basic_user_file users; }" in dump.stdout
     if name == "nginx":
         cmd += ["-g", "daemon off;"]
     samples = []
@@ -115,6 +125,8 @@ def exercise(binary, name, prefix, origin, http, https, accounts):
         check("private", one.rstrip("=").replace("Basic ", "bAsIc  "), 200, body=b"private")
         check("private", None, 401, realm, body=b"", method="HEAD")
         check("open", None, 200, body=b"open")
+        check("relative", one, 200, body=b"relative")
+        check("relative", two, 401, realm)
         check("other", one, 401, realm)
         check("other", two, 200, body=b"other")
         check("inner", None, 401, "Nested")
@@ -151,6 +163,7 @@ def exercise(binary, name, prefix, origin, http, https, accounts):
         install(users, rotated)
         check("private", one, 401, realm)
         check("private", two, 200, body=b"private")
+        check("relative", two, 200, body=b"relative")
         if name == "barbican":
             for contents in (b"reader:{PLAIN}example", b"reader:$2y$31$" + b"." * 53):
                 install(users, contents)
@@ -161,7 +174,7 @@ def exercise(binary, name, prefix, origin, http, https, accounts):
             users.unlink()
     if name == "barbican":
         original_config = config.read_text()
-        for bad in ('auth_basic "$host";', 'auth_basic_user_file relative;', 'auth_basic off; auth_basic off;'):
+        for bad in ('auth_basic "$host";', 'auth_basic_user_file users-$host;', 'auth_basic off; auth_basic off;'):
             config.write_text(original_config.replace('auth_basic off;', bad, 1))
             result = subprocess.run([*cmd, "-t"], capture_output=True)
             assert result.returncode and b"main.conf:" in result.stderr and b"auth_basic" in result.stderr

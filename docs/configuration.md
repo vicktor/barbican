@@ -1086,8 +1086,9 @@ can race. The comparison synchronizes cancellation with an HTTP/2 PING.
 
 ## HTTP Basic authentication
 
-To protect a site or location with a literal realm, point it at an absolute
-htpasswd path outside every document root and alias. Give the service read
+To protect a site or location with a literal realm, keep the htpasswd file
+outside every document root and alias. A relative password path resolves
+from the directory of the main `-c` file, including inside nested includes. Give the service read
 access. For example, create a new password file with
 `htpasswd -cB -C 10 /etc/barbican/users.htpasswd reader`. Omit `-c` when
 updating an existing file. Use HTTPS when sending Basic credentials.
@@ -1106,8 +1107,7 @@ without a reload. The file may contain comments, optional comment columns and
 LF or CRLF line endings.
 
 Barbican supports bcrypt prefixes `$2a$`, `$2b$` and `$2y$` with cost 4–14.
-It rejects passwords longer than 72 bytes. Variable realms, variable paths
-and relative password paths fail configuration validation. Credential checks
+It rejects passwords longer than 72 bytes. Variable realms and variable password paths fail configuration validation. Credential checks
 require a regular file of at most 1 MiB and reject a final symlink. An unknown
 user or incorrect password receives a 401 with the selected realm. A matching
 entry with an unsupported hash returns 500. A missing file with credentials

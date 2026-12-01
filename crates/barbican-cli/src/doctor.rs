@@ -272,8 +272,7 @@ fn local_service(
 
 fn configuration(opts: &Options, req: &Request, checks: &mut Vec<Check>) -> Result<(), String> {
     let doc = crate::load_config(opts)?;
-    let config = barbican_config::compile_static(&doc.directives, &opts.prefix)
-        .map_err(|e| e.to_string())?;
+    let config = doc.compile(&opts.prefix).map_err(|e| e.to_string())?;
     checks.push(Check::new(
         "configuration",
         "ok",

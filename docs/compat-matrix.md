@@ -13,7 +13,7 @@ Startup always validates the complete serving configuration.
 | `alias` | Supported within the stated scope | Replaces a matched prefix or the full URI in a regex location. Numbered and named location captures can follow a fixed directory prefix. |
 | `allow` | Supported within the stated scope | Ordered IPv4, IPv6, CIDR and all address rules in http, server and location; evaluated after real-IP selection. |
 | `auth_basic` | Supported within the stated scope | Literal HTTP Basic realm or off in http, server and location. Independent realm and password-file inheritance. |
-| `auth_basic_user_file` | Supported within the stated scope | Literal absolute htpasswd file with bcrypt entries. Checked at request time within bounded file and verification limits. |
+| `auth_basic_user_file` | Supported within the stated scope | Literal htpasswd path with bcrypt entries, absolute or relative to the main configuration directory. Checked at request time within bounded file and verification limits. |
 | `auth_request` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `autoindex` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `barbican_acme` | Supported (Barbican extension) | Barbican extension. Main context on/off. Selects in-process certificate renewal after generation activation. |

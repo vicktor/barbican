@@ -17,10 +17,32 @@ use crate::{
 /// An expanded tree and the unmodified source files in first-encounter order.
 #[derive(Clone, Debug)]
 pub struct LoadedConfig {
+    config_dir: PathBuf,
     /// Effective directives; includes are replaced in place by their contents.
     pub directives: Vec<Directive>,
     /// Unique filenames for nginx-style -T output and future precise edits.
     pub sources: Vec<Source>,
+}
+
+impl LoadedConfig {
+    /// Compile the expanded tree with its main configuration directory.
+    ///
+    /// # Errors
+    /// Returns a located error for an invalid serving configuration.
+    pub fn compile(&self, prefix: &Path) -> Result<crate::StaticConfig, ConfigError> {
+        crate::static_config::compile_with_directory(&self.directives, prefix, &self.config_dir)
+    }
+
+    /// Check the expanded tree using the same path resolution as serving.
+    ///
+    /// # Errors
+    /// Invalid compatibility settings or worker options return located errors.
+    pub fn validate_for_test(
+        &self,
+        prefix: &Path,
+    ) -> Result<crate::compatibility::Validation, ConfigError> {
+        crate::compatibility::validate_with_directory(&self.directives, prefix, &self.config_dir)
+    }
 }
 
 /// Load a configuration and recursively expand includes.
@@ -75,6 +97,7 @@ pub fn load_with_globals(
     Ok(LoadedConfig {
         directives,
         sources: loader.sources,
+        config_dir: loader.base,
     })
 }
 
@@ -97,6 +120,7 @@ pub fn expand_fragment(
     Ok(LoadedConfig {
         directives,
         sources: loader.sources,
+        config_dir: loader.base,
     })
 }
 

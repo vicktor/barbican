@@ -369,11 +369,13 @@ listeners. The root-start comparison also exercised credential dropping on
 two low ports. [Binary replacement test](../tests/compat/binary_upgrade.py)
 
 Literal HTTP Basic authentication with bcrypt matched nginx 1.28.0 on Debian
-13 ARM64 for 28 cases plus 32 concurrent requests per server. The comparison
+13 ARM64 for 31 cases plus 32 concurrent requests per server. The comparison
 used identical realms, files and requests across hosts, internal redirects,
 HTTP/2 over TLS and a proxy upload. Password rotation took effect without a
-reload. Relative paths, variable realms and legacy hashes are outside the
-implemented subset. [Basic authentication comparison](../tests/compat/http_basic_auth.py)
+reload. A nested include selected the relative password file beside the main
+configuration, even with other files of that name under the prefix and include
+directory. Both servers preserved the original directive in `-T`. Variable realms
+and legacy hashes are outside the implemented subset. [Basic authentication comparison](../tests/compat/http_basic_auth.py)
 
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)

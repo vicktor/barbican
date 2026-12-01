@@ -111,7 +111,7 @@ pub(crate) fn run(opts: &Options, as_json: bool) -> Result<(), String> {
             let raw = barbican_config::parse(&source.path, &source.bytes)?;
             collect(&raw.directives, &mut rows, &entries, true);
         }
-        barbican_config::compile_static(&config.directives, &opts.prefix)?;
+        config.compile(&opts.prefix)?;
         Ok(())
     })()
     .err();

@@ -302,9 +302,20 @@ impl StaticFiles {
 /// Compile the expanded configuration for startup. Every directive must be
 /// implemented in its supplied form or explicitly recognized as ignored.
 ///
+/// For a standalone tree, `prefix` also serves as its configuration directory.
+/// Use [`crate::LoadedConfig::compile`] to retain the main file directory across includes.
+///
 /// # Errors
 /// Returns a located configuration error for unsupported or incomplete settings.
 pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig, ConfigError> {
+    compile_with_directory(nodes, prefix, prefix)
+}
+
+pub(crate) fn compile_with_directory(
+    nodes: &[Directive],
+    prefix: &Path,
+    config_dir: &Path,
+) -> Result<StaticConfig, ConfigError> {
     let (_, diagnostics) = compatibility::classify(nodes, true)?;
     if let Some(error) = diagnostics
         .iter()
@@ -312,7 +323,7 @@ pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig
     {
         return Err(ConfigError::new(error.message.clone(), error.span.clone()));
     }
-    let mut config = compile_optional(nodes, prefix)?.ok_or_else(|| {
+    let mut config = compile_optional(nodes, prefix, config_dir)?.ok_or_else(|| {
         let span = nodes.first().map_or_else(
             || initial_span(Arc::new(PathBuf::from("<configuration>"))),
             |node| node.name.span.clone(),
@@ -328,6 +339,7 @@ pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig
 
 #[derive(Default)]
 struct CompileState {
+    config_dir: PathBuf,
     rate_zones: Vec<crate::RateZone>,
     connection_zones: Vec<crate::ConnectionZone>,
     maps: crate::HttpMaps,
@@ -418,10 +430,14 @@ const TLS_POLICY_DIRECTIVES: &[&[u8]] = &[
 pub(crate) fn compile_optional(
     nodes: &[Directive],
     prefix: &Path,
+    config_dir: &Path,
 ) -> Result<Option<StaticConfig>, ConfigError> {
     let pid_path = pid_path(nodes, prefix)?;
     let user = daemon_user(nodes)?;
-    let mut state = CompileState::default();
+    let mut state = CompileState {
+        config_dir: config_dir.to_owned(),
+        ..CompileState::default()
+    };
     let daemon_logs = state.daemon_logs(nodes, prefix)?;
     let Some(http) = http_block(nodes)? else {
         return Ok(None);
@@ -1455,7 +1471,7 @@ impl FileSettings {
     ) -> Option<Result<(), ConfigError>> {
         Some(match node.name.value.as_slice() {
             b"allow" | b"deny" => crate::AddressAccess::add(&mut self.address_access, node),
-            b"auth_basic" | b"auth_basic_user_file" => self.basic_auth.set(node),
+            b"auth_basic" | b"auth_basic_user_file" => self.basic_auth.set(node, &state.config_dir),
             b"limit_conn" | b"limit_req" => self.set_limit(node, state),
             _ => return None,
         })

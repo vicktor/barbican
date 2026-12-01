@@ -252,7 +252,7 @@ fn prior_files(files: &Stored) -> Result<Prior> {
 
 fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>> {
     let doc = crate::load_config(opts)?;
-    let config = barbican_config::compile_static(&doc.directives, &opts.prefix)?;
+    let config = doc.compile(&opts.prefix)?;
     let prefix = &opts.prefix;
     outside_content(&config, &[&prefix.join(FOLDER), &cmd.state])?;
     store::directory(prefix, false)?;

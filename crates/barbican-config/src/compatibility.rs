@@ -112,13 +112,24 @@ pub struct Validation {
 
 /// Check configuration for the nginx-style test modes, without opening sockets.
 ///
+/// Standalone trees resolve relative password files under `prefix`. For loaded
+/// files use [`crate::LoadedConfig::validate_for_test`] to keep their include base.
+///
 /// # Errors
 /// Invalid worker settings, malformed policy and unexpanded includes fail in all modes.
 pub fn validate_for_test(nodes: &[Directive], prefix: &Path) -> Result<Validation, ConfigError> {
+    validate_with_directory(nodes, prefix, prefix)
+}
+
+pub(crate) fn validate_with_directory(
+    nodes: &[Directive],
+    prefix: &Path,
+    config_dir: &Path,
+) -> Result<Validation, ConfigError> {
     let (lenient, mut diagnostics) = classify(nodes, false)?;
     let mut static_config = None;
     if diagnostics.iter().all(|d| d.severity == Severity::Notice) {
-        match compile_optional(nodes, prefix) {
+        match compile_optional(nodes, prefix, config_dir) {
             Ok(compiled) => {
                 if let Some(config) = &compiled {
                     diagnostics.extend_from_slice(config.warnings());
@@ -588,7 +599,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "auth_basic_user_file",
-        "Literal absolute htpasswd file with bcrypt entries. Checked at request time within bounded file and verification limits.",
+        "Literal htpasswd path with bcrypt entries, absolute or relative to the main configuration directory. Checked at request time within bounded file and verification limits.",
     ),
     (
         "allow",

@@ -200,7 +200,7 @@ fn check_neighbors(
         let link = opts.prefix.join("sites-enabled").join(&filename);
         let (bytes, _) = barbican_admin::sites::configuration(&opts.prefix, &site.name)?;
         let doc = crate::sites::edit::candidate_document(opts, &source, &bytes, &link)?;
-        let cfg = barbican_config::compile_static(&doc.directives, &opts.prefix)?;
+        let cfg = doc.compile(&opts.prefix)?;
         cfg.visit_tls_identities(|file, id| {
             if file == source {
                 others.insert(id.key.clone());

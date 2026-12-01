@@ -9,10 +9,7 @@ mod migrate;
 mod options;
 mod sites;
 
-use barbican_config::{
-    Limits,
-    compatibility::{self, Severity},
-};
+use barbican_config::{Limits, compatibility::Severity};
 use options::{Action, Options};
 use std::{
     io::{self, Write},
@@ -140,7 +137,7 @@ fn run() -> Result<(), String> {
 
 fn load_static(options: &Options) -> Result<barbican_config::StaticConfig, String> {
     let loaded = load_config(options)?;
-    barbican_config::compile_static(&loaded.directives, &options.prefix).map_err(|e| e.to_string())
+    loaded.compile(&options.prefix).map_err(|e| e.to_string())
 }
 
 fn test_config(options: &Options, dump: bool) -> Result<(), String> {
@@ -179,7 +176,8 @@ fn load_config(options: &Options) -> Result<barbican_config::LoadedConfig, Strin
 
 fn check_and_dump(options: &Options, dump: bool) -> Result<(), String> {
     let config = load_config(options)?;
-    let validation = compatibility::validate_for_test(&config.directives, &options.prefix)
+    let validation = config
+        .validate_for_test(&options.prefix)
         .map_err(|e| e.to_string())?;
     let mut failed = false;
     for diagnostic in validation.diagnostics {

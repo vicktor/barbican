@@ -1,13 +1,13 @@
 //! Literal realms and password paths inherit independently.
 use super::{ConfigError, Directive, HeaderValue, PathBuf, argument, error, set_once};
-use std::{os::unix::ffi::OsStrExt, sync::Arc};
+use std::{os::unix::ffi::OsStrExt, path::Path, sync::Arc};
 
 /// HTTP Basic access policy for a selected content location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BasicAuth {
     /// Complete value of the WWW-Authenticate challenge.
     pub challenge: HeaderValue,
-    /// Absolute path of the administrator's htpasswd file.
+    /// Resolved path of the administrator's htpasswd file.
     pub file: PathBuf,
 }
 
@@ -24,14 +24,14 @@ pub(super) struct Settings {
 }
 
 impl Settings {
-    pub(super) fn set(&mut self, node: &Directive) -> Result<(), ConfigError> {
+    pub(super) fn set(&mut self, node: &Directive, config_dir: &Path) -> Result<(), ConfigError> {
         let raw = argument(node)?;
         if node.name.value == b"auth_basic_user_file" {
-            let path = PathBuf::from(std::ffi::OsStr::from_bytes(raw));
-            if !path.is_absolute() || raw.contains(&b'$') || raw.contains(&0) {
-                return Err(error(node, "use a literal absolute password file path"));
+            let path = Path::new(std::ffi::OsStr::from_bytes(raw));
+            if raw.is_empty() || raw.contains(&b'$') || raw.contains(&0) {
+                return Err(error(node, "use a nonempty literal password file path"));
             }
-            return set_once(&mut self.file, path, node);
+            return set_once(&mut self.file, config_dir.join(path), node);
         }
         let realm = if raw == b"off" {
             Realm::Off

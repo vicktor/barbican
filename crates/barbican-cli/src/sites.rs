@@ -436,7 +436,7 @@ fn protect_document(
     state: &Path,
     root: Option<&Path>,
 ) -> Result<barbican_config::StaticConfig> {
-    let config = barbican_config::compile_static(&doc.directives, &opts.prefix)?;
+    let config = doc.compile(&opts.prefix)?;
     let private =
         ["sites-available", "sites-enabled", "managed-certificates"].map(|p| opts.prefix.join(p));
     let mut paths: Vec<_> = private.iter().map(PathBuf::as_path).collect();
@@ -548,7 +548,7 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
             text.as_bytes(),
             &opts.prefix.join(&enabled),
         )?;
-        barbican_config::compile_static(&doc.directives, &opts.prefix)?;
+        doc.compile(&opts.prefix)?;
         let cmd = https::issue_command(req, &config)?;
         crate::managed::site_profile(&opts.prefix, &cmd, !pending)?;
         Some(cmd)
