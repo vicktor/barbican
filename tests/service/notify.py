@@ -1,13 +1,58 @@
 #!/usr/bin/env python3
 """Check the service notification protocol against a real foreground process."""
 import argparse
+import array
 from http.client import HTTPConnection
 import os
 from pathlib import Path
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compat"))
+from binary_upgrade import recorded
+from reload import fetch, until
+
+
+def takeover(daemon, base, notify, port, other):
+    primary = base / "logs/nginx.pid"
+    previous = base / "logs/nginx.pid.oldbin"
+    child = None
+    try:
+        daemon.send_signal(signal.SIGUSR2)
+        until(lambda: recorded(previous) == daemon.pid and recorded(primary) not in (None, daemon.pid),
+              "successor did not publish its PID")
+        child = recorded(primary)
+        until(lambda: fetch(other) == b"ready", "successor did not add its listener")
+        daemon.send_signal(signal.SIGQUIT)
+        notice = notify.recv(4096).splitlines()
+        assert f"MAINPID={child}".encode() in notice and b"READY=1" in notice
+        fds = array.array("i")
+        msg, ancillary, _, _ = notify.recvmsg(4096, socket.CMSG_SPACE(fds.itemsize))
+        assert msg == b"BARRIER=1" and len(ancillary) == 1
+        level, kind, data = ancillary[0]
+        assert (level, kind) == (socket.SOL_SOCKET, socket.SCM_RIGHTS)
+        fds.frombytes(data)
+        assert len(fds) == 1
+        try:
+            assert daemon.poll() is None and previous.is_file()
+        finally:
+            os.close(fds[0])
+        assert daemon.wait(timeout=3) == 0 and not previous.exists()
+        assert fetch(port) == fetch(other) == b"ready"
+        os.kill(child, signal.SIGQUIT)
+        assert b"STOPPING=1" in notify.recv(4096)
+        until(lambda: not primary.exists(), "successor retained its PID")
+        child = None
+    finally:
+        if child is not None:
+            try:
+                os.kill(child, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
 
 
 def compare(binary):
@@ -49,9 +94,8 @@ def compare(binary):
                         assert begin[b"RELOADING"] == b"1" and int(begin[b"MONOTONIC_USEC"]) > 0
                         end = notify.recv(4096)
                         assert b"READY=1" in end and expected in end
-                    daemon.send_signal(signal.SIGQUIT)
-                    assert b"STOPPING=1" in notify.recv(4096)
-                    assert daemon.wait(timeout=3) == 0
+                    config.write_text(both)
+                    takeover(daemon, base, notify, port, other)
                 finally:
                     if daemon.poll() is None:
                         daemon.kill()
@@ -65,7 +109,7 @@ def compare(binary):
                 pass
             else:
                 raise AssertionError(f"unexpected readiness on startup failure: {notice!r}")
-            print("Passed readiness, successful and failed reload, graceful shutdown, and activation mismatch.")
+            print("Passed readiness, reload, activation, MainPID transfer, manager barrier and successor shutdown.")
 
 
 if __name__ == "__main__":

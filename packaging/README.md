@@ -26,3 +26,8 @@ both files and restart the socket and service together. Stop the socket when
 taking an activated site offline so incoming connections cannot reactivate it.
 
 The repository ships sample units. Debian package installation belongs to phase 8.
+
+For binary upgrades, send SIGUSR2 to the running instance, verify the successor,
+then SIGQUIT the PID recorded in `.oldbin`. The retiring MainPID transfers
+supervision to the successor so the unit can reload it normally. Both direct
+and socket-activated services use the same procedure.

@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
 """Exercise the packaged units with a real system manager on a disposable Linux host."""
 import argparse
-from http.client import HTTPConnection
+from contextlib import closing
+import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import uuid
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compat"))
+from binary_upgrade import recorded
+from reload import fetch, until
+from shutdown import BODY, download
 
 UNITS = Path(__file__).resolve().parents[2] / "packaging/systemd"
 
@@ -28,11 +36,14 @@ def main(binary):
         shutil.copy2(binary, base / "barbican")
         (base / "index.html").write_bytes(b"first generation")
         (base / "second.html").write_bytes(b"second generation")
-        with socket.socket() as reserve:
+        (base / "third.html").write_bytes(b"third generation")
+        (base / "download").write_bytes(BODY)
+        with socket.socket() as reserve, socket.socket() as another:
             reserve.bind(("127.0.0.1", 0))
-            port = reserve.getsockname()[1]
+            another.bind(("127.0.0.1", 0))
+            port, other = (sock.getsockname()[1] for sock in (reserve, another))
         config = (UNITS / "barbican.conf").read_text().replace("/run/barbican/", f"/run/{name}/").replace(
-            "/var/log/barbican/", f"/var/log/{name}/").replace("/srv/barbican", str(base)).replace("18081", str(port))
+            "/var/log/barbican/", f"/var/log/{name}/").replace("/srv/barbican", str(base)).replace("18081;", f"{port} sndbuf=32k; listen 127.0.0.1:{other};")
         path = base / "barbican.conf"
         path.write_text(config)
         unit = (UNITS / "barbican.service").read_text().replace("/usr/local/bin/barbican", str(base / "barbican")).replace(
@@ -43,14 +54,18 @@ def main(binary):
         service_file.write_text(unit)
         socket_file.write_text((UNITS / "barbican.socket").read_text().replace("18081", str(port)))
 
-        def fetch(expected):
-            conn = HTTPConnection("127.0.0.1", port, timeout=10)
-            try:
-                conn.request("GET", "/")
-                response = conn.getresponse()
-                assert response.status == 200 and response.read() == expected
-            finally:
-                conn.close()
+        primary = Path(f"/run/{name}/barbican.pid")
+        oldbin = Path(str(primary) + ".oldbin")
+
+        def main_pid():
+            return int(systemctl("show", "-p", "MainPID", "--value", service))
+
+        def successor(pid):
+            os.kill(pid, signal.SIGUSR2)
+            until(lambda: recorded(oldbin) == pid and recorded(primary) not in (None, pid), "successor PID missing")
+            until(lambda: fetch(other) == b"third generation", "successor did not serve its new index")
+            assert main_pid() == pid
+            return recorded(primary)
 
         try:
             subprocess.run(["systemd-analyze", "verify", str(service_file), str(socket_file)], check=True)
@@ -64,7 +79,7 @@ def main(binary):
                     systemctl("start", name + ".socket")
                 else:
                     systemctl("start", service)
-                fetch(b"first generation")
+                assert fetch(port) == b"first generation"
                 pid = int(systemctl("show", "-p", "MainPID", "--value", service))
                 assert pid == int(Path(f"/run/{name}/barbican.pid").read_text())
                 status = dict(line.split(":", 1) for line in Path(f"/proc/{pid}/status").read_text().splitlines() if ":" in line)
@@ -73,11 +88,39 @@ def main(binary):
                 assert int(status["NoNewPrivs"]) == 1
                 path.write_text(config.replace("index.html;", "second.html;"))
                 systemctl("reload", service)
-                fetch(b"second generation")
+                assert fetch(port) == b"second generation"
                 path.write_text("invalid_for_reload;")
                 systemctl("reload", service, check=False)
                 assert "Reload failed" in systemctl("show", "-p", "StatusText", "--value", service)
-                fetch(b"second generation")
+                assert fetch(port) == b"second generation"
+                shutil.copy2(binary, base / "replacement")
+                (base / "replacement").replace(base / "barbican")
+                if activated:
+                    # Removing the manager-owned socket during exec must preserve the old process.
+                    path.write_text(config.replace(f"listen 127.0.0.1:{port} sndbuf=32k;", ""))
+                    os.kill(pid, signal.SIGUSR2)
+                    until(lambda: "successor exited; original PID restored" in subprocess.run(
+                        ["journalctl", "--no-pager", f"_PID={pid}", "-u", service],
+                        check=True, text=True, capture_output=True).stdout, "missing activation rollback")
+                    assert recorded(primary) == main_pid() == pid and not oldbin.exists()
+                path.write_text(config.replace("index.html;", "third.html;"))
+                child = successor(pid)
+                os.kill(child, signal.SIGKILL)
+                until(lambda: recorded(primary) == pid and not oldbin.exists(), "successor crash did not roll back")
+                assert main_pid() == pid and fetch(port) == b"second generation"
+                sock, response = download(port)
+                with sock, closing(response):
+                    child = successor(pid)
+                    os.kill(pid, signal.SIGQUIT)
+                    until(lambda: main_pid() == child, "systemd did not adopt the ready successor")
+                    assert recorded(oldbin) == pid and response.read() == BODY[1:]
+                until(lambda: not oldbin.exists(), "original did not finish draining")
+                assert systemctl("is-active", service) == "active"
+                assert systemctl("show", "-p", "NRestarts", "--value", service) == "0"
+                assert fetch(port) == fetch(other) == b"third generation"
+                path.write_text(config)
+                systemctl("reload", service)
+                assert main_pid() == child and fetch(port) == b"first generation"
                 if activated:
                     systemctl("stop", name + ".socket")
                 systemctl("stop", service)
@@ -94,7 +137,7 @@ def main(binary):
             service_file.unlink()
             socket_file.unlink()
             systemctl("daemon-reload")
-        print("Verified systemd notify-reload, direct and socket-activated startup, and unprivileged credentials.")
+        print("Verified direct and activated systemd upgrades, rollback, MainPID transfer, intact download and successor reload.")
 
 
 if __name__ == "__main__":

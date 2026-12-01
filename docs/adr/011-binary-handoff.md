@@ -20,6 +20,16 @@ takes more than five seconds, stop the provisional process and recover its PID.
 The original process keeps its listeners and the lock on its relocated PID
 file. This IPC is private to the binary handoff and creates no on-disk format.
 
+## Service manager ownership
+
+Keep NotifyAccess=main. While both generations run, the original process stays
+MainPID and handles successor failure. When the operator retires the original
+process, it sends MAINPID and READY to the manager, followed by a BARRIER
+descriptor. It waits for the manager to close the descriptor before exiting.
+The original process suppresses STOPPING during takeover. A listener obtained
+from the socket unit carries its activation flag alongside its descriptor so
+the successor can enforce the same listener requirement on later reloads.
+
 ## Validation
 
 Independent test processes exchange two bound loopback sockets on macOS and

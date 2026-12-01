@@ -7,6 +7,7 @@ use std::{
     env,
     ffi::{CString, OsStr, OsString},
     io,
+    net::SocketAddr,
     os::{
         fd::{AsFd, AsRawFd},
         unix::{ffi::OsStrExt, net::UnixDatagram},
@@ -68,11 +69,16 @@ impl Binary {
     }
 }
 
+pub(super) struct Incoming {
+    pub(super) channel: UnixDatagram,
+    pub(super) activated: Option<SocketAddr>,
+}
+
 /// Receive sockets before creating Tokio threads. Ignore retired addresses and bind new ones normally.
 pub(super) fn receive(
     config: &barbican_config::StaticConfig,
     prebound: &mut Prebound,
-) -> io::Result<Option<UnixDatagram>> {
+) -> io::Result<Option<Incoming>> {
     let Some(primary) = env::var_os(HANDOFF) else {
         return Ok(None);
     };
@@ -89,32 +95,42 @@ pub(super) fn receive(
         .iter()
         .map(|l| (l.listen, l.listen_backlog))
         .collect();
-    while let Some((socket, backlog)) = sockets::receive_listener(&input)? {
-        let addr = socket.local_addr()?;
+    let mut activated = None;
+    while let Some(inherited) = sockets::receive_listener(&input)? {
+        let addr = inherited.socket.local_addr()?;
+        if inherited.activated && activated.replace(addr).is_some() {
+            return Err(io::Error::other(
+                "multiple activated listeners in binary handoff",
+            ));
+        }
         let Some(expected) = configured.get(&addr) else {
             continue;
         };
-        if *expected != backlog {
+        if *expected != inherited.backlog {
             return Err(io::Error::other(
                 "reload changed listen backlogs before replacing the binary",
             ));
         }
-        if prebound.insert(addr, socket).is_some() {
+        if prebound.insert(addr, inherited.socket).is_some() {
             return Err(io::Error::other("duplicate listener in binary handoff"));
         }
     }
-    Ok(Some(input))
+    Ok(Some(Incoming {
+        channel: input,
+        activated,
+    }))
 }
 
 pub(super) struct Successor {
     pid: Option<Pid>,
-    pub(super) ready: bool,
+    ready: bool,
 }
 
 impl Successor {
     pub(super) fn start(
         binary: &Binary,
         listeners: &[Bound],
+        activated: Option<SocketAddr>,
         record: &mut PidFile,
         path: &Path,
         transfers: &mut JoinSet<io::Result<()>>,
@@ -136,15 +152,16 @@ impl Successor {
                 (
                     Arc::clone(&bound.socket),
                     bound.site.routes.listener().listen_backlog,
+                    Some(bound.site.routes.listener().listen) == activated,
                 )
             })
             .collect();
         transfers.spawn(async move {
             tokio::time::timeout(TIMEOUT, async {
-                for (socket, backlog) in sockets {
+                for (socket, backlog, activated) in sockets {
                     readiness
                         .async_io(Interest::WRITABLE, || {
-                            sockets::send_listener(&parent, socket.as_ref(), backlog)
+                            sockets::send_listener(&parent, socket.as_ref(), backlog, activated)
                         })
                         .await?;
                 }
@@ -161,6 +178,28 @@ impl Successor {
             pid: Some(pid),
             ready: false,
         })
+    }
+
+    pub(super) fn acknowledged(
+        &mut self,
+        result: Result<io::Result<()>, tokio::task::JoinError>,
+        logs: &super::access::Logs,
+    ) {
+        use barbican_config::LogLevel;
+        match result.map_err(io::Error::other).and_then(|v| v) {
+            Ok(()) => {
+                self.ready = true;
+                logs.daemon(LogLevel::Notice, "successor ready");
+            }
+            Err(error) => {
+                self.abort();
+                logs.daemon(LogLevel::Error, &format!("binary handoff failed: {error}"));
+            }
+        }
+    }
+
+    pub(super) fn ready_pid(&self) -> Option<Pid> {
+        self.pid.filter(|_| self.ready)
     }
 
     pub(super) fn stopped(&mut self, record: &mut PidFile) -> io::Result<bool> {

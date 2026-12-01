@@ -20,10 +20,14 @@ const CHILD: &str = "BARBICAN_TEST_SOCKET_CHILD";
 fn transfers_two_bound_sockets_across_exec() -> io::Result<()> {
     if std::env::var_os(CHILD).is_some() {
         let control = UnixDatagram::from(io::stdin().as_fd().try_clone_to_owned()?);
-        let (first, backlog) = receive_listener(&control)?.unwrap();
-        assert_eq!(backlog, Some(127));
-        let (second, backlog) = receive_listener(&control)?.unwrap();
-        assert!(backlog.is_none());
+        let first = receive_listener(&control)?.unwrap();
+        assert!(first.activated);
+        assert_eq!(first.backlog, Some(127));
+        let first = first.socket;
+        let second = receive_listener(&control)?.unwrap();
+        assert!(!second.activated);
+        assert!(second.backlog.is_none());
+        let second = second.socket;
         assert!(receive_listener(&control)?.is_none());
         for fd in [&first, &second] {
             assert!(rustix::io::fcntl_getfd(fd)?.contains(rustix::io::FdFlags::CLOEXEC));
@@ -47,7 +51,7 @@ fn transfers_two_bound_sockets_across_exec() -> io::Result<()> {
         .spawn()?;
     let result = (|| {
         for (socket, backlog) in [(first, Some(127)), (second, None)] {
-            send_listener(&parent, &socket, backlog)?;
+            send_listener(&parent, &socket, backlog, backlog.is_some())?;
         }
         finish_listeners(&parent)?;
         wait_ready(&parent)?;
@@ -78,7 +82,7 @@ fn rejects_incomplete_records_and_invalid_readiness() -> io::Result<()> {
     assert!(receive_listener(&receiver).is_err());
     sender.send(b"EE")?;
     assert!(receive_listener(&receiver).is_err());
-    send_listener(&sender, &sender, None)?;
+    send_listener(&sender, &sender, None, false)?;
     assert!(receive_listener(&receiver).is_err());
     sender.send(b"Ready")?;
     assert!(wait_ready(&receiver).is_err());

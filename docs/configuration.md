@@ -390,5 +390,10 @@ account against its inherited UID and GID, verifies its capability sets and
 no_new_privs, and disables process dumps before loading the configuration.
 Changing or removing that account requires a restart.
 
-Systemd-supervised instances currently report an error on SIGUSR2 and continue
-serving. Use the service manager for binary changes in that mode. PID and log destinations must be distinct, including `.oldbin`.
+With systemd supervision, the original daemon remains MainPID while both
+generations serve. This keeps an unsuccessful replacement within the original
+service instance. Quit the old PID to commit the handoff. The original process
+asks systemd to adopt its ready successor and synchronizes notifications before
+exiting. Subsequent `systemctl reload` and `systemctl stop` target the successor.
+The socket unit's listener must remain in the successor configuration. PID and
+log destinations must be distinct, including `.oldbin`.

@@ -183,10 +183,21 @@ impl Live {
     async fn start(
         initial: Generation,
         mut prebound: super::listeners::Prebound,
+        incoming: Option<&super::upgrade::Incoming>,
     ) -> Result<Self, ServeError> {
         let manager = Manager::detect()?;
         let mut activated = None;
-        if manager.activated {
+        if let Some(incoming) = incoming {
+            activated = incoming.activated;
+            if manager.activated != activated.is_some()
+                || activated.is_some_and(|addr| !prebound.contains_key(&addr))
+            {
+                return Err(io::Error::other(
+                    "activated listener differs from binary handoff or configured listen addresses",
+                )
+                .into());
+            }
+        } else if manager.activated {
             let socket = super::inherited_listener()?;
             let address = socket.local_addr()?;
             activated = Some(address);
@@ -244,16 +255,61 @@ impl Live {
         }
     }
 
-    fn announce(&self, incoming: Option<std::os::unix::net::UnixDatagram>) -> io::Result<()> {
+    fn announce(&self, incoming: Option<super::upgrade::Incoming>) -> io::Result<()> {
         self.generation.logs.daemon(
             LogLevel::Notice,
             &format!("static HTTP listeners ready: {}", self.listeners.len()),
         );
-        self.manager.notify("READY=1\nSTATUS=Serving HTTP")?;
-        if let Some(channel) = incoming {
-            barbican_control::sockets::acknowledge_ready(&channel)?;
+        if let Some(incoming) = incoming {
+            barbican_control::sockets::acknowledge_ready(&incoming.channel)?;
+        } else {
+            self.manager.notify("READY=1\nSTATUS=Serving HTTP")?;
         }
         Ok(())
+    }
+
+    async fn drain(
+        self,
+        replaced: bool,
+        connections: &Semaphore,
+        limit: usize,
+        terminate: &mut tokio::signal::unix::Signal,
+        interrupt: &mut tokio::signal::unix::Signal,
+    ) -> Result<(), ServeError> {
+        if !replaced && let Err(error) = self.manager.notify("STOPPING=1") {
+            tracing::warn!(%error, "notifying graceful shutdown");
+        }
+        drop(self.listeners);
+        drop(self.drain);
+        tokio::select! {
+            _ = connections.acquire_many(u32::try_from(limit).map_err(io::Error::other)?) => {}
+            _ = terminate.recv() => {}
+            _ = interrupt.recv() => {}
+        }
+        Ok(())
+    }
+
+    fn reap(
+        &mut self,
+        successor: &mut Option<super::upgrade::Successor>,
+        transfer: &mut JoinSet<io::Result<()>>,
+    ) {
+        if let Some(child) = successor.as_mut() {
+            match child.stopped(&mut self.pid) {
+                Ok(true) => {
+                    *transfer = JoinSet::new();
+                    *successor = None;
+                    self.generation
+                        .logs
+                        .daemon(LogLevel::Notice, "successor exited; original PID restored");
+                }
+                Ok(false) => {}
+                Err(error) => self.generation.logs.daemon(
+                    LogLevel::Error,
+                    &format!("restoring PID after upgrade: {error}"),
+                ),
+            }
+        }
     }
 
     fn start_upgrade(
@@ -266,16 +322,12 @@ impl Live {
         if successor.is_some() || !transfer.is_empty() || reloading {
             return Err(io::Error::other("another process transition is active"));
         }
-        let binary = binary
-            .filter(|_| !self.manager.supervised())
-            .ok_or_else(|| {
-                io::Error::other(
-                    "binary replacement requires an unprivileged standalone CLI process",
-                )
-            })?;
+        let binary =
+            binary.ok_or_else(|| io::Error::other("binary replacement requires a CLI process"))?;
         *successor = Some(super::upgrade::Successor::start(
             binary,
             &self.listeners,
+            self.activated,
             &mut self.pid,
             &self.generation.pid_path,
             transfer,
@@ -310,7 +362,7 @@ async fn run(
     prebound: super::listeners::Prebound,
     load: Arc<impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static>,
     binary: Option<super::upgrade::Binary>,
-    incoming: Option<std::os::unix::net::UnixDatagram>,
+    incoming: Option<super::upgrade::Incoming>,
 ) -> Result<(), ServeError> {
     let mut upgrade = signal(SignalKind::user_defined2())?;
     let mut children = signal(SignalKind::child())?;
@@ -323,8 +375,9 @@ async fn run(
         initial.sites[0].routes.root_count + initial.logs.file_count() + initial.sites.len(),
     );
     let connections = Arc::new(Semaphore::new(limit));
-    let mut live = Live::start(initial, prebound).await?;
+    let mut live = Live::start(initial, prebound, incoming.as_ref()).await?;
     let mut quitting = false;
+    let mut fast = false;
     let mut successor: Option<super::upgrade::Successor> = None;
     let mut transfer = JoinSet::new();
     let mut preparing = JoinSet::new();
@@ -332,12 +385,25 @@ async fn run(
     let mut logs = vec![Arc::downgrade(&live.generation.logs)];
     live.announce(incoming)?;
     let exit = loop {
-        if quitting && transfer.is_empty() {
-            break None;
+        if fast || (quitting && transfer.is_empty()) {
+            if let Some(pid) = successor
+                .as_ref()
+                .and_then(super::upgrade::Successor::ready_pid)
+                && let Err(error) = live.manager.replace_main(pid).await
+            {
+                live.generation.logs.daemon(
+                    LogLevel::Error,
+                    &format!("supervised handoff failed: {error}"),
+                );
+                quitting = false;
+                fast = false;
+            } else {
+                break fast.then_some(Ok(()));
+            }
         }
         tokio::select! {
-            _ = terminate.recv() => break Some(Ok(())),
-            _ = interrupt.recv() => break Some(Ok(())),
+            _ = terminate.recv() => fast = true,
+            _ = interrupt.recv() => fast = true,
             _ = quit.recv() => { live.generation.logs.daemon(LogLevel::Notice, "gracefully shutting down"); quitting = true; },
             _ = reload.recv(), if preparing.is_empty() => {
                 if let Err(error) = live.manager.reloading() { tracing::warn!(%error, "notifying reload start"); }
@@ -356,30 +422,11 @@ async fn run(
             }
             Some(result) = transfer.join_next() => {
                 if let Some(child) = successor.as_mut() {
-                    match result.map_err(io::Error::other).and_then(|v| v) {
-                        Ok(()) => {
-                            child.ready = true;
-                            live.generation.logs.daemon(LogLevel::Notice, "successor ready");
-                        }
-                        Err(error) => {
-                            child.abort();
-                            live.generation.logs.daemon(LogLevel::Error, &format!("binary handoff failed: {error}"));
-                        }
-                    }
+                    child.acknowledged(result, &live.generation.logs);
                 }
             }
             _ = children.recv(), if successor.is_some() => {
-                if let Some(child) = successor.as_mut() {
-                    match child.stopped(&mut live.pid) {
-                        Ok(true) => {
-                            transfer = JoinSet::new();
-                            successor = None;
-                            live.generation.logs.daemon(LogLevel::Notice, "successor exited; original PID restored");
-                        }
-                        Ok(false) => {}
-                        Err(error) => live.generation.logs.daemon(LogLevel::Error, &format!("restoring PID after upgrade: {error}")),
-                    }
-                }
+                live.reap(&mut successor, &mut transfer);
             }
             _ = reopen.recv(), if reopening.is_empty() => {
                 live.generation.logs.daemon(LogLevel::Notice, "reopening logs");
@@ -398,15 +445,15 @@ async fn run(
     if let Some(result) = exit {
         return result;
     }
-    if let Err(error) = live.manager.notify("STOPPING=1") {
-        tracing::warn!(%error, "notifying graceful shutdown");
-    }
-    drop(live.listeners);
-    drop(live.drain);
-    tokio::select! {
-        _ = connections.acquire_many(u32::try_from(limit).map_err(io::Error::other)?) => {}
-        _ = terminate.recv() => {}
-        _ = interrupt.recv() => {}
-    }
-    Ok(())
+    live.drain(
+        successor
+            .as_ref()
+            .and_then(super::upgrade::Successor::ready_pid)
+            .is_some(),
+        &connections,
+        limit,
+        &mut terminate,
+        &mut interrupt,
+    )
+    .await
 }

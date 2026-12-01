@@ -42,8 +42,27 @@ impl Manager {
         Ok(())
     }
 
-    pub(super) fn supervised(&self) -> bool {
-        self.activated || self.notify.is_some()
+    /// Keep the original main process until takeover is requested. PID 1 closes the
+    /// barrier descriptor after processing earlier messages on the same socket.
+    pub(super) async fn replace_main(&self, pid: rustix::process::Pid) -> io::Result<()> {
+        use std::{os::unix::net::UnixStream, time::Duration};
+        use tokio::io::AsyncReadExt;
+        let Some(notify) = &self.notify else {
+            return Ok(());
+        };
+        let (reader, ack) = UnixStream::pair()?;
+        reader.set_nonblocking(true)?;
+        let mut reader = tokio::net::UnixStream::from_std(reader)?;
+        self.notify(&format!(
+            "MAINPID={}\nREADY=1\nSTATUS=Serving upgraded configuration",
+            pid.as_raw_pid()
+        ))?;
+        barbican_control::sockets::send_descriptor(notify, b"BARRIER=1", &ack)?;
+        drop(ack);
+        if tokio::time::timeout(Duration::from_secs(3), reader.read(&mut [0])).await?? != 0 {
+            return Err(io::Error::other("invalid service-manager barrier response"));
+        }
+        Ok(())
     }
 
     pub(super) fn reloading(&self) -> io::Result<()> {
