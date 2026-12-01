@@ -93,6 +93,8 @@ Use `barbican history --json` to list configuration transaction identifiers and 
 
 The native ACME library can restore accounts after restart. Two separate local CAs accepted signed orders with the original keys, including after an interrupted registration. [Account recovery test](tests/acme/native_account.py) Its standalone HTTP-01 responder has issued two-name certificates with ECDSA P-256, RSA-2048 and RSA-3072. Pebble confirmed revocation of all three. [Native lifecycle test](tests/acme/native_lifecycle.py) The library also reads the CA renewal window and links replacement orders to the previous certificate. [Renewal test](tests/acme/native_renewal.py) Standalone TLS-ALPN-01 also passed two-name issuance against Pebble.
 
+Inspect the public certificates referenced by a configuration with `barbican cert list -c FILE` and `barbican cert show DOMAIN -c FILE --json`. These commands work offline, including with a service account that cannot read the private key. [Inventory comparison](tests/acme/cert_inventory.py)
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.

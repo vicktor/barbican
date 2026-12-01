@@ -1,6 +1,8 @@
 //! Server-side TLS for HTTP listeners.
 #![forbid(unsafe_code)]
 
+pub mod inventory;
+
 use std::{
     fs::File,
     io::{self, Read},
@@ -17,6 +19,9 @@ use zeroize::Zeroizing;
 /// Failure to load public certificates or their associated private key.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Certificate inventory filter is invalid.
+    #[error("invalid DNS name or IP address")]
+    Name,
     /// Opening or reading the configured file failed.
     #[error("reading {0}: {1}")]
     Read(std::path::PathBuf, io::Error),

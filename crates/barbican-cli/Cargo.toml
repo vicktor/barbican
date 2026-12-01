@@ -16,6 +16,8 @@ name = "barbican"
 path = "src/main.rs"
 
 [dependencies]
+barbican-tls = { path = "../barbican-tls", version = "0.1.0-dev" }
+serde_json = "1"
 barbican-control = { path = "../barbican-control", version = "0.1.0-dev" }
 barbican-config = { path = "../barbican-config", version = "0.1.0-dev" }
 barbican-http = { path = "../barbican-http", version = "0.1.0-dev" }

@@ -10,6 +10,7 @@ pub enum Action {
     Help,
     Signal(String),
     History { state: PathBuf, json: bool },
+    Certificates { name: Option<String>, json: bool },
     Admin(String),
 }
 
@@ -50,9 +51,13 @@ impl Options {
                 options.action = Action::History { state, json };
                 return Ok(options);
             }
+            if arg == "cert" {
+                options.certificates(args)?;
+                break;
+            }
             if let Some(
-                flag @ ("site" | "cert" | "secure" | "audit" | "doctor" | "rollback" | "wizard"
-                | "migrate" | "tunnel"),
+                flag @ ("site" | "secure" | "audit" | "doctor" | "rollback" | "wizard" | "migrate"
+                | "tunnel"),
             ) = arg.to_str()
             {
                 options.action = Action::Admin(flag.into());
@@ -100,6 +105,41 @@ impl Options {
                 .join(&options.prefix);
         }
         Ok(options)
+    }
+
+    fn certificates(&mut self, mut args: impl Iterator<Item = OsString>) -> Result<(), String> {
+        let subcommand = args.next().ok_or("expected a certificate command")?;
+        let name = match subcommand.to_str() {
+            Some("list") => None,
+            Some("show") => Some(
+                args.next()
+                    .and_then(|v| v.into_string().ok())
+                    .filter(|s| !s.starts_with('-'))
+                    .ok_or("cert show requires a DNS name")?,
+            ),
+            _ => {
+                self.action = Action::Admin("cert".into());
+                return Ok(());
+            }
+        };
+        let mut json = false;
+        while let Some(flag) = args.next() {
+            match flag.to_str() {
+                Some("--json") => json = true,
+                Some("-p" | "-c") => {
+                    let value = args.next().ok_or("expected configuration path")?;
+                    self.value(if flag == "-p" { 'p' } else { 'c' }, value)?;
+                }
+                _ => {
+                    return Err(
+                        "use cert list or cert show NAME with [-p PREFIX] [-c FILE] [--json]"
+                            .into(),
+                    );
+                }
+            }
+        }
+        self.action = Action::Certificates { name, json };
+        Ok(())
     }
 
     fn value(&mut self, flag: char, value: OsString) -> Result<(), String> {

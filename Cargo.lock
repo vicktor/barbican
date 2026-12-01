@@ -130,7 +130,9 @@ dependencies = [
  "barbican-config",
  "barbican-control",
  "barbican-http",
+ "barbican-tls",
  "nix",
+ "serde_json",
  "tracing-subscriber",
 ]
 
@@ -221,11 +223,14 @@ version = "0.1.0-dev"
 name = "barbican-tls"
 version = "0.1.0-dev"
 dependencies = [
+ "aws-lc-rs",
  "barbican-config",
  "rustix",
+ "serde",
  "thiserror",
  "tokio",
  "tokio-rustls",
+ "x509-parser",
  "zeroize",
 ]
 

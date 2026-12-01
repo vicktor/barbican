@@ -131,6 +131,8 @@ The standalone TLS-ALPN-01 listener now presents an ephemeral challenge certific
 
 Certbot 4.0.0 also passed the public HTTP-01 reference test with Let’s Encrypt staging on 2026-12-01. The CA issued a replacement with a different serial and acknowledged both revocations. Native Barbican staging is tracked separately. [Staging evidence](validation.md#public-http-01-staging-reference)
 
+The read-only `cert list` and `cert show` commands inspect configured certificate chains. An OpenSSL comparison verified SAN matching, SHA-256 fingerprints, expiry, OCSP responder URIs and inspection with the private key removed.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

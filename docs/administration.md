@@ -6,6 +6,8 @@ order. It defaults to `/var/lib/barbican` and leaves an absent store untouched.
 Invalid entries, unknown manifest versions and unsafe file modes fail the whole
 listing. The modifying commands below describe the v1.0 target.
 
+`barbican cert list [-p PREFIX] [-c FILE] [--json]` enumerates unique public certificate paths from the compiled configuration. `cert show NAME` returns the configured chains whose leaf covers the DNS name or IP. The offline output includes SHA-256 fingerprints, certificate validity, SANs, advertised OCSP responder URIs and the local 30-day renewal threshold. The threshold is independent of a live ARI schedule.
+
 ## Shared mutation guarantees
 
 All modifying commands support --dry-run (unified diff, no side effects), are

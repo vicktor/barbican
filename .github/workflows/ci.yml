@@ -46,6 +46,7 @@ jobs:
       - uses: ./.github/actions/routing-pcre2
       - run: cargo build --locked --bin barbican
       - run: cargo build --locked -p barbican-acme --examples
+      - run: python3 tests/acme/cert_inventory.py --barbican "$PWD/target/debug/barbican"
       - name: Install local ACME test tools
         run: |
           GOBIN="$RUNNER_TEMP/acme-bin" go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3 github.com/letsencrypt/pebble/v2/cmd/pebble-challtestsrv@v2.10.3

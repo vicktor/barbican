@@ -1,6 +1,7 @@
 //! nginx-style configuration CLI and foreground static HTTP server.
 #![forbid(unsafe_code)]
 
+mod certificates;
 mod credentials;
 mod options;
 
@@ -36,7 +37,7 @@ fn run() -> Result<(), String> {
         }
         Action::Help => {
             println!(
-                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nbarbican history [--json] [--state-dir DIRECTORY]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
+                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nbarbican history [--json] [--state-dir DIRECTORY]\nbarbican cert list | cert show NAME [-p prefix] [-c file] [--json]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
             );
             Ok(())
         }
@@ -80,6 +81,9 @@ fn run() -> Result<(), String> {
             credentials::prepare(&config, false).map_err(|e| e.to_string())?;
             barbican_control::send(&config.pid_path, command)
                 .map_err(|e| format!("{signal} via {}: {e}", config.pid_path.display()))
+        }
+        Action::Certificates { ref name, json } => {
+            certificates::print(&load_static(&options)?, name.as_deref(), json)
         }
         Action::History { ref state, json } => {
             let records = barbican_admin::history(state).map_err(|e| e.to_string())?;
