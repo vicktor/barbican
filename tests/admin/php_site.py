@@ -124,6 +124,8 @@ def exercise(args):
         with patch.dict(os.environ, env), running(web, listen):
             def change(op, *flags, ok=True):
                 return cli('site',op,'php.test','--json',*flags,ok=ok)
+            import site_edit
+            site_edit.exercise(base, env, cli, available, request)
             original = available.read_bytes()
             assert change('disable','--dry-run')['action']=='would_disable' and link.is_symlink()
             disabled=change('disable')

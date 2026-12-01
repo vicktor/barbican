@@ -174,3 +174,29 @@ fn php(
         endpoint = endpoint
     ))
 }
+
+const BEGIN: &[u8] = b"# barbican:begin site v1\n";
+const END: &[u8] = b"# barbican:end site\n";
+
+/// Return the byte range owned by a versioned site block.
+///
+/// # Errors
+/// Rejects incomplete, repeated or reversed marker lines.
+pub fn managed_section(bytes: &[u8]) -> Result<Option<std::ops::Range<usize>>, Error> {
+    let mut start = None;
+    let mut end = None;
+    let mut offset = 0;
+    for line in bytes.split_inclusive(|&b| b == b'\n') {
+        if line == BEGIN && start.replace(offset + line.len()).is_some()
+            || line == END && end.replace(offset).is_some()
+        {
+            return Err(Error::Invalid("duplicate managed site markers"));
+        }
+        offset += line.len();
+    }
+    match (start, end) {
+        (None, None) => Ok(None),
+        (Some(a), Some(b)) if a <= b => Ok(Some(a..b)),
+        _ => Err(Error::Invalid("expected one complete managed site block")),
+    }
+}

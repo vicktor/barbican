@@ -216,7 +216,10 @@ Generated HTTP proxy and redirect sites passed both configuration checks. The di
 
 Site enable, disable and remove passed live activation, idempotence, dry-run,
 and rollback checks. An incorrect TLS alias restored the disabled state.
-Removal preserved unmanaged content by refusing the operation.
+Removal preserved unmanaged content by refusing the operation. Site editing now
+handles relative includes and disabled configurations, preserves operator bytes,
+and rejects a stale editor copy. A failed PHP probe restored the previous file
+and live service. [Editor integration](../tests/admin/site_edit.py)
 
 The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
 site templates with automatic HTTPS and nginx configuration validation.

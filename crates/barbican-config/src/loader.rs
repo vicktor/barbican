@@ -56,17 +56,7 @@ pub fn load_with_globals(
     };
     let base = main.parent().unwrap_or(prefix).to_path_buf();
     let site = initial_span(Arc::new(main.clone()));
-    let mut loader = Loader {
-        base,
-        limits,
-        active: Vec::new(),
-        seen: HashSet::new(),
-        sources: Vec::new(),
-        bytes: globals.len(),
-        reads: 0,
-        remaining_glob_entries: limits.glob_entries,
-        directives: 0,
-    };
+    let mut loader = Loader::new(base, limits, globals.len());
     let mut directives = if globals.is_empty() {
         Vec::new()
     } else {
@@ -88,6 +78,28 @@ pub fn load_with_globals(
     })
 }
 
+/// Expand an in-memory site fragment using the main configuration's include directory.
+/// The returned sources list contains the files read by include directives.
+///
+/// # Errors
+/// Returns located syntax, include or resource-limit errors.
+pub fn expand_fragment(
+    path: &Path,
+    bytes: &[u8],
+    main: &Path,
+) -> Result<LoadedConfig, ConfigError> {
+    let limits = Limits::default();
+    let base = main.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let mut loader = Loader::new(base, limits, bytes.len());
+    let directives = parse_directives(path, bytes, limits, false, |header, depth| {
+        loader.expand_header(header, depth + 1)
+    })?;
+    Ok(LoadedConfig {
+        directives,
+        sources: loader.sources,
+    })
+}
+
 struct Loader {
     base: PathBuf,
     limits: Limits,
@@ -101,6 +113,20 @@ struct Loader {
 }
 
 impl Loader {
+    fn new(base: PathBuf, limits: Limits, bytes: usize) -> Self {
+        Self {
+            base,
+            limits,
+            active: Vec::new(),
+            seen: HashSet::new(),
+            sources: Vec::new(),
+            bytes,
+            reads: 0,
+            remaining_glob_entries: limits.glob_entries,
+            directives: 0,
+        }
+    }
+
     fn file(
         &mut self,
         path: &Path,

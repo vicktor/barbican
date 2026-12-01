@@ -97,6 +97,14 @@ support dry-run, JSON and the same journal rollback as creation. Activation
 checks the HTTP route and verifies the configured TLS leaf for each alias on
 every explicit TLS listener. A failed check restores the preceding activation.
 
+`site edit NAME` opens the managed block in a private working copy. Set
+`EDITOR` to an executable (default `vi`), or to a wrapper script for
+additional arguments. Outside bytes and file permissions are preserved.
+`--dry-run --json` returns the proposed diff after checking it against the
+HTTP configuration, including when the site is disabled. A concurrent file
+change cancels the edit. Applying an edit reloads the daemon and probes the
+active site. Use the returned transaction ID to restore the previous file.
+
 The HTTP PHP template is available on a running daemon. Its configuration prefix
 must contain trusted `sites-available/` and `sites-enabled/` directories and
 include `sites-enabled/*.conf` in the `http` block. Supply an existing public root

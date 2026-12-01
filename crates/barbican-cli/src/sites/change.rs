@@ -8,14 +8,15 @@ enum Operation {
     Enable,
     Disable,
     Remove,
+    Edit,
 }
 
 pub(crate) struct ChangeSite {
-    name: String,
+    pub(super) name: String,
     operation: Operation,
-    state: PathBuf,
-    socket: PathBuf,
-    dry: bool,
+    pub(super) state: PathBuf,
+    pub(super) socket: PathBuf,
+    pub(super) dry: bool,
     json: bool,
 }
 
@@ -31,6 +32,7 @@ impl ChangeSite {
             .ok_or("expected site name")?;
         let (state, socket) = crate::managed::administration_paths();
         let operation = match op {
+            "edit" => Operation::Edit,
             "enable" => Operation::Enable,
             "disable" => Operation::Disable,
             "remove" => Operation::Remove,
@@ -63,7 +65,7 @@ impl ChangeSite {
         Ok(req)
     }
 
-    fn output(&self, status: &str, id: Option<&str>, diff: &str) -> Result<()> {
+    pub(super) fn output(&self, status: &str, id: Option<&str>, diff: &str) -> Result<()> {
         if self.json {
             println!(
                 "{}",
@@ -83,10 +85,25 @@ impl ChangeSite {
         Ok(())
     }
 
+    fn action(&self) -> Result<&'static str> {
+        Ok(match (self.operation, self.dry) {
+            (Operation::Edit, _) => return Err("unexpected edit operation".into()),
+            (Operation::Enable, true) => "would_enable",
+            (Operation::Enable, false) => "enabled",
+            (Operation::Disable, true) => "would_disable",
+            (Operation::Disable, false) => "disabled",
+            (Operation::Remove, true) => "would_remove",
+            (Operation::Remove, false) => "removed",
+        })
+    }
+
     pub(crate) fn apply(&self, opts: &Options) -> Result<()> {
         let filename = format!("{}.conf", self.name);
         let available = Path::new("sites-available").join(&filename);
         let link = Path::new("sites-enabled").join(&filename);
+        if self.operation == Operation::Edit {
+            return super::edit::run(opts, self, &available);
+        }
         if self.operation == Operation::Remove
             && !super::present(&opts.prefix.join(&available))?
             && !super::present(&opts.prefix.join(&link))?
@@ -160,14 +177,7 @@ impl ChangeSite {
                 file: Some((&bytes, mode)),
             });
         }
-        let action = match (self.operation, self.dry) {
-            (Operation::Enable, true) => "would_enable",
-            (Operation::Enable, false) => "enabled",
-            (Operation::Disable, true) => "would_disable",
-            (Operation::Disable, false) => "disabled",
-            (Operation::Remove, true) => "would_remove",
-            (Operation::Remove, false) => "removed",
-        };
+        let action = self.action()?;
         let Some(journal) = journal.as_mut() else {
             return self.output(action, None, &diff);
         };
@@ -188,7 +198,8 @@ impl ChangeSite {
 
 fn removal_diff(bytes: &[u8], available: &Path, diff: &mut String) -> Result<()> {
     let text = std::str::from_utf8(bytes)?;
-    if !text.ends_with("# barbican:end site\n")
+    if !text.starts_with("# barbican:begin site v1\n")
+        || !text.ends_with("# barbican:end site\n")
         || text.matches("# barbican:end site").count() != 1
         || text.matches("# barbican:begin site").count() != 1
     {

@@ -11,6 +11,7 @@ use std::{
 use tokio::runtime::Runtime;
 
 mod change;
+mod edit;
 pub(super) use change::ChangeSite;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -36,7 +37,7 @@ pub(super) fn parse(
     let op = args.next().ok_or("expected site new, list or show")?;
     let name = match op.to_str() {
         Some("new") => return Ok(Action::NewSite(Box::new(New::parse(args, opts)?))),
-        Some(op @ ("enable" | "disable" | "remove")) => {
+        Some(op @ ("enable" | "disable" | "remove" | "edit")) => {
             return Ok(Action::SiteChange(ChangeSite::parse(op, args, opts)?));
         }
         Some("list") => None,
@@ -292,6 +293,15 @@ pub(crate) fn protected_config(
     root: Option<&Path>,
 ) -> Result<barbican_config::StaticConfig> {
     let doc = crate::load_config(opts)?;
+    protect_document(&doc, opts, state, root)
+}
+
+fn protect_document(
+    doc: &barbican_config::LoadedConfig,
+    opts: &Options,
+    state: &Path,
+    root: Option<&Path>,
+) -> Result<barbican_config::StaticConfig> {
     let config = barbican_config::compile_static(&doc.directives, &opts.prefix)?;
     let private =
         ["sites-available", "sites-enabled", "managed-certificates"].map(|p| opts.prefix.join(p));

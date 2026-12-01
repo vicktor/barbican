@@ -94,6 +94,22 @@ fn profile_for(prefix: &Path, path: &Path, before: &[u8], after: &[u8]) -> Resul
     Ok(Some(profile))
 }
 
+fn check_site(
+    opts: &Options,
+    rt: &tokio::runtime::Runtime,
+    config: &barbican_config::StaticConfig,
+    name: &str,
+    snapshot: &crate::sites::Endpoint,
+) -> Result<()> {
+    let path = Path::new("sites-available").join(format!("{name}.conf"));
+    if opts.prefix.join(&path).try_exists()? {
+        let (bytes, _) = barbican_admin::sites::configuration(&opts.prefix, name)?;
+        crate::sites::Endpoint::snapshot(&path, &bytes)?.check(rt, config, opts)
+    } else {
+        snapshot.check(rt, config, opts)
+    }
+}
+
 pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
     let mut journal = Journal::open_existing(&req.state, &opts.prefix)?;
     let mut profiles = BTreeMap::new();
@@ -113,8 +129,7 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
         }
         let source = if after.is_empty() { before } else { after };
         if path.parent() == Some(Path::new("sites-available"))
-            && source.starts_with(b"# barbican:begin site v1\n")
-            && (before.is_empty() || after.is_empty())
+            && barbican_admin::sites::managed_section(source)?.is_some()
         {
             let name = path
                 .file_stem()
@@ -174,8 +189,8 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<()> {
                 for profile in &affected {
                     verify::probe(&rt, &config, &opts.prefix, profile).map_err(invalid)?;
                 }
-                for endpoint in sites.values() {
-                    endpoint.check(&rt, &config, opts).map_err(invalid)?;
+                for (name, snapshot) in &sites {
+                    check_site(opts, &rt, &config, name, snapshot).map_err(invalid)?;
                 }
                 Ok(())
             })?

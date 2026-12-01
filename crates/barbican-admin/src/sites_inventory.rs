@@ -1,7 +1,7 @@
 //! Inspect ordinary site files and their enable links through pinned directories.
 use crate::{DIRECTORY, Error, image, sites};
 use rustix::fs::{AtFlags, Dir, FileType, Mode, open, openat, readlinkat, statat};
-use std::{collections::BTreeSet, fs::File, io::Read, os::unix::fs::MetadataExt, path::Path};
+use std::{collections::BTreeSet, fs::File, os::unix::fs::MetadataExt, path::Path};
 
 /// Public status of a virtual host in the sites-available layout.
 #[derive(serde::Serialize)]
@@ -80,6 +80,7 @@ pub fn inventory(prefix: &Path, selected: Option<&str>) -> Result<Vec<Site>, Err
         }
     }
     let mut rows = Vec::new();
+    let mut budget = 64 * 1024 * 1024;
     for name in names {
         let filename = format!("{name}.conf");
         let dir = available
@@ -95,13 +96,12 @@ pub fn inventory(prefix: &Path, selected: Option<&str>) -> Result<Vec<Site>, Err
         if !metadata.is_file() || metadata.nlink() != 1 {
             return Err(Error::Invalid("expected an ordinary single-link site file"));
         }
-        let marker = b"# barbican:begin site v1\n";
-        let mut head = Vec::new();
-        file.take(marker.len() as u64).read_to_end(&mut head)?;
+        let bytes = image::bounded(&file, image::MAX_FILE.min(budget))?;
+        budget -= bytes.len();
         rows.push(Site {
             name,
             enabled: enabled(links.as_ref(), &filename)?,
-            managed: head == marker,
+            managed: sites::managed_section(&bytes)?.is_some(),
         });
     }
     Ok(rows)
