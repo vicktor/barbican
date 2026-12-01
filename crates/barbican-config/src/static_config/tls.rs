@@ -33,6 +33,49 @@ pub enum TlsCipher {
     RsaChacha,
 }
 
+/// Shared memory budget for stateful TLS sessions.
+#[derive(Clone, Debug)]
+pub struct SessionZone {
+    /// Zone name shared by participating virtual hosts.
+    pub name: String,
+    /// Maximum accounted bytes in the zone.
+    pub bytes: usize,
+}
+
+fn session_zone(node: &Directive) -> Result<Option<SessionZone>, ConfigError> {
+    let value = argument(node)?;
+    if matches!(value, b"off" | b"none") {
+        return Ok(None);
+    }
+    let invalid = || {
+        error(
+            node,
+            "specify off, none or shared:NAME:SIZE (32 KiB to 256 MiB)",
+        )
+    };
+    let mut parts = value.split(|b| *b == b':');
+    let (Some(b"shared"), Some(name), Some(size), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(invalid());
+    };
+    if name.is_empty()
+        || name.len() > 128
+        || !name
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return Err(invalid());
+    }
+    let bytes = crate::proxy_pass::parse_size(size)
+        .filter(|s| (32768..=268_435_456).contains(s))
+        .ok_or_else(invalid)?;
+    Ok(Some(SessionZone {
+        name: String::from_utf8_lossy(name).into_owned(),
+        bytes,
+    }))
+}
+
 /// Handshake policy inherited from http and overridden per virtual server.
 #[derive(Clone, Debug)]
 pub struct TlsPolicy {
@@ -40,6 +83,8 @@ pub struct TlsPolicy {
     pub versions: TlsVersions,
     /// Approved TLS 1.2 suites; an empty table uses the provider defaults.
     pub ciphers: Vec<TlsCipher>,
+    /// Optional named cache for stateful session resumption.
+    pub session_zone: Option<SessionZone>,
     /// Offer encrypted resumption tickets on this virtual server.
     pub tickets: bool,
     /// Maximum age of a resumption ticket, in seconds.
@@ -55,6 +100,7 @@ impl Default for TlsPolicy {
             ciphers: Vec::new(),
             prefer_server: false,
             tickets: true,
+            session_zone: None,
             session_timeout: 300,
         }
     }
@@ -70,6 +116,7 @@ impl TlsPolicy {
         let mut prefer = None;
         let mut tickets = None;
         let mut timeout = None;
+        let mut zone = None;
         for node in nodes {
             match node.name.value.as_slice() {
                 b"ssl_ciphers" => {
@@ -108,6 +155,7 @@ impl TlsPolicy {
                     };
                     set_once(setting, value, node)?;
                 }
+                b"ssl_session_cache" => set_once(&mut zone, session_zone(node)?, node)?,
                 b"ssl_session_timeout" => {
                     let seconds = crate::duration::seconds(argument(node)?)
                         .and_then(|d| u32::try_from(d.as_secs()).ok())
@@ -125,6 +173,7 @@ impl TlsPolicy {
             ciphers: ciphers.unwrap_or_else(|| parent.ciphers.clone()),
             prefer_server: prefer.unwrap_or(parent.prefer_server),
             tickets: tickets.unwrap_or(parent.tickets),
+            session_zone: zone.unwrap_or_else(|| parent.session_zone.clone()),
             session_timeout: timeout.unwrap_or(parent.session_timeout),
         })
     }

@@ -101,8 +101,9 @@ pub fn check_access_logs(config: &StaticConfig) -> io::Result<()> {
 
 fn tls_listener(
     listener: &barbican_config::StaticListener,
+    zones: &mut barbican_tls::SessionZones,
 ) -> io::Result<Option<barbican_tls::Listener>> {
-    barbican_tls::listener(listener).map_err(io::Error::other)
+    barbican_tls::listener_with_zones(listener, zones).map_err(io::Error::other)
 }
 
 /// Check each TLS certificate/key pair through the same loader used at startup and reload.
@@ -110,10 +111,11 @@ fn tls_listener(
 /// # Errors
 /// Returns an error if any TLS listener cannot be prepared.
 pub fn check_tls(config: &StaticConfig) -> io::Result<()> {
+    let mut zones = barbican_tls::SessionZones::default();
     config
         .listeners()
         .iter()
-        .try_for_each(|l| tls_listener(l).map(drop))
+        .try_for_each(|l| tls_listener(l, &mut zones).map(drop))
 }
 
 #[derive(Clone, Copy)]

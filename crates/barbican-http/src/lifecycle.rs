@@ -67,12 +67,13 @@ impl Generation {
                 io::Error::other("barbican_acme on requires a daemon control socket").into(),
             );
         }
+        let mut zones = barbican_tls::SessionZones::default();
         let sites = Routes::open(config)?
             .for_listeners()
             .map(|routes| {
                 Ok(Arc::new(Site {
                     challenges: challenges.clone(),
-                    tls: super::tls_listener(routes.listener())?,
+                    tls: super::tls_listener(routes.listener(), &mut zones)?,
                     logs: Arc::clone(&logs),
                     pending: PendingGets::default(),
                     routes,

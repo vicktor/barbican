@@ -3,7 +3,9 @@
 
 pub mod inventory;
 pub mod probe;
+mod sessions;
 mod tickets;
+pub use sessions::SessionZones;
 
 use std::{
     fs::File,
@@ -21,6 +23,9 @@ use zeroize::Zeroizing;
 /// Failure to load public certificates or their associated private key.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// A named cache must have a consistent size.
+    #[error("TLS session cache zone has conflicting sizes")]
+    SessionZone,
     /// The cryptographic provider could not initialize ticket keys.
     #[error("TLS session ticket initialization failed")]
     Tickets,
@@ -122,6 +127,7 @@ fn suite(cipher: barbican_config::TlsCipher) -> rustls::SupportedCipherSuite {
 fn server(
     identity: &barbican_config::TlsIdentity,
     versions: barbican_config::TlsVersions,
+    zones: &mut SessionZones,
 ) -> Result<Arc<ServerConfig>, Error> {
     let key = certificate(&identity.certificate, &identity.key)?;
     let mut provider = rustls::crypto::aws_lc_rs::default_provider();
@@ -144,7 +150,7 @@ fn server(
         .map_err(|_| Error::Invalid(identity.certificate.clone()))?
         .with_no_client_auth()
         .with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(key)));
-    config.session_storage = Arc::new(rustls::server::NoServerSessionStorage {});
+    config.session_storage = zones.storage(&identity.policy)?;
     if identity.policy.tickets {
         config.ticketer = Arc::new(tickets::Rotating::new(identity.policy.session_timeout)?);
     }
@@ -158,13 +164,24 @@ fn server(
 /// # Errors
 /// Returns an error if any configured certificate, key or protocol policy is invalid.
 pub fn listener(endpoint: &barbican_config::StaticListener) -> Result<Option<Listener>, Error> {
+    listener_with_zones(endpoint, &mut SessionZones::default())
+}
+
+/// Prepare a listener using session cache budgets shared across a configuration generation.
+///
+/// # Errors
+/// Rejects invalid TLS material or conflicting declarations for a shared cache.
+pub fn listener_with_zones(
+    endpoint: &barbican_config::StaticListener,
+    zones: &mut SessionZones,
+) -> Result<Option<Listener>, Error> {
     if endpoint.tls.is_empty() {
         return Ok(None);
     }
     let servers = endpoint
         .tls
         .iter()
-        .map(|id| server(id, endpoint.tls_versions))
+        .map(|id| server(id, endpoint.tls_versions, zones))
         .collect::<Result<_, _>>()?;
     Ok(Some(Listener {
         names: endpoint.clone(),

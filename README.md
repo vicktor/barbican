@@ -93,6 +93,9 @@ After renewing a certificate, use `-s reload` to publish the new pair. Both serv
 
 Barbican supports `ssl_session_tickets` and `ssl_session_timeout`. The nginx comparison verified immediate reuse and expiration on TLS 1.2 and 1.3. Keys are generated per TLS virtual server and replaced on reload. With tickets disabled and no session cache, neither server resumed. nginx can still send an unusable TLS 1.3 ticket in this mode. [Session comparison](tests/compat/tls_sessions.py)
 
+`ssl_session_cache shared:sites:1m;` enables a bounded cache shared across listeners in the active generation. TLS 1.2 and TLS 1.3 both resumed with stateless tickets disabled. For stateful TLS 1.3 tickets rustls advertises a 24-hour hint, while Barbican enforces the configured expiry on the server. [Stateful session test](tests/compat/tls_sessions.py)
+
+
 
 Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against local Pebble with Barbican serving the challenges. The same Certbot client revoked the renewed certificate. [ACME integration test](tests/acme/certbot_webroot.py) Certbot also passed issuance, forced renewal and revocation on Let’s Encrypt staging through an existing nginx webroot. [Public staging result](docs/validation.md#public-http-01-staging-reference)
 

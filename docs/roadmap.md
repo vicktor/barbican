@@ -159,6 +159,8 @@ Certbot's nginx authenticator issued and renewed through a running Barbican inst
 
 TLS 1.2 and TLS 1.3 both resumed using encrypted tickets on Barbican and nginx 1.28.0. Disabling tickets prevented resumption with the default cache. Both servers advertised the configured ticket lifetime and rejected the two-second ticket after expiry. [Session comparison](../tests/compat/tls_sessions.py)
 
+With `ssl_session_cache shared:sites:1m` and tickets disabled, both servers resumed TLS 1.2 by session ID and TLS 1.3 by a stateful ticket. Both rejected reuse after the configured two-second expiry. A unit test verifies that hosts sharing a zone compete for its budget while their sessions remain isolated.
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

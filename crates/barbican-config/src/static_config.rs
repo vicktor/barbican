@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-pub use tls::{TlsCipher, TlsIdentity, TlsPolicy, TlsVersions};
+pub use tls::{SessionZone, TlsCipher, TlsIdentity, TlsPolicy, TlsVersions};
 
 use crate::compatibility::{Diagnostic, Severity};
 use crate::routing::{Matcher, Names, StaticServer};
@@ -362,6 +362,7 @@ pub(crate) fn compile_optional(
             b"ssl_ciphers",
             b"ssl_prefer_server_ciphers",
             b"ssl_session_tickets",
+            b"ssl_session_cache",
             b"ssl_session_timeout",
             b"ssl_dhparam",
             b"server_names_hash_bucket_size",
@@ -398,6 +399,7 @@ pub(crate) fn compile_optional(
                 b"ssl_ciphers",
                 b"ssl_prefer_server_ciphers",
                 b"ssl_session_tickets",
+                b"ssl_session_cache",
                 b"ssl_session_timeout",
                 b"ssl_dhparam",
             ],
