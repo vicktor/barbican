@@ -57,6 +57,8 @@ HTTP listeners accept PROXY protocol v1 and v2 from a load balancer. The
 [comparison with nginx](docs/validation.md#http-listener-proxy-protocol) covers
 IPv4, IPv6 and per-server trust on persistent connections.
 
+The [geo comparison](docs/validation.md#http-geo-cidr-reference) measures how nginx classifies client networks.
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.

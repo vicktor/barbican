@@ -1000,3 +1000,13 @@ The origin saw constant connection metadata while the selected virtual
 server determined whether to adopt the claimed client. An HTTP request
 without a preamble on the designated port closed before a response.
 [Executable comparison](../tests/compat/proxy_protocol.py)
+
+### HTTP geo CIDR reference
+
+Fourteen nginx requests reported geo classifications to the origin. Both
+address families selected the longest prefix. An individual host overrode
+its network, a deleted host fell back to its network, and a mapped IPv6
+address used the IPv4 table. Invalid and missing sources selected the
+IPv4 broadcast entry. One geo read the transport peer and another read
+a map variable. A final map embedded the selected class in a header.
+[Executable comparison](../tests/compat/http_geo.py)
