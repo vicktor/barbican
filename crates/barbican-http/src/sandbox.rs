@@ -34,7 +34,7 @@ impl Policy {
         };
         if config.acme.enabled || config.files().iter().any(|f| f.gateway.is_some()) {
             return Err(io::Error::other(
-                "use external renewal and TCP HTTP or PHP-FPM upstreams with barbican_sandbox",
+                "use external renewal and HTTP or PHP-FPM upstreams with barbican_sandbox",
             ));
         }
         if [
@@ -138,11 +138,7 @@ impl Policy {
                     self.endpoint(peer.address);
                 }
             }
-            Endpoint::Unix(_) => {
-                return Err(io::Error::other(
-                    "use a numeric TCP origin with barbican_sandbox",
-                ));
-            }
+            Endpoint::Unix(path) => self.add(path, Access::UnixSocket)?,
         }
         if pass.max_temp_file_size != 0 {
             let access = if pass.temp_path.levels.is_empty() {

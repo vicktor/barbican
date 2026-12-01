@@ -8,7 +8,7 @@ use seccompiler::{BpfProgram, SeccompAction, SeccompFilter};
 use std::collections::BTreeMap;
 
 impl Policy {
-    fn has_unix_pools(&self) -> bool {
+    fn has_unix_upstreams(&self) -> bool {
         self.paths
             .values()
             .any(|(access, _, _)| *access == Access::UnixSocket)
@@ -29,7 +29,7 @@ impl Policy {
 
     fn restrict_thread(&self) -> io::Result<()> {
         let filter = syscalls(self)?;
-        let unix = self.has_unix_pools();
+        let unix = self.has_unix_upstreams();
         let abi = if unix {
             9
         } else if self.upstreams.is_empty() {
@@ -50,7 +50,7 @@ impl Policy {
                 .scope(Scope::AbstractUnixSocket)
                 .map_err(required)?;
         }
-        // connect(2) also accepts TCP sockets. With only Unix pools the port grant set stays empty.
+        // connect(2) also accepts TCP sockets. With only Unix upstreams the port grant set stays empty.
         if unix || !self.upstreams.is_empty() {
             builder = builder
                 .handle_access(AccessNet::ConnectTcp)
@@ -204,7 +204,7 @@ fn syscalls(policy: &Policy) -> io::Result<BpfProgram> {
         .into_iter()
         .map(|n| (n, Vec::new())),
     );
-    if policy.has_unix_pools() || !policy.upstreams.is_empty() {
+    if policy.has_unix_upstreams() || !policy.upstreams.is_empty() {
         rules.insert(libc::SYS_connect, Vec::new());
     }
     for (access, _, _) in policy.paths.values() {
@@ -250,7 +250,7 @@ fn restrict_arguments(
     );
     // The PID lifecycle checks whether a stale PID still exists with signal zero.
     rules.insert(libc::SYS_kill, vec![rule(vec![condition(1, Eq, 0)?])?]);
-    // Frontend and pool writes use connected streams.
+    // Frontend and upstream writes use connected streams.
     let send_flags =
         u64::from((libc::MSG_NOSIGNAL | libc::MSG_DONTWAIT | libc::MSG_MORE).cast_unsigned());
     rules.insert(
@@ -287,7 +287,7 @@ fn restrict_arguments(
             sockets.push(stream(family, protocol)?);
         }
     }
-    if policy.has_unix_pools() {
+    if policy.has_unix_upstreams() {
         sockets.push(stream(libc::AF_UNIX, 0)?);
     }
     // Tokio's Unix signal driver uses a connected local stream pair.

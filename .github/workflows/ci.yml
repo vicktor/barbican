@@ -165,7 +165,7 @@ jobs:
         run: python3 tests/compat/application_gateways.py --uwsgi /usr/bin/uwsgi --uwsgi-plugin --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Compare direct PHP-FPM over Unix sockets and TCP with nginx
         run: python3 tests/compat/php_fpm.py --sandbox-tcp --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
-      - name: Verify Unix PHP-FPM socket isolation against nginx with Landlock ABI 9
+      - name: Verify Unix PHP-FPM and HTTP proxy socket isolation against nginx with Landlock ABI 9
         run: bash tests/service/unix_pool_ci.sh "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" /usr/sbin/php-fpm8.3
       - name: Compare WordPress login throttling, PHP paths and reload continuity
         run: python3 tests/admin/wordpress_site.py --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"

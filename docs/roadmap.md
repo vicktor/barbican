@@ -370,7 +370,9 @@ two low ports. [Binary replacement test](../tests/compat/binary_upgrade.py)
 
 The first Linux sandbox profile covers foreground static HTTP and TLS, signal-based reload and log rotation. Its native Linux gate compares portable site behavior against nginx and checks the additional confinement. The Debian arm64 seccomp test accepts a queued TCP request, refuses outbound connect and refuses IPv6 socket creation for an IPv4-only site. The PHP profile adds kernel-enforced destination port grants for loopback TCP pools. Its checks exercise a real PHP-FPM pool, a second reachable port outside the grant and continued PHP service after a rejected pool change. TCP HTTP proxies reuse upstream port grants and confine buffered responses to dedicated spool directories. The differential covers direct and named origins, sharded storage, cancellation and graceful shutdown. PHP-FPM pathname Unix sockets have inode-specific grants on Landlock ABI 9. The real-pool differential checks normal responses, keepalive reuse and expiry, replacing a live pool at the same path, reload refusal and restored service. [Unix pool isolation](adr/042-sandbox-unix-php-pools.md)
 
-Unix-domain HTTP proxy upstreams, the packaged systemd control socket and scheduled renewal remain open. [Design and scope](adr/039-linux-static-sandbox.md)
+Literal Unix-domain HTTP proxy origins use the same inode-specific grants as PHP-FPM. The differential checks GET and binary POST with URI rewriting, replaces the socket with a second live origin, checks reload refusal and restores the original socket. [Unix proxy differential](../tests/compat/proxy_unix_sandbox.py)
+
+The packaged systemd control socket and scheduled renewal remain open. [Design and scope](adr/039-linux-static-sandbox.md)
 
 Literal HTTP Basic authentication with bcrypt matched nginx 1.28.0 on Debian
 13 ARM64 for 31 cases plus 32 concurrent requests per server. The comparison

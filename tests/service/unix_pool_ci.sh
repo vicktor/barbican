@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the kernel and real PHP-FPM differential on ABI 9 even on older hosted runners.
+# Run the kernel, PHP-FPM and HTTP proxy differentials on ABI 9 even on older hosted runners.
 set -euo pipefail
 nginx=$1
 php_fpm=$2
@@ -9,10 +9,12 @@ test -x "$test_binary"
 guest_args=("$test_binary" --ignored --exact sandbox::linux::tests::unix_pool_grant_follows_the_socket_inode)
 php_args=(python3 tests/compat/php_fpm.py --sandbox-unix --barbican "$PWD/target/debug/barbican"
           --nginx "$nginx" --php-fpm "$php_fpm")
+proxy_args=(python3 tests/compat/proxy_unix_sandbox.py --sandbox --barbican "$PWD/target/debug/barbican" --nginx "$nginx")
 # The x86-64 runner's landlock_create_ruleset(NULL, 0, VERSION) returns its supported ABI.
 if python3 -c 'import ctypes, sys; sys.exit(ctypes.CDLL(None).syscall(444, None, 0, 1) < 9)'; then
     "${guest_args[@]}"
-    exec "${php_args[@]}"
+    "${php_args[@]}"
+    exec "${proxy_args[@]}"
 fi
 
 sudo apt-get install -y --no-install-recommends virtme-ng qemu-system-x86 busybox-static
@@ -35,4 +37,5 @@ SUMS
 )
 printf -v kernel_command '%q ' "${guest_args[@]}"
 printf -v php_command '%q ' "${php_args[@]}"
-timeout --kill-after=10s 6m vng -r "$kernel_dir/boot/vmlinuz-$release" --cpus 2 --memory 2G --user "$(id -un)" -e "set -e; uname -r; $kernel_command && $php_command"
+printf -v proxy_command '%q ' "${proxy_args[@]}"
+timeout --kill-after=10s 6m vng -r "$kernel_dir/boot/vmlinuz-$release" --cpus 2 --memory 2G --user "$(id -un)" -e "set -e; uname -r; $kernel_command && $php_command && $proxy_command"
