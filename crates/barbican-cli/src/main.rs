@@ -3,6 +3,7 @@
 
 mod certificates;
 mod credentials;
+mod doctor;
 mod managed;
 mod options;
 mod sites;
@@ -27,19 +28,23 @@ fn main() -> ExitCode {
     }
 }
 
+fn version(verbose: bool) {
+    eprintln!("barbican version: barbican/{}", env!("CARGO_PKG_VERSION"));
+    if verbose {
+        eprintln!("runtime=tokio/hyper; HTTP/1 loopback listener; TLS=rustls/aws-lc-rs");
+    }
+}
+
 fn run() -> Result<(), String> {
     let options = Options::parse(std::env::args_os().skip(1))?;
     match options.action {
         Action::Version { verbose } => {
-            eprintln!("barbican version: barbican/{}", env!("CARGO_PKG_VERSION"));
-            if verbose {
-                eprintln!("runtime=tokio/hyper; HTTP/1 loopback listener; TLS=rustls/aws-lc-rs");
-            }
+            version(verbose);
             Ok(())
         }
         Action::Help => {
             println!(
-                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nbarbican site edit|enable|disable|remove DOMAIN [--dry-run] [--json]\nbarbican site list | show DOMAIN [-p PREFIX] [--json]\nbarbican secure DOMAIN --only headers | --undo headers [--dry-run | --yes] [--json]\nbarbican site new DOMAIN --type static|php|wordpress|laravel|python|proxy|redirect [--https auto|off] [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN] [--dry-run] [--json]\nbarbican rollback ID [--dry-run] [--json] [--state-dir DIRECTORY] [-p PREFIX] [-c FILE]\nbarbican history [--json] [--state-dir DIRECTORY]\nbarbican cert list | cert show NAME [-p prefix] [-c file] [--json]\nbarbican cert issue NAME... | renew NAME|--all | revoke NAME | import --from-certbot [DIR]\n         [--dry-run] [--json] [-p PREFIX] [-c FILE]\nbarbican control status|reload [--socket PATH] [--json]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
+                "barbican [-t|-T] [-q] [-p prefix] [-c file] [-g directives]\n         [-s stop|quit|reload|reopen] [-v|-V|-h]\n\nbarbican site edit|enable|disable|remove DOMAIN [--dry-run] [--json]\nbarbican site list | show DOMAIN [-p PREFIX] [--json]\nbarbican secure DOMAIN --only headers | --undo headers [--dry-run | --yes] [--json]\nbarbican site new DOMAIN --type static|php|wordpress|laravel|python|proxy|redirect [--https auto|off] [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN] [--dry-run] [--json]\nbarbican rollback ID [--dry-run] [--json] [--state-dir DIRECTORY] [-p PREFIX] [-c FILE]\nbarbican doctor [--json] [-p PREFIX] [-c FILE] [--socket PATH] [--state-dir DIRECTORY]\nbarbican history [--json] [--state-dir DIRECTORY]\nbarbican cert list | cert show NAME [-p prefix] [-c file] [--json]\nbarbican cert issue NAME... | renew NAME|--all | revoke NAME | import --from-certbot [DIR]\n         [--dry-run] [--json] [-p PREFIX] [-c FILE]\nbarbican control status|reload [--socket PATH] [--json]\n\nRun in the foreground to serve a supported static site on loopback.\n-t checks syntax, includes and supported directive policy.\n-T also dumps original source files.\nExplicit lenient checks report unimplemented semantics as warnings."
             );
             Ok(())
         }
@@ -124,6 +129,7 @@ fn run() -> Result<(), String> {
         }
         Action::SiteChange(ref req) => req.apply(&options).map_err(|e| e.to_string()),
         Action::NewSite(ref req) => sites::create(&options, req).map_err(|e| e.to_string()),
+        Action::Doctor(ref req) => doctor::run(&options, req),
         Action::Admin(ref command) => Err(format!(
             "administration command {command} is not implemented (see the roadmap); no changes were made"
         )),

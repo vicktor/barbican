@@ -36,6 +36,7 @@ pub enum Action {
         json: bool,
     },
     SiteChange(crate::sites::ChangeSite),
+    Doctor(crate::doctor::Request),
     Admin(String),
 }
 
@@ -48,6 +49,23 @@ pub struct Options {
 }
 
 impl Options {
+    fn history(mut args: impl Iterator<Item = OsString>) -> Result<Action, String> {
+        let (mut state, _) = crate::managed::administration_paths();
+        let mut json = false;
+        while let Some(flag) = args.next() {
+            if flag == "--json" {
+                json = true;
+            } else if flag == "--state-dir" {
+                state = args
+                    .next()
+                    .ok_or("--state-dir requires a directory")?
+                    .into();
+            } else {
+                return Err("use history [--json] [--state-dir DIRECTORY]".into());
+            }
+        }
+        Ok(Action::History { state, json })
+    }
     fn initial() -> Self {
         Self {
             action: Action::Run,
@@ -62,21 +80,11 @@ impl Options {
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             if arg == "history" {
-                let (mut state, _) = crate::managed::administration_paths();
-                let mut json = false;
-                while let Some(flag) = args.next() {
-                    if flag == "--json" {
-                        json = true;
-                    } else if flag == "--state-dir" {
-                        state = args
-                            .next()
-                            .ok_or("--state-dir requires a directory")?
-                            .into();
-                    } else {
-                        return Err("use history [--json] [--state-dir DIRECTORY]".into());
-                    }
-                }
-                options.action = Action::History { state, json };
+                options.action = Self::history(args)?;
+                break;
+            }
+            if arg == "control" {
+                options.action = control(args)?;
                 return Ok(options);
             }
             if arg == "rollback" {
@@ -106,9 +114,11 @@ impl Options {
                 )?);
                 break;
             }
-            if let Some(flag @ ("audit" | "doctor" | "wizard" | "migrate" | "tunnel")) =
-                arg.to_str()
-            {
+            if arg == "doctor" {
+                options.action = Action::Doctor(crate::doctor::Request::parse(args, &mut options)?);
+                break;
+            }
+            if let Some(flag @ ("audit" | "wizard" | "migrate" | "tunnel")) = arg.to_str() {
                 options.action = Action::Admin(flag.into());
                 return Ok(options);
             }

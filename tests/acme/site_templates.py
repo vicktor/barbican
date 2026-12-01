@@ -297,6 +297,25 @@ def run(args, automatic):
                     == "secured"
                 )
                 verify_redirect_and_h2("static")
+            if automatic:
+                report = cli("doctor")
+                assert report["healthy"]
+                certs = [row for row in report["checks"] if row["check"] == "certificate"]
+                assert len(certs) == len(KINDS) and all(
+                    c["status"] in ("ok", "warning") for c in certs
+                )
+                key = base / "managed-certificates/static.example.test.key.pem"
+                try:
+                    key.chmod(0o644)
+                    bad = subprocess.run(
+                        [args.barbican, "doctor", *conf, "--json"], capture_output=True
+                    )
+                    assert bad.returncode and any(
+                        c["check"] == "key_permissions" and c["status"] == "error"
+                        for c in json.loads(bad.stdout)["checks"]
+                    )
+                finally:
+                    key.chmod(0o600)
             old_leaf = fetch("static.example.test")[0]
             renewed = cli("cert", "renew", "static.example.test", "--force")
             assert fetch("static.example.test")[0] != old_leaf

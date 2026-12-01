@@ -34,6 +34,8 @@ The `add_header` directive supports literal security headers such as CSP Report-
 
 For a managed site, `barbican secure DOMAIN --only headers --dry-run` previews missing browser security headers. Apply with `--yes`. Use `--undo headers` to remove that measure and preserve later application edits. [Apply or undo security headers](docs/administration.md#apply-or-undo-security-headers)
 
+Run `barbican doctor --json` to check the local daemon, listener reachability, key permissions, certificate expiry, renewal scheduling and pending site recovery. The command reports a stopped service without starting it. [Operational diagnostics](docs/administration.md#check-the-local-installation)
+
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
 and keyed `hash` with optional consistent placement. Peer settings include
 `max_conns`, `down` and `backup` for the supported algorithms. With weights 3:1 both daemons chose the same peer for every request,

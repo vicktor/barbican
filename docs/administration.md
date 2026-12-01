@@ -317,7 +317,21 @@ sensitive files, exposed status/metrics, open CONNECT, server identity, permissi
 login limits, weak ciphers and remote plaintext upstreams. No local audit data is
 sent externally. `audit --external https://domain` performs actual TLS/version,
 header and known-sensitive-path probes, accounting for CDNs and intermediaries.
-`doctor` inspects version, configuration, sockets, permissions, timers and expiry.
+### Check the local installation
+
+Run `barbican doctor` or `barbican doctor --json` using the same `-p`, `-c`,
+`--state-dir` and `--socket` as the daemon. It compiles the configuration,
+checks local identities, permissions, certificate validity and pending history,
+compares the control socket reply with the daemon PID, and connects to the
+configured loopback ports. A managed certificate needs either active daemon
+renewal or a renewal timer. On Linux with systemd the command queries
+`barbican-renew.timer` when the daemon does not own renewal. An unavailable
+scheduler or approaching expiry produces a warning.
+
+Errors produce exit status 1. JSON always includes the checks and the
+`healthy` result for a completed diagnostic run. A stopped service is reported
+as an error. The command leaves the daemon, state and configuration unchanged.
+[Local operational checks](../tests/admin/doctor.py)
 
 The phase gate requires maximum local score for a new intermediate-profile site,
 externally demonstrated A+ on appropriate public services and byte-exact undo.

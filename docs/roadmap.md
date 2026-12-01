@@ -260,6 +260,9 @@ The first `secure` measure applies and selectively removes browser headers using
 feature-specific comments and v1 history. The byte comparison preserves later
 application edits. [Selective undo](../tests/admin/secure_headers.py)
 
+`doctor` distinguishes a stopped service, a pending journal entry, insecure
+key or state permissions and certificate expiry. [Doctor checks](../tests/admin/doctor.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

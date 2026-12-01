@@ -46,6 +46,7 @@ jobs:
       - uses: ./.github/actions/routing-pcre2
       - run: cargo build --locked --bin barbican
       - run: cargo build --locked -p barbican-acme --examples
+      - run: python3 tests/admin/doctor.py --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/admin/control.py --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/acme/cert_inventory.py --barbican "$PWD/target/debug/barbican"
       - name: Install local ACME test tools
