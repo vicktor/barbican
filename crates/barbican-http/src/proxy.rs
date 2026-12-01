@@ -25,14 +25,18 @@ pub(super) struct Upstream {
 }
 
 impl Upstream {
-    pub(super) async fn execute(mut self) -> (StaticResponse, Option<crate::error_page::Resume>) {
+    pub(super) async fn execute(
+        mut self,
+        site: &crate::Site,
+        scope: usize,
+    ) -> (StaticResponse, Option<crate::error_page::Resume>) {
         let body = self
             .parts
             .extensions
             .remove::<Payload>()
             .map_or_else(Bytes::new, |p| p.0);
         let method = self.parts.method.clone();
-        let mut response = match self.forward(&method, body).await {
+        let mut response = match self.forward(&method, body, site, scope).await {
             Ok(response) => response,
             Err(ProxyError::BodyTimeout(parts, prefix)) => {
                 let sent = prefix.len();
@@ -87,7 +91,15 @@ impl Upstream {
         &mut self,
         method: &Method,
         body: Bytes,
+        site: &crate::Site,
+        scope: usize,
     ) -> Result<StaticResponse, ProxyError> {
+        let spool = crate::proxy_body::spool::Spool::for_request(
+            site,
+            scope,
+            &self.pass,
+            self.parts.extensions.get(),
+        )?;
         let clock = self
             .parts
             .extensions
@@ -106,7 +118,7 @@ impl Upstream {
                     None,
                 )
                 .await?;
-            return crate::proxy_body::prepare(response, None, &self.pass, clock).await;
+            return crate::proxy_body::prepare(response, None, &self.pass, spool, clock).await;
         }
         let unavailable =
             || ProxyError::Socket(std::io::Error::other("no available upstream peer"));
@@ -145,8 +157,14 @@ impl Upstream {
                 .await;
             let error = match response {
                 Ok(response) => {
-                    return crate::proxy_body::prepare(response, Some(peer), &self.pass, clock)
-                        .await;
+                    return crate::proxy_body::prepare(
+                        response,
+                        Some(peer),
+                        &self.pass,
+                        spool,
+                        clock,
+                    )
+                    .await;
                 }
                 Err(error) => error,
             };

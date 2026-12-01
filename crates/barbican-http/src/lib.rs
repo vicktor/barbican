@@ -224,10 +224,10 @@ async fn serve_connection(
         let reply = Reply::default();
         scope.store(site.routes.listener().default_files(), Ordering::Relaxed);
         let mut sent = access::Sent::default();
-        let origin = site.routes.has_proxy.then(|| watch::channel(false));
+        let timing = site.routes.has_proxy.then(exchange::Timing::new);
         let service = service_fn(|mut request: Request<Incoming>| {
-            if let Some((tx, _)) = &origin {
-                request.extensions_mut().insert(tx.clone());
+            if let Some(timing) = &timing {
+                timing.attach(request.extensions_mut());
                 request.extensions_mut().insert(peer);
             }
             reply.serve(request, &site, peer, head, &scope, number < MAX_REQUESTS)
@@ -240,6 +240,7 @@ async fn serve_connection(
                 sent: &mut sent,
                 logging: site.logs.has_access,
                 incomplete: &reply.incomplete,
+                blocked: timing.as_ref().map(|t| &t.pressure),
             };
             // Expose exactly one request to Hyper and retain any pipelined bytes.
             let prefix = &pending[..buffered];
@@ -251,12 +252,7 @@ async fn serve_connection(
                 .map_err(io::Error::other)?;
             Ok::<_, io::Error>(())
         };
-        let result = exchange::frontend(
-            send_response,
-            origin.as_ref().map(|(_, rx)| rx.clone()),
-            RESPONSE_TIMEOUT,
-        )
-        .await;
+        let result = exchange::frontend(send_response, timing.as_ref(), RESPONSE_TIMEOUT).await;
         let status = if reply.silent_close.load(Ordering::Relaxed) {
             444
         } else if sent.status != 0 {
@@ -726,7 +722,7 @@ async fn read_response(
         if let Some(tx) = &origin {
             tx.send_replace(true);
         }
-        let (response, resume) = upstream.execute().await;
+        let (response, resume) = upstream.execute(&site, scope).await;
         if let Some(tx) = origin {
             tx.send_replace(false);
         }

@@ -17,6 +17,7 @@
 | [013](013-origin-io-deadlines.md) | Apply origin socket timers independently of frontend response deadlines |
 | [014](014-origin-response-streaming.md) | Keep active upstream sockets and peer reservations with streamed response bodies |
 | [015](015-buffered-origin-read-ahead.md) | Bound buffered read-ahead by configured count and byte size |
+| [016](016-origin-temporary-files.md) | Spill blocked origin responses to private, size-limited files |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

@@ -84,6 +84,10 @@ pub(crate) fn parse_size(raw: &[u8]) -> Option<usize> {
 /// Destination and optional prefix replacement for one proxy location.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProxyPass {
+    /// Directory for response data displaced from memory by downstream backpressure.
+    pub temp_path: Arc<crate::ProxyTempPath>,
+    /// Maximum cumulative temporary file bytes per response.
+    pub max_temp_file_size: usize,
     /// In-memory read-ahead policy for buffered responses.
     pub buffers: ProxyBuffers,
     /// Collect origin bytes in batches before delivery.
@@ -126,6 +130,7 @@ impl ProxyPass {
         value: &[u8],
         location: Option<(&Matcher, &Directive)>,
         groups: &crate::upstream::Groups,
+        prefix_path: &std::path::Path,
     ) -> Result<Self, ConfigError> {
         let (location, declaration) =
             location.ok_or_else(|| error(node, "put proxy_pass in a location"))?;
@@ -205,6 +210,8 @@ impl ProxyPass {
             }]),
             intercept_errors: false,
             buffering: true,
+            temp_path: Arc::new(crate::ProxyTempPath::default_in(prefix_path)),
+            max_temp_file_size: 1024 * 1024 * 1024,
             buffers: ProxyBuffers::default(),
             next_upstream_tries: 0,
             read_timeout: std::time::Duration::from_secs(60),

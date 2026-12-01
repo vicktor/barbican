@@ -612,7 +612,23 @@ replaces both values. Sizes use bytes or a case-insensitive K or M suffix.
 The default busy-buffer allowance is twice the larger of the page and buffer
 size. The configured buffers must hold that allowance plus one spare buffer.
 
-Use `proxy_max_temp_file_size 0;` for an explicit memory-only configuration
-on both servers. Barbican also uses memory when this directive is omitted.
-Nonzero temporary-file limits require disk buffering and fail strict validation.
-Unbuffered transfers read on downstream demand without allocating the queue.
+When all configured memory buffers are occupied and the downstream socket
+blocks, Barbican can continue reading the origin into one temporary file.
+`proxy_max_temp_file_size` defaults to 1 GiB per response. Zero selects
+memory-only delivery. A positive limit must be at least the larger of the
+page and proxy buffer sizes. Once the file reaches the limit, the origin
+waits for memory space. Unbuffered transfers read on downstream demand.
+
+`proxy_temp_path scratch 1 2;` places temporary files under `scratch`
+relative to the prefix. Absolute paths are also supported. The optional
+levels take digits from the end of the numeric filename, with up to three
+levels and ten digits in total. The default directory is `proxy_temp` under
+the prefix. Locations inherit both the path and the file limit.
+
+Barbican opens the temporary directory when preparing a serving generation.
+The parent must exist and allow the service account to create the directory,
+or the administrator can supply the directory in advance. Use a directory
+whose owner controls write access. Files are created with mode 0600 and
+unlinked while open. The first spill produces a warning in the location's
+error log if its threshold includes warnings. Explicit
+`proxy_temp_file_write_size` is outside the current supported scope.

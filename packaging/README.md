@@ -14,6 +14,12 @@ setup and PID publication. Use `systemctl reload barbican` for HUP and
 barbican` for the outcome of a reload, including continued service under the
 old configuration. The service runs with no capabilities or privilege escalation.
 
+For a buffered proxy under the packaged service, set
+`proxy_temp_path /run/barbican/proxy_temp;` in the http block, or give the
+service a writable cache directory on the desired filesystem. The service
+treats its configuration prefix under `/etc` as read-only. Choose the file
+limit with the capacity of that filesystem in mind.
+
 For activation on first connection, install `systemd/barbican.socket` beside
 the service and `systemd/socket-activation.conf` as
 `/etc/systemd/system/barbican.service.d/socket-activation.conf`. Stop the

@@ -930,14 +930,21 @@ counts and sizes, units, zero temporary-file size and duplicate declarations.
 
 ### Origin temporary-file reference
 
-The nginx 1.28.0 comparison pauses the client during a 6 MiB download with
-four 64 KiB memory buffers and a private temporary directory. On macOS and
-Debian arm64, the default file limit and an explicit 8 MiB limit let the
-origin finish before the client resumed. A 256 KiB limit produced a spill
-warning and then blocked the origin. With a zero limit or buffering disabled,
-the origin blocked without a spill warning. All five downloads completed in
-order and the temporary directory was empty afterward.
+The fixture pauses a client during a 6 MiB download with four 64 KiB memory
+buffers and a private temporary directory. On macOS and Debian arm64,
+Barbican and nginx 1.28.0 both let the origin finish with the default
+file limit and with an explicit 8 MiB limit. With 256 KiB they warned about
+the spill and then blocked the origin. A zero limit and unbuffered delivery
+kept the origin blocked without a spill warning. All six transfers completed
+in order. The sharded path produced one warning in the location's log and
+left only subdirectories.
 
-Run `python3 tests/compat/proxy_temp_files.py --nginx /path/to/nginx`.
-This establishes the reference for the pending disk-backed path.
+The fixture also abandons an active spill and observes the origin socket
+closing. It then sends `-s quit` during another disk-backed response and
+checks the entire download before waiting for a successful daemon exit.
+Twelve configuration checks compare path levels, duplicates, size units and
+minimum sizes after inheritance. The Rust file test verifies a zero link
+count and private mode on a live file descriptor.
+
+Run `python3 tests/compat/proxy_temp_files.py --nginx /path/to/nginx --barbican "$PWD/target/debug/barbican"`.
 [Executable comparison](../tests/compat/proxy_temp_files.py)

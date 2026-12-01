@@ -12,7 +12,11 @@ to 8 KiB and 64 fields, allows up to 512 connections and 32 simultaneous
 responses, and caps each file at 1 MiB. The filesystem pool permits two
 concurrent reads on macOS and eight on Linux. Header reading has a five-second deadline
 and frontend response work has a 15-second deadline. Origin exchanges use
-separate I/O timers and retain their admission slot while awaiting the origin. Buffered origin reads use a bounded queue sized by the administrator. The default read-ahead budget is eight OS pages per buffered response, plus the active header/body batch and transport buffers. Unbuffered reads follow downstream demand. The static reader opens path
+separate I/O timers and retain their admission slot while awaiting the origin. Buffered origin reads use a bounded queue sized by the administrator. The default read-ahead budget is eight OS pages per buffered response, plus the active header/body batch and transport buffers. A blocked client can consume up to the configured per-response file limit
+(default 1 GiB) as well as that memory. Concurrent disk use scales with
+active buffered responses and available filesystem space. Temporary files
+are descriptor-relative, exclusive, private and immediately unlinked.
+Unbuffered reads follow downstream demand. The static reader opens path
 components relative to the retained root descriptor and refuses symlinks in
 request paths. Use a document root whose contents are intended for local clients.
 

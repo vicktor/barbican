@@ -187,6 +187,7 @@ pub fn compile_static(nodes: &[Directive], prefix: &Path) -> Result<StaticConfig
 
 #[derive(Default)]
 struct CompileState {
+    temp_paths: HashMap<PathBuf, Vec<usize>>,
     groups: crate::upstream::Groups,
     warnings: Vec<Diagnostic>,
     log_paths: BTreeSet<PathBuf>,
@@ -604,6 +605,20 @@ fn compile_locations(
             "put try_files in a separate location with a fallback to the proxy location",
         ));
     }
+    if let Some((limit, source)) = &effective.proxy_temp_limit
+        && *limit != 0
+        && *limit
+            < effective
+                .proxy_buffers
+                .unwrap_or_default()
+                .size
+                .max(rustix::param::page_size())
+    {
+        return Err(ConfigError::new(
+            "proxy_max_temp_file_size must be zero or at least the larger of the page and proxy buffer sizes",
+            source.clone(),
+        ));
+    }
     let mut routes = StaticServer::new(files.len());
     let terminal =
         server_returns || effective.return_rule.is_some() || effective.proxy_pass.is_some();
@@ -704,6 +719,9 @@ fn settings(
             } else if node.name.value == b"error_log" {
                 let targets = files.error_logs.get_or_insert_with(Arc::default);
                 Arc::make_mut(targets).push(state.error_log(node, prefix)?);
+            } else if node.name.value == b"proxy_temp_path" {
+                let path = crate::ProxyTempPath::parse(node, prefix, &mut state.temp_paths)?;
+                set_once(&mut files.proxy_temp_path, Arc::new(path), node)?;
             } else if node.name.value == b"access_log" {
                 let paths = files.access_logs.get_or_insert_with(Arc::default);
                 if let Some(path) = log_path(node, prefix)? {
@@ -769,7 +787,8 @@ struct FileSettings {
     proxy_set: Option<Arc<Vec<crate::ProxyHeader>>>,
     proxy_redirects: Option<Arc<Vec<crate::ProxyRedirect>>>,
     proxy_buffers: Option<crate::ProxyBuffers>,
-    proxy_temp_disabled: Option<()>,
+    proxy_temp_path: Option<Arc<crate::ProxyTempPath>>,
+    proxy_temp_limit: Option<(usize, crate::Span)>,
     proxy_buffering: Option<bool>,
     proxy_intercept: Option<bool>,
     proxy_tries: Option<u64>,
@@ -799,6 +818,12 @@ impl FileSettings {
             pass.redirects = Arc::clone(rules);
         }
         pass.buffers = self.proxy_buffers.unwrap_or_default();
+        if let Some(path) = &self.proxy_temp_path {
+            pass.temp_path = Arc::clone(path);
+        }
+        if let Some((limit, _)) = &self.proxy_temp_limit {
+            pass.max_temp_file_size = *limit;
+        }
         pass.buffering = self.proxy_buffering.unwrap_or(true);
         pass.intercept_errors = self.proxy_intercept.unwrap_or(false);
         if let Some(interval) = self.proxy_send_timeout {
@@ -836,7 +861,12 @@ impl FileSettings {
             proxy_pass: self.proxy_pass,
             proxy_set: self.proxy_set.or_else(|| parent.proxy_set.clone()),
             proxy_buffers: self.proxy_buffers.or(parent.proxy_buffers),
-            proxy_temp_disabled: self.proxy_temp_disabled.or(parent.proxy_temp_disabled),
+            proxy_temp_path: self
+                .proxy_temp_path
+                .or_else(|| parent.proxy_temp_path.clone()),
+            proxy_temp_limit: self
+                .proxy_temp_limit
+                .or_else(|| parent.proxy_temp_limit.clone()),
             proxy_buffering: self.proxy_buffering.or(parent.proxy_buffering),
             proxy_intercept: self.proxy_intercept.or(parent.proxy_intercept),
             proxy_retry: self.proxy_retry.or_else(|| parent.proxy_retry.clone()),
@@ -918,15 +948,11 @@ impl FileSettings {
                 crate::ProxyBuffers::parse(node)?,
                 node,
             ),
-            b"proxy_max_temp_file_size" => {
-                if crate::proxy_pass::parse_size(argument(node)?) != Some(0) {
-                    return Err(error(
-                        node,
-                        "use proxy_max_temp_file_size 0 for memory-only buffering",
-                    ));
-                }
-                set_once(&mut self.proxy_temp_disabled, (), node)
-            }
+            b"proxy_max_temp_file_size" => set_once(
+                &mut self.proxy_temp_limit,
+                crate::proxy_temp::file_limit(node, argument(node)?)?,
+                node,
+            ),
             b"proxy_buffering" => set_flag(&mut self.proxy_buffering, node),
             b"proxy_intercept_errors" => set_flag(&mut self.proxy_intercept, node),
             b"proxy_next_upstream" => crate::RetryPolicy::add(&mut self.proxy_retry, node),
@@ -949,7 +975,8 @@ impl FileSettings {
                 set_once(&mut self.proxy_http11, http11, node)
             }
             b"proxy_pass" => {
-                let origin = crate::ProxyPass::compile(node, argument(node)?, location, groups)?;
+                let origin =
+                    crate::ProxyPass::compile(node, argument(node)?, location, groups, prefix)?;
                 set_once(&mut self.proxy_pass, origin, node)
             }
             b"error_page" => crate::ErrorPage::add(

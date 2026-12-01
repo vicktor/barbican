@@ -57,22 +57,45 @@ impl Body for WireBody {
     }
 }
 
+pub(super) struct Timing {
+    origin: watch::Sender<bool>,
+    pub(super) pressure: watch::Sender<bool>,
+}
+
+impl Timing {
+    pub(super) fn new() -> Self {
+        Self {
+            origin: watch::Sender::new(false),
+            pressure: watch::Sender::new(false),
+        }
+    }
+
+    pub(super) fn attach(&self, extensions: &mut hyper::http::Extensions) {
+        extensions.insert(self.origin.clone());
+        extensions.insert(self.pressure.subscribe());
+    }
+}
+
 pub(super) async fn frontend<F: Future>(
     work: F,
-    origin: Option<watch::Receiver<bool>>,
+    timing: Option<&Timing>,
     interval: Duration,
 ) -> Result<F::Output, ()> {
-    let Some(mut origin) = origin else {
+    let Some(timing) = timing else {
         return timeout(interval, work).await.map_err(|_| ());
     };
+    let mut origin = timing.origin.subscribe();
+    let mut pressure = timing.pressure.subscribe();
     tokio::pin!(work);
     loop {
         let in_origin = *origin.borrow_and_update();
+        let blocked = *pressure.borrow_and_update();
         tokio::select! {
             biased;
             result = &mut work => return Ok(result),
             Ok(()) = origin.changed() => {}
-            () = sleep(interval), if !in_origin => return Err(()),
+            Ok(()) = pressure.changed() => {}
+            () = sleep(interval), if blocked || !in_origin => return Err(()),
         }
     }
 }

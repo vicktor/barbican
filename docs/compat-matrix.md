@@ -74,14 +74,14 @@ Startup always validates the complete serving configuration.
 | `open_file_cache` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `perl_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `pid` | Supported within the stated scope | One main-context literal path. Relative paths resolve under -p. Defaults to logs/nginx.pid. |
-| `proxy_buffering` | Supported within the stated scope | Batch origin data or forward available frames immediately. Inherited across http, server and location. Supports X-Accel-Buffering yes/no. In-memory delivery only. |
+| `proxy_buffering` | Supported within the stated scope | Batch origin data or forward available frames immediately. Inherited across http, server and location. Supports X-Accel-Buffering yes/no. |
 | `proxy_buffers` | Supported within the stated scope | In-memory origin read-ahead count and size, inherited across http, server and location. The default is eight page-sized buffers. |
 | `proxy_cache*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_connect_timeout` | Supported within the stated scope | Deadline for opening a TCP connection to a selected origin. Defaults to 60 seconds. Inherited across http, server and location. |
 | `proxy_hide_header` | Supported within the stated scope | Hide literal end-to-end origin response fields in http, server or location. Local hide lists replace inherited hide lists. |
 | `proxy_http_version` | Supported within the stated scope | Upstream HTTP/1.0 (default) or HTTP/1.1, inherited from http, server and location. The default upstream Connection header remains close. |
 | `proxy_intercept_errors` | Supported within the stated scope | Apply configured error_page mappings to upstream error statuses when on. Defaults to off. Locally generated gateway failures enter normal error handling. |
-| `proxy_max_temp_file_size` | Supported within the stated scope | Zero disables origin temporary files. Nonzero limits require disk buffering and are unsupported. |
+| `proxy_max_temp_file_size` | Supported within the stated scope | Maximum cumulative bytes per buffered origin response written to a temporary file. Defaults to 1 GiB. Zero disables spill. |
 | `proxy_next_upstream` | Supported within the stated scope | Retry on configured connect, header or status conditions within the attempt budget. Replaying a sent POST, LOCK or PATCH requires non_idempotent. Cache updating is unsupported. |
 | `proxy_next_upstream_timeout` | Supported within the stated scope | Elapsed time limit for starting another origin attempt. Zero disables the retry time limit. Inherited across http, server and location. |
 | `proxy_next_upstream_tries` | Supported within the stated scope | Maximum origin attempts for a request, including the first. Zero allows all eligible peers. Inherited across http, server and location. |
@@ -93,6 +93,7 @@ Startup always validates the complete serving configuration.
 | `proxy_send_timeout` | Supported within the stated scope | Interval between writes while sending an origin request. Defaults to 60 seconds. Inherited across http, server and location. |
 | `proxy_set_header` | Supported within the stated scope | Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Framing and upgrades are reserved. |
 | `proxy_ssl_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `proxy_temp_path` | Supported within the stated scope | Temporary directory relative to prefix or absolute, optionally with one to three numeric directory levels. |
 | `proxy_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `quic` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `real_ip_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

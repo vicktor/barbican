@@ -15,6 +15,7 @@ pub(super) struct Routes {
     pub(super) has_rewrite_or_errors: bool,
     pub(super) has_proxy: bool,
     pub(super) root_count: usize,
+    pub(super) temp_dirs: Arc<HashMap<PathBuf, Arc<std::fs::File>>>,
     pub(super) pools: Arc<HashMap<String, Arc<super::pool::Pool>>>,
 }
 
@@ -87,7 +88,16 @@ impl Routes {
         let mut roots = HashMap::<PathBuf, Arc<DocumentRoot>>::new();
         let mut files = Vec::new();
         let mut pools = HashMap::new();
+        let mut temp_dirs = HashMap::new();
         for policy in config.files() {
+            if let Some(pass) = &policy.proxy_pass
+                && pass.max_temp_file_size != 0
+                && let std::collections::hash_map::Entry::Vacant(slot) =
+                    temp_dirs.entry(pass.temp_path.directory.clone())
+            {
+                let dir = crate::proxy_body::spool::directory(slot.key())?;
+                slot.insert(Arc::new(dir));
+            }
             if let Some(pass) = &policy.proxy_pass
                 && let barbican_config::Endpoint::Group(group) = &pass.endpoint
             {
@@ -123,6 +133,7 @@ impl Routes {
             files: files.into(),
             root_count: roots.len(),
             pools: Arc::new(pools),
+            temp_dirs: Arc::new(temp_dirs),
         })
     }
 

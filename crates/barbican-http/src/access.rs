@@ -81,6 +81,10 @@ impl Logs {
         self.diagnostic(&self.main, level, detail, None);
     }
 
+    pub(super) fn proxy_event(&self, scope: usize, level: LogLevel, detail: &str) {
+        self.diagnostic(&self.errors[scope], level, detail, None);
+    }
+
     fn diagnostic(
         &self,
         targets: &[ErrorLog],
@@ -287,7 +291,19 @@ pub(super) struct Meter<'a, W> {
     pub(super) inner: &'a mut W,
     pub(super) sent: &'a mut Sent,
     pub(super) logging: bool,
+    pub(super) blocked: Option<&'a tokio::sync::watch::Sender<bool>>,
     pub(super) incomplete: &'a std::sync::OnceLock<usize>,
+}
+
+impl<W> Meter<'_, W> {
+    fn write_pressure(&self, blocked: bool) {
+        if let Some(tx) = self.blocked {
+            let changed = *tx.borrow() != blocked;
+            if changed {
+                tx.send_replace(blocked);
+            }
+        }
+    }
 }
 
 impl<W: AsyncWrite + Unpin> AsyncWrite for Meter<'_, W> {
@@ -297,6 +313,7 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Meter<'_, W> {
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
         let result = Pin::new(&mut *self.inner).poll_write(cx, buf);
+        self.write_pressure(result.is_pending());
         if let Poll::Ready(Ok(n)) = result
             && (self.logging || self.incomplete.get().is_some())
         {
@@ -313,6 +330,7 @@ impl<W: AsyncWrite + Unpin> AsyncWrite for Meter<'_, W> {
         bufs: &[IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
         let result = Pin::new(&mut *self.inner).poll_write_vectored(cx, bufs);
+        self.write_pressure(result.is_pending());
         if let Poll::Ready(Ok(mut n)) = result
             && (self.logging || self.incomplete.get().is_some())
         {

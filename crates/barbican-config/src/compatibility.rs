@@ -351,7 +351,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "proxy_buffering",
-        "Batch origin data or forward available frames immediately. Inherited across http, server and location. Supports X-Accel-Buffering yes/no. In-memory delivery only.",
+        "Batch origin data or forward available frames immediately. Inherited across http, server and location. Supports X-Accel-Buffering yes/no.",
     ),
     (
         "proxy_buffers",
@@ -359,7 +359,7 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
     (
         "proxy_max_temp_file_size",
-        "Zero disables origin temporary files. Nonzero limits require disk buffering and are unsupported.",
+        "Maximum cumulative bytes per buffered origin response written to a temporary file. Defaults to 1 GiB. Zero disables spill.",
     ),
     (
         "proxy_connect_timeout",
@@ -388,6 +388,10 @@ const STATIC_RULES: &[(&str, &str)] = &[
     (
         "proxy_intercept_errors",
         "Apply configured error_page mappings to upstream error statuses when on. Defaults to off. Locally generated gateway failures enter normal error handling.",
+    ),
+    (
+        "proxy_temp_path",
+        "Temporary directory relative to prefix or absolute, optionally with one to three numeric directory levels.",
     ),
     (
         "proxy_send_timeout",

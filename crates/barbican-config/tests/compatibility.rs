@@ -160,6 +160,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             "proxy_redirect",
             "proxy_send_timeout",
             "proxy_set_header",
+            "proxy_temp_path",
             "recursive_error_pages",
             "return",
             "root",

@@ -10,10 +10,10 @@ use std::{
     sync::{Arc, Mutex},
     task::{Context, Poll},
 };
-use tokio::{
-    sync::{mpsc, watch},
-    task::JoinHandle,
-};
+use tokio::sync::watch;
+mod buffered;
+pub(crate) mod spool;
+use buffered::Buffered;
 
 struct Reader {
     transfer: Transfer,
@@ -30,55 +30,6 @@ impl Reader {
     async fn next(mut self) -> (Self, Result<Bytes, ProxyError>) {
         let bytes = self.transfer.read_available().await;
         (self, bytes)
-    }
-}
-
-/// Reserve a queue slot before reading another origin batch. A blocked downstream
-/// therefore bounds both queued data and ongoing reads.
-async fn fill(mut reader: Reader, size: usize, queue: mpsc::Sender<Message>) {
-    while let Ok(slot) = queue.reserve().await {
-        match reader.transfer.read(size).await {
-            Ok(bytes) if reader.transfer.finished() => {
-                reader.finish();
-                if bytes.is_empty() {
-                    slot.send(Message::End);
-                } else {
-                    slot.send(Message::Data(bytes));
-                    let _ = queue.send(Message::End).await;
-                }
-                return;
-            }
-            Ok(bytes) => {
-                slot.send(Message::Data(bytes));
-            }
-            Err(error) => {
-                let prefix = reader.transfer.interrupted_prefix();
-                if prefix.is_empty() {
-                    slot.send(Message::Error(error));
-                } else {
-                    slot.send(Message::Data(prefix));
-                    let _ = queue.send(Message::Error(error)).await;
-                }
-                return;
-            }
-        }
-    }
-}
-
-enum Message {
-    Data(Bytes),
-    Error(ProxyError),
-    End,
-}
-
-struct Buffered {
-    queue: mpsc::Receiver<Message>,
-    task: JoinHandle<()>,
-}
-
-impl Drop for Buffered {
-    fn drop(&mut self) {
-        self.task.abort();
     }
 }
 
@@ -112,16 +63,11 @@ impl Stream {
         }
         let result = match &mut self.source {
             Source::Pull(next) => poll_origin(next, cx),
-            Source::Buffered(buffered) => buffered.queue.poll_recv(cx).map(|event| match event {
-                Some(Message::End) => None,
-                Some(Message::Data(bytes)) => Some(Ok(bytes)),
-                Some(Message::Error(error)) => Some(Err(io::Error::other(error))),
-                None => Some(Err(io::Error::other(
-                    "origin reader stopped before completion",
-                ))),
-            }),
+            Source::Buffered(buffered) => buffered.poll(cx),
         };
-        self.waiting(result.is_pending());
+        self.waiting(
+            result.is_pending() && !matches!(&self.source, Source::Buffered(b) if b.reading_file()),
+        );
         result
     }
 }
@@ -171,6 +117,7 @@ pub(super) async fn prepare(
     response: Response<Transfer>,
     peer: Option<Lease>,
     pass: &barbican_config::ProxyPass,
+    spool: Option<spool::Spool>,
     clock: Option<watch::Sender<bool>>,
 ) -> Result<StaticResponse, ProxyError> {
     let (parts, transfer) = response.into_parts();
@@ -196,11 +143,7 @@ pub(super) async fn prepare(
     let stream = Stream {
         first: (!first.is_empty()).then_some(first),
         source: if buffered {
-            let (send, queue) = mpsc::channel(pass.buffers.count);
-            Source::Buffered(Buffered {
-                queue,
-                task: tokio::spawn(fill(reader, pass.buffers.size, send)),
-            })
+            Source::Buffered(Buffered::new(reader, pass.buffers, spool))
         } else {
             Source::Pull(Some(Box::pin(reader.next())))
         },

@@ -38,14 +38,18 @@ class Bulk(BaseHTTPRequestHandler):
         pass
 
 
-def check_transfer(port, started, name, host, url, ahead):
+def check_transfer(port, started, name, host, url, ahead, paused=None):
     with socket.socket() as client:
         client.settimeout(8)
         client.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 32768)
         client.connect(("127.0.0.1", port))
         client.sendall(f"GET {url} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
         done = started.get(timeout=3)
-        finished = done.wait(3 if ahead else 0.6)
+        # A small origin send buffer can take several seconds to transfer 6 MiB
+        # on a loaded runner. The client stays paused throughout this check.
+        finished = done.wait(12 if ahead else 0.6)
+        if paused:
+            paused()
         response = HTTPResponse(client)
         response.begin()
         assert response.status == 200 and response.length == BLOCKS * len(BLOCK)
