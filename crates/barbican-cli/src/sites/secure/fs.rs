@@ -78,7 +78,7 @@ impl<'a> Transaction<'a> {
                     return Err("site no longer manages this ACME key".into());
                 }
             }
-            if applying && !objects.changes(name)?.is_empty() {
+            if applying && !objects.changes(&req.state, name)?.is_empty() {
                 return Err("site has new permissions to manage; undo fs then reapply to review the complete set".into());
             }
             if !applying {
@@ -91,7 +91,7 @@ impl<'a> Transaction<'a> {
             }
         } else if applying {
             let objects = site_objects(req, opts, path, original, name)?;
-            let changes = objects.changes(name)?;
+            let changes = objects.changes(&req.state, name)?;
             if !changes.is_empty() {
                 check_neighbors(opts, name, objects.neighbors, &changes)?;
                 self.permissions.extend(changes);
@@ -106,6 +106,8 @@ impl<'a> Transaction<'a> {
 #[derive(Default)]
 struct SiteObjects {
     roots: BTreeSet<PathBuf>,
+    document_roots: BTreeSet<PathBuf>,
+    php: bool,
     keys: BTreeMap<PathBuf, u32>,
     neighbors: BTreeSet<PathBuf>,
 }
@@ -124,13 +126,22 @@ fn site_objects(
     let doc = crate::sites::edit::candidate_document(opts, path, original, &link)?;
     let config = crate::sites::protect_document(&doc, opts, &req.state, None)?;
     let mut objects = SiteObjects::default();
-    config.visit_content_roots(|source, root| {
-        let roots = if source == path {
-            &mut objects.roots
-        } else {
-            &mut objects.neighbors
+    config.visit_file_policies(|source, policy| {
+        if source == path {
+            objects.php |= policy.fastcgi.is_some();
+        }
+        let Some(root) = &policy.root else {
+            return;
         };
-        roots.insert(root.components().collect::<PathBuf>());
+        let root: PathBuf = root.components().collect();
+        if source == path {
+            if policy.alias.is_none() {
+                objects.document_roots.insert(root.clone());
+            }
+            objects.roots.insert(root);
+        } else {
+            objects.neighbors.insert(root);
+        }
     });
     let mut pairs = BTreeSet::new();
     config.visit_tls_identities(|source, id| {
@@ -151,9 +162,20 @@ fn site_objects(
 }
 
 impl SiteObjects {
-    fn changes(&self, name: &str) -> Result<Vec<PermissionChange>> {
-        let mut changes = Vec::new();
+    fn changes(&self, state: &Path, name: &str) -> Result<Vec<PermissionChange>> {
+        let profile =
+            barbican_admin::fs_profile::plan(state, name, &self.document_roots, self.php)?;
+        let profiled = profile.is_some();
+        let mut changes = profile.unwrap_or_default();
         for root in &self.roots {
+            if profiled
+                && self
+                    .document_roots
+                    .iter()
+                    .any(|base| root.starts_with(base))
+            {
+                continue;
+            }
             changes.extend(PermissionChange::restrict(name, root, 0o022)?);
         }
         for (key, &owner) in &self.keys {

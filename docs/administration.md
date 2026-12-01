@@ -432,6 +432,42 @@ to find the pending ID and `rollback ID --dry-run` to inspect recovery.
 Supply the real directory path when a parent is a symbolic link. Filesystems
 must expose creation time. [v3 history](adr/035-permission-transactions.md)
 
+### Declare PHP-FPM writable directories
+
+The optional file `STATE_DIR/fs-profiles/DOMAIN.json` declares a local pool
+account and the subtrees that need writes. The administrator provisions this
+file with mode `0600` under a private `0700` directory. The state directory,
+profile directory and file belong to the account running the administration
+command. The domain is the managed site filename. For example, the profile
+for a WordPress pool running as `www-data` could contain:
+
+```json
+{
+  "version": 1,
+  "pool_user": "www-data",
+  "writable": ["/srv/wordpress/wp-content/uploads"]
+}
+```
+
+Set `pool_user` to the actual PHP-FPM worker account. Preview with
+`barbican secure DOMAIN --only fs --dry-run` and apply with `--yes`.
+Each exception must be an existing absolute directory strictly below an
+effective document root of this site. Its Unix mode must permit the pool to
+write and search, with the other-write bit clear. The pool must be able to
+traverse the parents inside that root. Exceptions preserve the complete
+subtree. An empty list protects the entire tree. Configure locations outside
+the document root separately, such as a Laravel project's private storage.
+
+Outside the exceptions, the command removes group and other write from
+directories. A directory owned by the pool, a regular file owned by or
+mode-writable to the pool, a symlink, a special file, or a mount crossing
+stops planning. Correct ownership or review the declaration before applying.
+The check uses Unix mode bits and the account's local groups. Review extended
+ACLs and any group overrides in the FPM pool separately. The walk is bounded
+to 65,536 entries, 8,192 directories and 64 levels. The v3 transaction limit
+also applies. Selective undo and transaction rollback restore directory
+metadata and preserve the operator's profile.
+
 ### Remaining profile scope
 
 The implemented standalone measures are described above. The roadmap also calls

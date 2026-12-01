@@ -355,6 +355,14 @@ remained eligible. Tests also cover a PHP front controller and HTTP/2 uploads
 without a Content-Length field.
 [Connection limits](../tests/compat/http_connection_limits.py)
 
+A private PHP-FPM filesystem profile declares the pool account and writable
+subtrees per managed site. Directory repairs use the v3 journal. Validation
+rejects paths outside that site's roots and refuses an unexpected replacement
+at rollback. On Debian 13 ARM64 a PHP-FPM 8.4 worker created a file in its
+declared uploads directory and was denied the same write in the application
+directory. The public TLS gate awaits a dedicated IP for the test subdomain
+on the shared hosting server. [PHP pool permissions](../tests/admin/php_writable.py)
+
 Phase 6 remains open for authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

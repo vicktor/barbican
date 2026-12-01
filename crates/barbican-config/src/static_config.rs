@@ -129,11 +129,18 @@ impl StaticConfig {
 
     /// Visit effective content roots and alias bases with the source file of their virtual server.
     pub fn visit_content_roots(&self, mut visit: impl FnMut(&Path, &Path)) {
+        self.visit_file_policies(|source, policy| {
+            if let Some(root) = policy.root.as_deref() {
+                visit(source, root);
+            }
+        });
+    }
+
+    /// Visit the effective serving policies and the source of each virtual server.
+    pub fn visit_file_policies(&self, mut visit: impl FnMut(&Path, &StaticFiles)) {
         for (scopes, source) in &self.server_sources {
             for policy in &self.files[scopes.clone()] {
-                if let Some(root) = policy.root.as_deref() {
-                    visit(source, root);
-                }
+                visit(source, policy);
             }
         }
     }

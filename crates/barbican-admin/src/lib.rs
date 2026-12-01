@@ -1,6 +1,7 @@
 //! Versioned configuration transaction history.
 #![forbid(unsafe_code)]
 
+pub mod fs_profile;
 mod image;
 mod journal;
 mod permissions;

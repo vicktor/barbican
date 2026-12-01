@@ -104,6 +104,10 @@ fn open_target(path: &Path, kind: Kind) -> Result<File, Error> {
     Ok(fd)
 }
 
+pub(super) fn content_directory(path: &Path) -> Result<File, Error> {
+    open_target(path, Kind::Directory)
+}
+
 impl PermissionChange {
     /// Plan removal of selected write bits without changing directory contents or ownership.
     ///
@@ -115,12 +119,21 @@ impl PermissionChange {
         }
         let site = crate::sites::name(site)?;
         let fd = open_target(path, Kind::Directory)?;
-        let before = Metadata::read(&fd, Kind::Directory)?;
+        Self::restrict_directory(&site, path, &fd, write_bits)
+    }
+
+    pub(super) fn restrict_directory(
+        site: &str,
+        path: &Path,
+        fd: &File,
+        write_bits: u32,
+    ) -> Result<Option<Self>, Error> {
+        let before = Metadata::read(fd, Kind::Directory)?;
         let mut after = before.clone();
         after.mode &= !write_bits;
         Ok((before != after).then(|| Self {
             kind: Kind::Directory,
-            site,
+            site: site.to_owned(),
             path: path.as_os_str().as_bytes().to_vec(),
             before,
             after,
