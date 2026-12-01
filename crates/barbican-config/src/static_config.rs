@@ -193,6 +193,8 @@ pub struct StaticFiles {
     pub address_access: Option<Arc<crate::AddressAccess>>,
     /// Effective immediate rate limit.
     pub limit_req: Option<crate::LimitReq>,
+    /// Ordered security response headers in this scope.
+    pub response_headers: Option<Arc<Vec<crate::ResponseHeader>>>,
     /// Precompressed file selection.
     pub gzip_static: crate::GzipStatic,
     /// Advertise available gzip representations to shared caches.
@@ -817,6 +819,7 @@ fn compile_locations(
         ));
     }
     files.push(StaticFiles {
+        response_headers: effective.response_headers.clone(),
         address_access: effective.address_access.clone(),
         limit_req: effective.limit_req,
         expires: effective.expires.unwrap_or_default(),
@@ -924,7 +927,7 @@ fn settings(
                 files.gateway.set(node, location.is_some(), &state.maps)?;
             } else if matches!(
                 node.name.value.as_slice(),
-                b"expires" | b"gzip_static" | b"gzip_vary"
+                b"expires" | b"gzip_static" | b"gzip_vary" | b"add_header"
             ) {
                 files.static_policy(node)?;
             } else if matches!(node.name.value.as_slice(), b"allow" | b"deny") {
@@ -1038,6 +1041,7 @@ fn log_path(node: &Directive, prefix: &Path) -> Result<Option<PathBuf>, ConfigEr
 
 #[derive(Default)]
 struct FileSettings {
+    response_headers: Option<Arc<Vec<crate::ResponseHeader>>>,
     address_access: Option<Arc<crate::AddressAccess>>,
     limit_req: Option<crate::LimitReq>,
     expires: Option<crate::Expires>,
@@ -1152,6 +1156,9 @@ impl FileSettings {
 
     fn inherit(self, parent: &Self) -> Self {
         Self {
+            response_headers: self
+                .response_headers
+                .or_else(|| parent.response_headers.clone()),
             address_access: self
                 .address_access
                 .or_else(|| parent.address_access.clone()),
@@ -1316,6 +1323,7 @@ impl FileSettings {
 
     fn static_policy(&mut self, node: &Directive) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
+            b"add_header" => crate::ResponseHeader::add(&mut self.response_headers, node),
             b"expires" => set_once(
                 &mut self.expires,
                 crate::Expires::parse(node, argument(node)?)?,

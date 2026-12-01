@@ -591,6 +591,10 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "Return 403 for a matching client address. Scope-local allow or deny rules replace the inherited list.",
     ),
     (
+        "add_header",
+        "Literal security response fields, optional always, repeated fields and standard http/server/location inheritance.",
+    ),
+    (
         "limit_req_zone",
         "HTTP context, binary remote address key, bounded named zones, literal rates in requests per second or minute.",
     ),
@@ -704,4 +708,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format auth_basic auth_basic_user_file limit_conn_zone limit_conn stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_sandbox barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format auth_basic auth_basic_user_file limit_conn_zone limit_conn stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_sandbox barbican_security_headers barbican_connect_allow";

@@ -138,6 +138,7 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
             .collect::<Vec<_>>(),
         [
             "access_log",
+            "add_header",
             "alias",
             "allow",
             "barbican_acme",

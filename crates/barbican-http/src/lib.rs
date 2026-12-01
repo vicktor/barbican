@@ -776,20 +776,25 @@ async fn handle(
         }
         Err(status) => {
             let mut response = empty(status);
-            if site.logs.needs_scope
-                && let Ok(authority) = request_authority(&request)
-            {
-                let host = normalized_host(&site.routes, authority.as_ref());
-                let uri = request.uri().clone();
-                let default = site.routes.listener().default_files();
-                let scope = tokio::task::spawn_blocking(move || {
-                    let mut id = default;
-                    let _ = site.routes.resolve(&host, uri.path(), &mut id);
-                    id
-                })
-                .await
-                .unwrap_or(default);
-                response.extensions_mut().insert(LogScope(scope));
+            let fields = site.routes.config.files();
+            if site.logs.needs_scope || fields.iter().any(|f| f.response_headers.is_some()) {
+                let mut scope = site.routes.listener().default_files();
+                if let Ok(authority) = request_authority(&request) {
+                    let host = normalized_host(&site.routes, authority.as_ref());
+                    let uri = request.uri().clone();
+                    let routes = site.routes.clone();
+                    scope = tokio::task::spawn_blocking(move || {
+                        let mut id = scope;
+                        let _ = routes.resolve(&host, uri.path(), &mut id);
+                        id
+                    })
+                    .await
+                    .unwrap_or(scope);
+                }
+                static_policy::response_headers(&fields[scope], &mut response);
+                if site.logs.needs_scope {
+                    response.extensions_mut().insert(LogScope(scope));
+                }
             }
             if status == StatusCode::METHOD_NOT_ALLOWED {
                 response
@@ -1022,7 +1027,7 @@ async fn read_response(
         };
         (outcome, scope, issues) = result;
     };
-    static_policy::expires(site.routes.config.files()[scope].expires, &mut response);
+    static_policy::response_headers(&site.routes.config.files()[scope], &mut response);
     if !issues.0.is_empty() {
         response.extensions_mut().insert(issues);
     }

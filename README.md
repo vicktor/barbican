@@ -30,6 +30,8 @@ A running Barbican daemon can create any of the seven site types with HTTPS in o
 
 Use `allow` and `deny` to restrict HTTP content by client IPv4 or IPv6 address. Barbican matched nginx on 17 access decisions and 32 concurrent requests mixing allowed and denied clients. [Address-based access](docs/configuration.md#allow-or-deny-http-clients-by-address)
 
+The `add_header` directive supports literal security headers such as CSP Report-Only, HSTS and Referrer-Policy. The nginx comparison covers inheritance, repeated fields and `always` on errors. [Security response headers](docs/configuration.md#add-security-response-headers)
+
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
 and keyed `hash` with optional consistent placement. Peer settings include
 `max_conns`, `down` and `backup` for the supported algorithms. With weights 3:1 both daemons chose the same peer for every request,

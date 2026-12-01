@@ -999,3 +999,23 @@ The check uses the effective client address after trusted real-IP processing.
 A matching denial returns 403 before content lookup. A rewrite-phase `return`
 finishes earlier, as it does in nginx. This implementation covers TCP HTTP
 listeners. [Differential test](../tests/compat/http_access.py)
+
+### Add security response headers
+
+Use `add_header NAME VALUE [always];` with literal security fields in HTTP,
+server or location scope. Supported names include HSTS, CSP and CSP Report-Only,
+X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy,
+Cross-Origin-Opener-Policy, Cross-Origin-Embedder-Policy,
+Cross-Origin-Resource-Policy and Reporting-Endpoints. Each scope admits up to
+64 declarations and 32 KiB of field names and values. Any local declaration
+replaces the inherited list. An empty value suppresses its field.
+
+```nginx
+add_header X-Content-Type-Options nosniff always;
+add_header Referrer-Policy strict-origin-when-cross-origin always;
+```
+
+The standard eligible response codes are 200, 201, 204, 206, 301, 302, 303,
+304, 307 and 308. Use `always` to include errors. An internal error-page
+redirect selects its final location's header policy. Repeated CSP declarations
+remain separate fields. [Header differential](../tests/compat/security_headers.py)

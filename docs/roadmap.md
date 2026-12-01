@@ -254,9 +254,10 @@ v1 history remain supported. [Phase 5 acceptance](validation.md#phase-5-acceptan
 
 Ordered IPv4 and IPv6 access rules passed the nginx differential for first
 match, scope inheritance, trusted real-IP selection, IPv4-mapped IPv6, rewrite
-returns and mixed traffic. Phase 6 remains open for connection limits,
-authentication, service isolation, security headers and the administration
-commands. [HTTP access test](../tests/compat/http_access.py)
+returns and mixed traffic. Eleven security response-header comparisons covered
+inheritance, duplicate CSP, internal error pages, conditional and range responses.
+Phase 6 remains open for connection limits, authentication, service isolation
+and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 
 ## Release requirements
 

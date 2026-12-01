@@ -141,15 +141,27 @@ impl Files {
     }
 }
 
-pub(super) fn expires(policy: Expires, response: &mut StaticResponse) {
-    if policy == Expires::Off
-        || !matches!(
-            response.status().as_u16(),
-            200 | 201 | 204 | 206 | 301 | 302 | 303 | 304 | 307 | 308
-        )
-    {
-        return;
+pub(super) fn response_headers(config: &StaticFiles, response: &mut StaticResponse) {
+    let eligible = matches!(
+        response.status().as_u16(),
+        200 | 201 | 204 | 206 | 301 | 302 | 303 | 304 | 307 | 308
+    );
+    if eligible && config.expires != Expires::Off {
+        expires(config.expires, response);
     }
+    if let Some(fields) = &config.response_headers {
+        for field in fields
+            .iter()
+            .filter(|h| (eligible || h.always) && !h.value.is_empty())
+        {
+            response
+                .headers_mut()
+                .append(field.name.clone(), field.value.clone());
+        }
+    }
+}
+
+fn expires(policy: Expires, response: &mut StaticResponse) {
     let (date, cache) = match policy {
         Expires::Off => return,
         Expires::Epoch => (

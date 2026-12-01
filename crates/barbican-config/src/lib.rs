@@ -5,6 +5,8 @@
 #![forbid(unsafe_code)]
 
 mod access;
+mod response_header;
+pub use response_header::ResponseHeader;
 mod alias;
 mod ast;
 mod cidr;

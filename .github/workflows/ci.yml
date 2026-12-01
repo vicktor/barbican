@@ -204,6 +204,7 @@ jobs:
             exec setpriv --reuid="$1" --regid="$2" --clear-groups python3 tests/compat/proxy_send_time.py --nginx "$3" --barbican "$4"
           ' sh "$(id -u)" "$(id -g)" "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" "$PWD/target/debug/barbican"
       - run: python3 tests/compat/proxy_protocol.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
+      - run: python3 tests/compat/security_headers.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/http_access.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/real_ip.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/http_rewrite.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"

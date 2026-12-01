@@ -9,7 +9,7 @@ Startup always validates the complete serving configuration.
 | Directive | Semantic status | Scope / alternative |
 | --- | --- | --- |
 | `access_log` | Supported within the stated scope | Static regular file paths, combined format (also the default), multiple destinations and off in http, server and location. The final location selects the destinations. |
-| `add_header` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `add_header` | Supported within the stated scope | Literal security response fields, optional always, repeated fields and standard http/server/location inheritance. |
 | `alias` | Supported within the stated scope | Replaces a matched prefix or the full URI in a regex location. Numbered and named location captures can follow a fixed directory prefix. |
 | `allow` | Supported within the stated scope | Ordered IPv4, IPv6, CIDR and all address rules in http, server and location; evaluated after real-IP selection. |
 | `auth_basic` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
