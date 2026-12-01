@@ -555,6 +555,22 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "Name-based virtual servers grouped by listen address and port. Inside an upstream, numeric TCP peers support weight, max_conns, max_fails, fail_timeout, backup and down.",
     ),
     (
+        "fastcgi_pass",
+        "Local PHP-FPM over an absolute Unix socket or numeric loopback TCP endpoint in a location, with an explicit document root and validated SCRIPT_FILENAME.",
+    ),
+    (
+        "fastcgi_param",
+        "Inherited CGI parameters, standard fastcgi.conf/fastcgi_params, request expressions and if_not_empty. PHP settings belong in the FPM pool.",
+    ),
+    (
+        "fastcgi_index",
+        "One literal .php index appended to a directory URI in a FastCGI location.",
+    ),
+    (
+        "fastcgi_split_path_info",
+        "The Debian PHP split expression, including the saved PATH_INFO pattern in snippets/fastcgi-php.conf.",
+    ),
+    (
         "ssl_ciphers",
         "Explicit colon-separated TLS 1.2 ECDHE RSA/ECDSA AES-GCM and ChaCha20-Poly1305 suite names, inherited from http or overridden per server.",
     ),
@@ -640,4 +656,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn stub_status proxy_cache* proxy_ssl_* fastcgi_pass fastcgi_param fastcgi_index fastcgi_split_path_info fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_sandbox barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_sandbox barbican_security_headers barbican_connect_allow";

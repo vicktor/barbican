@@ -130,3 +130,7 @@
 - Deploy certificates through the authenticated control socket, validate the running leaf, and roll back failed deployments. Bootstrap a stopped daemon with a temporary HTTP-01 listener and verify the resulting local site.
 - Import Certbot webroot and nginx lineages without changing their source. Supply a portable TLS profile for Certbot’s nginx installer. Schedule native renewals through the daemon or the packaged timer.
 - Verify public staging issuance, linked replacement and both revocations in GitHub Actions. [Phase 4 acceptance](docs/validation.md#phase-4-acceptance)
+
+### Phase 5 — application protocols and sites
+
+- Serve local PHP-FPM pools over FastCGI using Unix sockets or loopback TCP, with Debian PHP parameters, PATH_INFO and front-controller routing. [Example](docs/configuration.md#serve-php-directly-with-php-fpm) · [nginx comparison](docs/validation.md#direct-php-fpm)

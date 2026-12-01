@@ -7,6 +7,7 @@ mod admin_control;
 mod diagnostics;
 mod error_page;
 mod exchange;
+mod fastcgi;
 mod hash_ring;
 mod http2;
 mod lifecycle;
@@ -182,7 +183,7 @@ async fn accept_connections(
         let draining = draining.clone();
         tokio::spawn(async move {
             let _connection = permit;
-            serve_connection(stream, site, peer.ip(), draining).await;
+            serve_connection(stream, site, peer, draining).await;
         });
     }
 }
@@ -218,7 +219,7 @@ struct TlsPeer {
 async fn serve_connection(
     mut stream: TcpStream,
     site: Arc<Site>,
-    peer: IpAddr,
+    peer: std::net::SocketAddr,
     draining: watch::Receiver<()>,
 ) {
     let mut pending = Vec::with_capacity(1024);
@@ -274,21 +275,44 @@ async fn serve_connection(
     }
 }
 
-async fn serve_requests(
-    stream: &mut impl Transport,
-    site: Arc<Site>,
-    peer: IpAddr,
-    mut draining: watch::Receiver<()>,
-    mut pending: Vec<u8>,
-    metadata: Option<Arc<proxy_protocol::Addresses>>,
-    tls_peer: Option<TlsPeer>,
-) {
+fn http1_builder() -> http1::Builder {
     let mut http = http1::Builder::new();
     http.half_close(true)
         .timer(TokioTimer::new())
         .header_read_timeout(HEAD_TIMEOUT)
         .max_headers(MAX_HEADERS)
         .max_buf_size(MAX_HEAD_BYTES);
+    http
+}
+
+fn attach_connection(
+    extensions: &mut hyper::http::Extensions,
+    tls: Option<&TlsPeer>,
+    metadata: Option<&Arc<proxy_protocol::Addresses>>,
+    timing: Option<&exchange::Timing>,
+) {
+    if let Some(client) = tls {
+        extensions.insert(client.clone());
+    }
+    if let Some(value) = metadata {
+        extensions.insert(Arc::clone(value));
+    }
+    if let Some(timing) = timing {
+        timing.attach(extensions);
+    }
+}
+
+async fn serve_requests(
+    stream: &mut impl Transport,
+    site: Arc<Site>,
+    transport_peer: std::net::SocketAddr,
+    mut draining: watch::Receiver<()>,
+    mut pending: Vec<u8>,
+    metadata: Option<Arc<proxy_protocol::Addresses>>,
+    tls_peer: Option<TlsPeer>,
+) {
+    let peer = transport_peer.ip();
+    let http = http1_builder();
     let scope = AtomicUsize::new(site.routes.listener().default_files());
     for number in 1..=MAX_REQUESTS {
         if number > 1 && draining.has_changed().unwrap_or(true) {
@@ -325,18 +349,22 @@ async fn serve_requests(
         let mut reply = Reply::new(&site, peer);
         scope.store(site.routes.listener().default_files(), Ordering::Relaxed);
         let mut sent = access::Sent::default();
-        let timing = site.routes.has_proxy.then(exchange::Timing::new);
+        let timing = site.routes.has_gateway.then(exchange::Timing::new);
         let service = service_fn(|mut request: Request<Incoming>| {
-            if let Some(client) = &tls_peer {
-                request.extensions_mut().insert(client.clone());
-            }
-            if let Some(value) = &metadata {
-                request.extensions_mut().insert(Arc::clone(value));
-            }
-            if let Some(timing) = &timing {
-                timing.attach(request.extensions_mut());
-            }
-            reply.serve(request, &site, peer, head, &scope, number < MAX_REQUESTS)
+            attach_connection(
+                request.extensions_mut(),
+                tls_peer.as_ref(),
+                metadata.as_ref(),
+                timing.as_ref(),
+            );
+            reply.serve(
+                request,
+                &site,
+                transport_peer,
+                head,
+                &scope,
+                number < MAX_REQUESTS,
+            )
         });
         let send_response = async {
             let admission = site.responses.acquire().await.map_err(io::Error::other)?;
@@ -426,13 +454,15 @@ impl Reply {
         &self,
         mut request: Request<Incoming>,
         site: &Arc<Site>,
-        peer: IpAddr,
+        address: std::net::SocketAddr,
         head: &[u8],
         scope: &AtomicUsize,
         within_budget: bool,
     ) -> io::Result<Response<exchange::WireBody>> {
-        if site.routes.has_proxy || site.routes.rewrites == routing::RewriteMode::ByRequest {
+        let peer = address.ip();
+        if site.routes.has_gateway || site.routes.rewrites == routing::RewriteMode::ByRequest {
             request.extensions_mut().insert(peer);
+            request.extensions_mut().insert(address);
         }
         if let Some(identity) = &self.identity {
             request.extensions_mut().insert(identity.clone());
@@ -486,7 +516,7 @@ async fn framed_request(
     let read = read_request_head(stream, pending, draining, first);
     let status = match timeout(HEAD_TIMEOUT, read).await {
         Ok(Ok(Some((end, length)))) => {
-            let length = if site.routes.has_proxy { length } else { 0 };
+            let length = if site.routes.has_gateway { length } else { 0 };
             if length <= barbican_proxy::MAX_BODY {
                 return Some((end, length));
             }
@@ -705,8 +735,8 @@ async fn handle(
                     .is_some_and(|h| h.as_bytes().iter().any(|&b| b != b'0'))
                     || (parts.version == Version::HTTP_2
                         && !hyper::body::Body::is_end_stream(&incoming));
-                if body_expected && (site.routes.has_proxy || parts.version == Version::HTTP_2) {
-                    if !site.routes.has_proxy {
+                if body_expected && (site.routes.has_gateway || parts.version == Version::HTTP_2) {
+                    if !site.routes.has_gateway {
                         return empty(StatusCode::BAD_REQUEST);
                     }
                     match Limited::new(incoming, barbican_proxy::MAX_BODY)
@@ -849,12 +879,12 @@ fn validate_request(
         check_client_auth(peer, routes, authority.as_ref())?;
     }
     if routes.rewrites == routing::RewriteMode::None
-        && !routes.has_proxy
+        && !routes.has_gateway
         && !matches!(*request.method(), Method::GET | Method::HEAD)
     {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
-    if !routes.has_proxy
+    if !routes.has_gateway
         && request
             .headers()
             .get(CONTENT_LENGTH)
@@ -876,7 +906,7 @@ async fn serve_file(
     site: Arc<Site>,
     host: String,
 ) -> StaticResponse {
-    if !site.routes.has_proxy
+    if !site.routes.has_gateway
         && !site.routes.has_real_ip
         && site.routes.rewrites != routing::RewriteMode::ByRequest
         && parts.method == Method::GET
@@ -900,6 +930,7 @@ async fn read_response(
     host: String,
     group: Option<(Arc<tokio::sync::OnceCell<StaticResponse>>, Option<String>)>,
 ) -> StaticResponse {
+    let origin = parts.extensions.get::<watch::Sender<bool>>().cloned();
     // Let runnable GETs join before the blocking worker seals this disk read.
     // The Debian comparison found a sustained gain on x86-64.
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -948,16 +979,11 @@ async fn read_response(
             Ok(response) => break response,
             Err(upstream) => upstream,
         };
-        let origin = upstream
-            .parts
-            .extensions
-            .get::<watch::Sender<bool>>()
-            .cloned();
         if let Some(tx) = &origin {
             tx.send_replace(true);
         }
         let (response, resume) = upstream.execute(&site, scope).await;
-        if let Some(tx) = origin {
+        if let Some(tx) = &origin {
             tx.send_replace(false);
         }
         let Some(resume) = resume else {

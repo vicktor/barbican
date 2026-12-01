@@ -142,9 +142,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: ./.github/actions/routing-pcre2
       - run: rustup show active-toolchain
-      - run: sudo apt-get update && sudo apt-get install -y iproute2 libpcre2-dev libssl-dev zlib1g-dev
+      - run: sudo apt-get update && sudo apt-get install -y iproute2 libpcre2-dev libssl-dev zlib1g-dev php8.3-fpm
       - run: sh scripts/build-nginx-reference.sh "$RUNNER_TEMP/nginx-reference" > "$RUNNER_TEMP/nginx-build.log" 2>&1
       - run: cargo build --locked --bin barbican
+      - name: Compare direct PHP-FPM over Unix sockets and TCP with nginx
+        run: python3 tests/compat/php_fpm.py --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/tls_sni.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/tls_ciphers.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/compat/tls_sessions.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"

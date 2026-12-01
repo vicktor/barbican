@@ -14,7 +14,7 @@ addresses and configurable upstream HTTP/1.0 or HTTP/1.1. The nginx comparison c
 request header overrides, response filtering, duplicate cookies, frontend keep-alive, redirect rewriting, origin error interception and configured gateway error pages. [Configuration example](docs/configuration.md#literal-http-reverse-proxy) ·
 [Proxy verification](docs/validation.md#http-reverse-proxy-reference)
 
-A single Barbican process can listen on several loopback ports and proxy each one to an existing PHP site's HTTP server. The macOS check exercised GET and POST through nginx to PHP-FPM. Direct FastCGI support is scheduled for phase 5. [Two-port PHP example](docs/configuration.md#proxy-a-php-site-on-two-ports)
+Barbican serves PHP directly through a local PHP-FPM pool. Use an absolute Unix socket or a numeric loopback TCP address in `fastcgi_pass`. The included example runs on port 18083. Tests compare GET, HEAD, binary POST, front-controller routing and HTTP/2 against nginx using the same PHP scripts and pool. [Run the PHP example](docs/configuration.md#serve-php-directly-with-php-fpm) · [Verification](docs/validation.md#direct-php-fpm)
 
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,
 and keyed `hash` with optional consistent placement. Peer settings include

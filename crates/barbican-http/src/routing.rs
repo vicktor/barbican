@@ -14,7 +14,7 @@ pub(super) struct Routes {
     files: Arc<[Option<Files>]>,
     pub(super) rewrites: RewriteMode,
     pub(super) has_real_ip: bool,
-    pub(super) has_proxy: bool,
+    pub(super) has_gateway: bool,
     pub(super) root_count: usize,
     pub(super) temp_dirs: Arc<HashMap<PathBuf, Arc<std::fs::File>>>,
     pub(super) pools: Arc<HashMap<String, Arc<super::pool::Pool>>>,
@@ -86,6 +86,11 @@ pub(super) enum Target {
     File(OpenedFile, HeaderValue),
     Directory(Vec<u8>, String),
     Return(super::StaticResponse),
+    Gateway(Dispatch),
+}
+
+pub(super) enum Dispatch {
+    Php(super::fastcgi::Request),
     Proxy(
         Arc<barbican_config::ProxyPass>,
         hyper::http::uri::PathAndQuery,
@@ -202,7 +207,10 @@ impl Routes {
         Ok(Self {
             rewrites: RewriteMode::for_config(&config),
             has_real_ip: config.files().iter().any(|f| f.real_ip.enabled()),
-            has_proxy: config.files().iter().any(|f| f.proxy_pass.is_some()),
+            has_gateway: config
+                .files()
+                .iter()
+                .any(|f| f.proxy_pass.is_some() || f.fastcgi.is_some()),
             endpoint: 0,
             config: Arc::new(config),
             files: files.into(),
@@ -224,7 +232,7 @@ impl Routes {
     }
 
     pub(super) fn needs_host(&self) -> bool {
-        self.has_proxy || self.rewrites != RewriteMode::None || self.listener().multiple_servers()
+        self.has_gateway || self.rewrites != RewriteMode::None || self.listener().multiple_servers()
     }
 
     pub(super) fn resolve(
@@ -240,7 +248,7 @@ impl Routes {
         *scope = server.files;
         let (path, proxy_only) = match RequestPath::parse(raw) {
             Ok(path) => (path, false),
-            Err(StaticError::Forbidden) if self.has_proxy => {
+            Err(StaticError::Forbidden) if self.has_gateway => {
                 (RequestPath::parse_proxy(raw).map_err(status)?, true)
             }
             Err(error) => return Err(status(error)),
@@ -290,6 +298,17 @@ impl Routes {
         if route.scope == server_scope {
             return Ok(Phase::Content);
         }
+        parts.extensions.remove::<super::fastcgi::PathInfo>();
+        if self.config.files()[route.scope]
+            .fastcgi
+            .as_ref()
+            .is_some_and(|p| p.split)
+        {
+            let uri = route.path.normalized();
+            parts.extensions.insert(super::fastcgi::PathInfo(
+                super::fastcgi::split(&uri, true).1.to_vec(),
+            ));
+        }
         from_scope(
             &self.config.maps,
             &self.config.files()[route.scope],
@@ -297,6 +316,33 @@ impl Routes {
             parts,
             forced,
         )
+    }
+
+    fn php_target(
+        &self,
+        pass: &Arc<barbican_config::FastcgiPass>,
+        route: &mut RouteState<'_>,
+        parts: &mut hyper::http::request::Parts,
+    ) -> Result<Target, StatusCode> {
+        let id = route.scope;
+        let config = &self.config.files()[id];
+        let files = self.files[id]
+            .as_ref()
+            .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+        let root = config
+            .root
+            .as_deref()
+            .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+        let request = super::fastcgi::prepare(
+            pass,
+            files,
+            root,
+            self.listener().listen,
+            &self.config.maps,
+            route,
+            parts,
+        )?;
+        Ok(Target::Gateway(Dispatch::Php(request)))
     }
 
     pub(super) fn lookup(
@@ -331,13 +377,20 @@ impl Routes {
             }
             if let Some(pass) = &config.proxy_pass {
                 let uri = super::proxy::target(pass, route, parts)?;
-                return Ok(Target::Proxy(Arc::clone(pass), uri));
+                return Ok(Target::Gateway(Dispatch::Proxy(Arc::clone(pass), uri)));
             }
-            if parts.extensions.get::<super::proxy::Payload>().is_some() {
-                return Err(StatusCode::BAD_REQUEST);
+            if let Some(pass) = &config.fastcgi {
+                return self.php_target(pass, route, parts);
             }
-            if !matches!(parts.method, hyper::Method::GET | hyper::Method::HEAD) {
-                return Err(StatusCode::METHOD_NOT_ALLOWED);
+            // POST may reach a gateway through try_files or an index redirect.
+            // Recheck the method and framing before serving any static file.
+            let static_error = static_request_error(parts);
+            if let Some(status) = static_error
+                && !(self.has_gateway
+                    && parts.method == hyper::Method::POST
+                    && (config.try_files.is_some() || path.directory()))
+            {
+                return Err(status);
             }
             let policy = self.files[id]
                 .as_ref()
@@ -348,7 +401,7 @@ impl Routes {
                 })? {
                     Choice::File(file, public) => {
                         *path = public;
-                        return Ok(Target::file(file, config));
+                        return static_error.map_or_else(|| Ok(Target::file(file, config)), Err);
                     }
                     Choice::Directory { public, local } => {
                         *path = public;
@@ -395,9 +448,19 @@ impl Routes {
                 return Ok(Target::directory(path, &route.query));
             }
             let file = file.map_err(|e| issues.lookup(config, id, path, e))?;
-            return Ok(Target::file(file, config));
+            return static_error.map_or_else(|| Ok(Target::file(file, config)), Err);
         }
         Err(StatusCode::INTERNAL_SERVER_ERROR)
+    }
+}
+
+fn static_request_error(parts: &hyper::http::request::Parts) -> Option<StatusCode> {
+    if parts.extensions.get::<super::proxy::Payload>().is_some() {
+        Some(StatusCode::BAD_REQUEST)
+    } else if matches!(parts.method, hyper::Method::GET | hyper::Method::HEAD) {
+        None
+    } else {
+        Some(StatusCode::METHOD_NOT_ALLOWED)
     }
 }
 

@@ -197,6 +197,8 @@ pub struct StaticFiles {
     pub recursive_error_pages: bool,
     /// Document root resolved against the configuration prefix.
     pub root: Option<PathBuf>,
+    /// Local PHP-FPM content handler.
+    pub fastcgi: Option<Arc<crate::FastcgiPass>>,
     /// Upstream HTTP content handler.
     pub proxy_pass: Option<Arc<crate::ProxyPass>>,
     /// Ordered assignments and conditional actions before the terminal return.
@@ -800,6 +802,7 @@ fn compile_locations(
         error_logs: effective.error_logs.clone().unwrap_or_default(),
         error_pages: effective.error_pages.clone().unwrap_or_default(),
         recursive_error_pages: effective.recursive_error_pages.unwrap_or(false),
+        fastcgi: effective.compiled_fastcgi(node)?,
         proxy_pass: effective.compiled_proxy(),
         rewrite_steps: effective.rewrite_steps.clone(),
         return_rule: effective.return_rule.clone(),
@@ -876,7 +879,18 @@ fn settings(
             continue;
         }
         if !skip.contains(&node.name.value.as_slice()) {
-            if node.name.value == b"return" {
+            if matches!(
+                node.name.value.as_slice(),
+                b"fastcgi_pass" | b"fastcgi_index" | b"fastcgi_split_path_info"
+            ) {
+                files.fastcgi_setting(node, location.is_some())?;
+            } else if node.name.value == b"fastcgi_param" {
+                crate::fastcgi::param(
+                    node,
+                    &state.maps,
+                    Arc::make_mut(files.fcgi_params.get_or_insert_with(Arc::default)),
+                )?;
+            } else if node.name.value == b"return" {
                 if skip.contains(&b"server".as_slice()) {
                     return Err(wrong_context(node));
                 }
@@ -898,7 +912,19 @@ fn settings(
                 if skip.contains(&b"server".as_slice()) {
                     return Err(wrong_context(node));
                 }
-                set_once(&mut files.try_files, crate::TryFiles::compile(node)?, node)?;
+                let script_check = matches!(node.arguments.as_slice(), [name, code] if code.value == b"=404" && (name.value == b"$fastcgi_script_name" || (name.value == b"$uri" && nodes.iter().any(|n| n.name.value == b"fastcgi_pass"))));
+                if files.fcgi_check.is_some() || files.try_files.is_some() {
+                    return Err(error(node, "specify try_files once per location"));
+                }
+                if script_check && node.children.is_none() {
+                    files.fcgi_check = Some(if node.arguments[0].value == b"$uri" {
+                        crate::ScriptCheck::Uri
+                    } else {
+                        crate::ScriptCheck::Script
+                    });
+                } else {
+                    set_once(&mut files.try_files, crate::TryFiles::compile(node)?, node)?;
+                }
             } else if node.name.value == b"error_log" {
                 let targets = files.error_logs.get_or_insert_with(Arc::default);
                 Arc::make_mut(targets).push(state.error_log(node, prefix)?);
@@ -970,6 +996,11 @@ struct FileSettings {
     error_logs: Option<Arc<Vec<crate::ErrorLog>>>,
     error_pages: Option<ErrorPages>,
     recursive_error_pages: Option<bool>,
+    fcgi_endpoint: Option<crate::FastcgiEndpoint>,
+    fcgi_params: Option<Arc<Vec<crate::FastcgiParam>>>,
+    fcgi_index: Option<String>,
+    fcgi_split: Option<bool>,
+    fcgi_check: Option<crate::ScriptCheck>,
     proxy_pass: Option<crate::ProxyPass>,
     proxy_set: Option<Arc<Vec<crate::ProxyHeader>>>,
     proxy_redirects: Option<Arc<Vec<crate::ProxyRedirect>>>,
@@ -1050,6 +1081,11 @@ impl FileSettings {
                 .proxy_redirects
                 .or_else(|| parent.proxy_redirects.clone())
                 .or_else(|| self.proxy_pass.as_ref().map(|p| Arc::clone(&p.redirects))),
+            fcgi_endpoint: self.fcgi_endpoint.or_else(|| parent.fcgi_endpoint.clone()),
+            fcgi_params: self.fcgi_params.or_else(|| parent.fcgi_params.clone()),
+            fcgi_index: self.fcgi_index.or_else(|| parent.fcgi_index.clone()),
+            fcgi_split: self.fcgi_split.or(parent.fcgi_split),
+            fcgi_check: self.fcgi_check,
             proxy_pass: self.proxy_pass,
             proxy_set: self.proxy_set.or_else(|| parent.proxy_set.clone()),
             proxy_buffers: self.proxy_buffers.or(parent.proxy_buffers),
@@ -1085,6 +1121,73 @@ impl FileSettings {
             default_type: self.default_type.or_else(|| parent.default_type.clone()),
             types: self.types.or_else(|| parent.types.clone()),
         }
+    }
+
+    fn fastcgi_setting(&mut self, node: &Directive, in_location: bool) -> Result<(), ConfigError> {
+        match node.name.value.as_slice() {
+            b"fastcgi_pass" if in_location => {
+                let endpoint = crate::FastcgiEndpoint::parse(node, argument(node)?)?;
+                set_once(&mut self.fcgi_endpoint, endpoint, node)
+            }
+            b"fastcgi_index" => {
+                let name = argument(node)?;
+                if !name.ends_with(b".php")
+                    || !name
+                        .iter()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+                {
+                    return Err(error(node, "use one literal PHP index filename"));
+                }
+                set_once(
+                    &mut self.fcgi_index,
+                    String::from_utf8_lossy(name).into_owned(),
+                    node,
+                )
+            }
+            b"fastcgi_split_path_info" => {
+                if argument(node)? != br"^(.+?\.php)(/.*)$" {
+                    return Err(error(
+                        node,
+                        "use the Debian PHP path-info expression with a PHP filename and trailing path capture",
+                    ));
+                }
+                set_once(&mut self.fcgi_split, true, node)
+            }
+            _ => Err(wrong_context(node)),
+        }
+    }
+
+    fn compiled_fastcgi(
+        &self,
+        node: &Directive,
+    ) -> Result<Option<Arc<crate::FastcgiPass>>, ConfigError> {
+        let Some(endpoint) = &self.fcgi_endpoint else {
+            if self.fcgi_check.is_some() {
+                return Err(error(
+                    node,
+                    "use the script-name existence check in a fastcgi_pass location",
+                ));
+            }
+            return Ok(None);
+        };
+        let params = self.fcgi_params.clone().unwrap_or_default();
+        if self.proxy_pass.is_some()
+            || self.alias.is_some()
+            || self.try_files.is_some()
+            || !params.iter().any(|p| p.name == b"SCRIPT_FILENAME")
+        {
+            return Err(error(
+                node,
+                "use an explicit root and SCRIPT_FILENAME $document_root$fastcgi_script_name with fastcgi_pass; use try_files $fastcgi_script_name =404 for a script check",
+            ));
+        }
+        Ok(Some(Arc::new(crate::FastcgiPass {
+            endpoint: endpoint.clone(),
+            params,
+            index: self.fcgi_index.clone(),
+            split: self.fcgi_split.unwrap_or(false),
+            check_script: self.fcgi_check,
+        })))
     }
 
     fn add_indexes(&mut self, node: &Directive) -> Result<(), ConfigError> {

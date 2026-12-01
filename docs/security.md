@@ -75,3 +75,20 @@ HTTP/2 is opt-in on dedicated TLS listeners. Each connection allows 16 concurren
 ### OCSP stapling
 
 Responses are bound to the leaf and its issuer, signed by the issuer or an authorized OCSP signer, and checked for freshness before use. Set `ssl_stapling_verify on;` and `ssl_trusted_certificate` to validate the server chain against an explicit trust bundle. An absolute `ssl_stapling_file` loads a DER response on startup or reload. Otherwise the first handshake starts a background HTTP request to the responder named in the leaf. The process permits eight simultaneous five-second fetches with a 64 KiB response limit. A failed refresh or expired proof leaves the handshake without a staple. An invalid configured response fails strict validation. The default is off.
+
+### PHP-FPM pools and script trees
+
+Place PHP scripts in an administrator-controlled document root. Barbican checks
+the normalized script beneath the open root without following symlinks before
+dispatch. PHP-FPM then opens the script by pathname in its own process. Both
+processes must see the same tree. Keep upload directories and all script path
+components outside the control of untrusted writers. Protect Unix sockets and
+their parent directories or restrict access to the loopback TCP pool. Use a
+separate unprivileged pool identity where sites have different owners.
+
+The client uses one connection per request and forwards only verified regular
+`.php` files. Incoming Proxy headers and header names with underscores are
+excluded from CGI header variables. Configure PHP settings in the pool.
+Barbican rejects `PHP_VALUE`, `PHP_ADMIN_VALUE` and `HTTP_PROXY` parameters.
+Malformed or oversized replies fail the exchange. FastCGI stderr stays out of
+the HTTP response. [Exchange limits](configuration.md#serve-php-directly-with-php-fpm)

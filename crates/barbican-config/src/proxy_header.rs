@@ -36,6 +36,8 @@ pub enum ProxyHeaderValue {
     Map(usize),
     /// Original client header selected with `$http_name`.
     Client(HeaderName),
+    /// PHP path suffix captured before `try_files`.
+    FastcgiPathInfo,
     /// Configured upstream authority in `$proxy_host`.
     Origin,
     /// Peer IP address in `$remote_addr`.
@@ -129,6 +131,7 @@ impl ProxyHeaderValue {
                 Self::Protocol(ProxyProtocolField::DestinationPort)
             }
             Some(b"realip_remote_addr") => ProxyHeaderValue::OriginalRemote,
+            Some(b"fastcgi_path_info") => ProxyHeaderValue::FastcgiPathInfo,
             Some(b"remote_addr") => ProxyHeaderValue::Remote,
             Some(b"proxy_add_x_forwarded_for") => ProxyHeaderValue::Forwarded,
             Some(b"proxy_host") => ProxyHeaderValue::Origin,

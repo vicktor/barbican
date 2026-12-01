@@ -73,7 +73,7 @@ impl Drop for Stream {
 pub(super) async fn serve(
     stream: &mut barbican_tls::TlsStream<TcpStream>,
     site: Arc<Site>,
-    peer: IpAddr,
+    peer: std::net::SocketAddr,
     mut drain: watch::Receiver<()>,
     identity: TlsPeer,
 ) {
@@ -166,16 +166,17 @@ fn log_head(req: &Request<Incoming>) -> Vec<u8> {
 async fn respond(
     mut req: Request<Incoming>,
     site: Arc<Site>,
-    peer: IpAddr,
+    address: std::net::SocketAddr,
     identity: TlsPeer,
     activity: watch::Sender<Activity>,
 ) -> io::Result<Response<StreamBody>> {
+    let peer = address.ip();
     let stream = Stream::new(activity)?;
     let permit = Arc::clone(&site.responses)
         .acquire_owned()
         .await
         .map_err(io::Error::other)?;
-    let timing = site.routes.has_proxy.then(exchange::Timing::new);
+    let timing = site.routes.has_gateway.then(exchange::Timing::new);
     if let Some(timing) = &timing {
         timing.attach(req.extensions_mut());
     }
@@ -184,7 +185,11 @@ async fn respond(
     let reply = Reply::new(&site, peer);
     req.extensions_mut().insert(identity);
     let mut response = match normalize(&mut req) {
-        Ok(()) => reply.serve(req, &site, peer, &head, &scope, true).await?,
+        Ok(()) => {
+            reply
+                .serve(req, &site, address, &head, &scope, true)
+                .await?
+        }
         Err(status) => super::empty(status).map(|body| exchange::WireBody::Fixed {
             body,
             incomplete: false,

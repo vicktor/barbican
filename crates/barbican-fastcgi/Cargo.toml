@@ -10,3 +10,10 @@ description = "Barbican: FastCGI codec and PHP-FPM client"
 
 [lints]
 workspace = true
+
+[dependencies]
+bytes = "1"
+http = "1.5"
+httparse = "1.10"
+thiserror = "2"
+tokio = { version = "1.54.1", features = ["io-util", "macros"] }

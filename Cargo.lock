@@ -175,6 +175,13 @@ version = "0.1.0-dev"
 [[package]]
 name = "barbican-fastcgi"
 version = "0.1.0-dev"
+dependencies = [
+ "bytes",
+ "http",
+ "httparse",
+ "thiserror",
+ "tokio",
+]
 
 [[package]]
 name = "barbican-http"
@@ -182,6 +189,7 @@ version = "0.1.0-dev"
 dependencies = [
  "barbican-config",
  "barbican-control",
+ "barbican-fastcgi",
  "barbican-log",
  "barbican-proxy",
  "barbican-static",

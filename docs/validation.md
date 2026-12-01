@@ -1120,4 +1120,27 @@ On 2026-12-01 the GitHub-hosted runner issued a P-256 certificate for the dedica
 
 The native HTTP publisher test also exercised two challenges and a forced authorization reuse with one challenge. Both paths checked separate leaf certificates, successful revocation of both leaves and removal of every published token. The final macOS verification passed 95 Rust tests, strict Clippy, rustfmt and the release build. The generated compatibility matrix matched the registry. Cargo-deny and cargo-audit passed the locked dependency graph.
 
-Public staging used HTTP-01. Cloudflare record creation and cleanup were exercised against a local API double with Pebble’s DNS validator. A live Cloudflare token was outside the test. For a client certificate from an untrusted CA, Barbican terminates TLS and nginx returns HTTP 400. Direct PHP-FPM service is the next phase.
+Public staging used HTTP-01. Cloudflare record creation and cleanup were exercised against a local API double with Pebble’s DNS validator. A live Cloudflare token was outside the test. For a client certificate from an untrusted CA, Barbican terminates TLS and nginx returns HTTP 400.
+
+## Direct PHP-FPM
+
+On 2026-12-01, the macOS comparison ran nginx 1.28.0 and Barbican against the
+same PHP-FPM 8.6.0 pool, document root and Debian include files. Each frontend
+served 15 cases per transport, first over a Unix socket and then over loopback
+TCP. The checks compared status, application output, CGI variables, both
+Set-Cookie fields and the redirect location. Error pages were compared by
+status. Ephemeral client ports were checked for validity.
+
+The cases cover an encoded query, directory index, PATH_INFO, a front-controller
+fallback, binary POST to each entry point, HEAD, a FastCGI index, a redirect,
+a 160,000-byte response, a missing script, an unavailable pool and an adjacent
+static file. A TLS HTTP/2 POST checked the body hash and HTTPS indicator.
+Barbican also rejected an external symlink and oversized output, and omitted
+the client Proxy header from the PHP environment.
+
+Run the comparison as an unprivileged user with a curl build supporting HTTP/2.
+
+```sh
+python3 tests/compat/php_fpm.py --barbican "$PWD/target/release/barbican" \
+  --nginx /path/to/nginx --php-fpm /path/to/php-fpm
+```

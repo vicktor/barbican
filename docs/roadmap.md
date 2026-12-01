@@ -47,7 +47,7 @@ rollback passed the macOS and Debian comparisons. Unprivileged standalone SIGUSR
 
 The HTTP/1 reverse proxy passed the [phase 3 compatibility gate](validation.md#phase-3-acceptance) for the documented forms.
 
-A macOS integration check served two loopback ports in one Barbican process and forwarded GET and POST to a PHP-FPM application through a local nginx HTTP origin. Direct FastCGI remains in phase 5. [Two-port configuration](configuration.md#proxy-a-php-site-on-two-ports)
+A macOS integration check served two loopback ports in one Barbican process and forwarded GET and POST to a PHP-FPM application through a local nginx HTTP origin. Phase 5 adds a direct path to PHP-FPM. [Two-port configuration](configuration.md#proxy-a-php-site-on-two-ports)
 
 Literal numeric HTTP `proxy_pass` works from the CLI through the compiled
 location table. The differential observes the origin and the client for URI
@@ -105,7 +105,7 @@ Bounded PCRE2 URI rewrites now support continuation, `last`, `break`, `redirect`
 
 ### Phase 4 acceptance
 
-Completed on 2026-12-01. The public staging workflow issued a leaf, renewed it through a linked order and revoked both certificates. The offline gate used Pebble, a real Certbot lineage and a running Barbican listener to verify that migration preserved the source and that native renewal changed the served certificate. The next phase begins with a PHP-FPM FastCGI request. [Phase 4 verification record](validation.md#phase-4-acceptance)
+Completed on 2026-12-01. The public staging workflow issued a leaf, renewed it through a linked order and revoked both certificates. The offline gate used Pebble, a real Certbot lineage and a running Barbican listener to verify that migration preserved the source and that native renewal changed the served certificate. [Phase 4 verification record](validation.md#phase-4-acceptance)
 
 ### Phase 4 implementation status
 
@@ -182,6 +182,17 @@ The first native issuance can bootstrap a stopped server. The CLI locks the inac
 The inventory test now checks the selected ARI time, stale-fingerprint fallback, revoked state and read-only access to an absent cache. [Scheduler and inventory test](../tests/acme/managed_certificates.py)
 
 Certbot migration also passed against an EAB-required Pebble CA. The importer required an exact CA match, then the native account renewed the imported lineage twice, including after removal of its registration credential. [EAB migration test](../tests/acme/external_account.py)
+
+### Phase 5 implementation status
+
+Direct PHP-FPM service passed the first phase 5 milestone on 2026-12-01.
+The same configuration served the same PHP application through nginx and
+Barbican over a Unix socket and loopback TCP. The tests cover the Debian PHP
+snippet, front controllers and HTTP/2 POST. [PHP-FPM verification](validation.md#direct-php-fpm)
+
+Phase 5 remains open. Next is the PHP site template for `barbican site new`.
+The phase gate also requires uWSGI, SCGI and end-to-end checks for all seven
+site templates with automatic HTTPS and nginx configuration validation.
 
 ## Release requirements
 

@@ -53,6 +53,10 @@ impl Inputs<'_, '_> {
                 )
                 .ok_or(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE)?,
             ProxyHeaderValue::Assigned(i) => locals.get(i).cloned().unwrap_or_default(),
+            ProxyHeaderValue::FastcgiPathInfo => parts
+                .extensions
+                .get::<crate::fastcgi::PathInfo>()
+                .map_or_else(Vec::new, |p| p.0.clone()),
             ProxyHeaderValue::Map(_) => return Err(StatusCode::INTERNAL_SERVER_ERROR),
             ProxyHeaderValue::Origin => self.origin.unwrap_or_default().to_vec(),
             ProxyHeaderValue::Protocol(field) => parts

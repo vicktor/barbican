@@ -12,6 +12,7 @@ description = "Barbican: HTTP serving, virtual hosts, locations, rewrites and re
 workspace = true
 
 [dependencies]
+barbican-fastcgi = { path = "../barbican-fastcgi", version = "0.1.0-dev" }
 barbican-control = { path = "../barbican-control", version = "0.1.0-dev" }
 barbican-proxy = { path = "../barbican-proxy", version = "0.1.0-dev" }
 barbican-log = { path = "../barbican-log", version = "0.1.0-dev" }

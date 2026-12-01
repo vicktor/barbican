@@ -2,7 +2,7 @@
 use crate::{
     StaticResponse, empty, redirect, representation,
     returned::{Special, special},
-    routing::{RouteState, Routes, Target},
+    routing::{Dispatch, RouteState, Routes, Target},
 };
 use barbican_config::{ErrorPage, ErrorStatus};
 use barbican_static::{MAX_PATH_BYTES, RequestPath};
@@ -22,6 +22,31 @@ pub(super) struct Resume {
     remaining: u8,
 }
 
+pub(super) enum Backend {
+    Http(Box<crate::proxy::Upstream>),
+    Php(
+        Box<crate::fastcgi::Request>,
+        Option<StatusCode>,
+        Option<Box<Resume>>,
+    ),
+}
+
+impl Backend {
+    pub(super) async fn execute(
+        self,
+        site: &crate::Site,
+        scope: usize,
+    ) -> (StaticResponse, Option<Resume>) {
+        match self {
+            Self::Http(upstream) => upstream.execute(site, scope).await,
+            Self::Php(request, forced, resume) => match request.execute(forced).await {
+                Ok(response) => (response, None),
+                Err(status) => (special(status, &request.method), resume.map(|r| *r)),
+            },
+        }
+    }
+}
+
 impl Resume {
     pub(super) fn apply(
         self,
@@ -30,7 +55,7 @@ impl Resume {
         response: StaticResponse,
         scope: &mut usize,
         issues: &mut crate::diagnostics::Issues,
-    ) -> Result<StaticResponse, Box<crate::proxy::Upstream>> {
+    ) -> Result<StaticResponse, Backend> {
         let Ok(server) = routes.listener().server(host) else {
             return Ok(empty(StatusCode::INTERNAL_SERVER_ERROR));
         };
@@ -61,7 +86,7 @@ impl Routes {
         mut parts: Parts,
         scope: &mut usize,
         issues: &mut crate::diagnostics::Issues,
-    ) -> Result<StaticResponse, Box<crate::proxy::Upstream>> {
+    ) -> Result<StaticResponse, Backend> {
         let (server, path) = match self.resolve(host, parts.uri.path(), scope) {
             Ok(value) => value,
             Err(status) => return Ok(empty(status)),
@@ -94,7 +119,7 @@ impl Routes {
         scope: &mut usize,
         issues: &mut crate::diagnostics::Issues,
         mut pending: Option<StaticResponse>,
-    ) -> Result<StaticResponse, Box<crate::proxy::Upstream>> {
+    ) -> Result<StaticResponse, Backend> {
         let mut forced = None;
         let mut previous = None;
         let mut allow_mapping = true;
@@ -106,7 +131,26 @@ impl Routes {
                 *scope = route.scope;
                 match render(target, &parts, forced, previous.is_some()) {
                     Ok(response) => response,
-                    Err((pass, path)) => {
+                    Err(dispatch) => {
+                        let (pass, path) = match dispatch {
+                            Dispatch::Proxy(pass, path) => (pass, path),
+                            Dispatch::Php(request) => {
+                                let resume = (allow_mapping
+                                    && !self.config.files()[route.scope].error_pages.is_empty())
+                                .then(|| Resume {
+                                    parts,
+                                    path: route.path,
+                                    query: route.query.into_owned(),
+                                    scope: route.scope,
+                                    remaining: route.remaining,
+                                });
+                                return Err(Backend::Php(
+                                    Box::new(request),
+                                    forced,
+                                    resume.map(Box::new),
+                                ));
+                            }
+                        };
                         let (overrides, hash_key) = match crate::proxy::request_options(
                             &self.config.maps,
                             &pass,
@@ -125,7 +169,7 @@ impl Routes {
                             scope: route.scope,
                             remaining: route.remaining,
                         });
-                        return Err(Box::new(crate::proxy::Upstream {
+                        return Err(Backend::Http(Box::new(crate::proxy::Upstream {
                             pool: match &pass.endpoint {
                                 barbican_config::Endpoint::Socket(_) => None,
                                 barbican_config::Endpoint::Group(group) => {
@@ -139,7 +183,7 @@ impl Routes {
                             overrides,
                             hash_key,
                             resume,
-                        }));
+                        })));
                     }
                 }
             };
@@ -259,15 +303,9 @@ fn render(
     parts: &Parts,
     forced: Option<StatusCode>,
     handling_error: bool,
-) -> Result<
-    StaticResponse,
-    (
-        std::sync::Arc<barbican_config::ProxyPass>,
-        hyper::http::uri::PathAndQuery,
-    ),
-> {
+) -> Result<StaticResponse, Dispatch> {
     Ok(match target {
-        Ok(Target::Proxy(pass, uri)) => return Err((pass, uri)),
+        Ok(Target::Gateway(dispatch)) => return Err(dispatch),
         Ok(Target::Return(response)) => response,
         Ok(Target::Directory(path, query)) => {
             redirect::directory(&path, Some(&query), &parts.method)

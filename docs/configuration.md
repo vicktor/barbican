@@ -452,8 +452,7 @@ query parameter and request body. GET and POST returned the expected values
 and HTTP 200 on both frontend ports. The check used temporary, available ports.
 
 Point `proxy_pass` at the HTTP origin. PHP-FPM itself speaks FastCGI on its
-socket or TCP port. Barbican currently rejects a direct `fastcgi_pass` in
-strict configuration tests.
+socket or TCP port. For a direct connection use the PHP-FPM configuration below.
 Put `try_files` in a separate location that falls back to the proxy.
 Origin Location and Refresh fields use nginx's default prefix rewrite. A local
 replacement in Location uses the public host and listening port. Refresh
@@ -836,3 +835,55 @@ Use `redirect` for 302 and `permanent` for 301. A replacement starting
 with `http://`, `https://` or `$scheme://` defaults to 302. Internal rewrites
 share the existing bounded redirection loop. `$request_uri` keeps the
 original request target throughout.
+
+## Serve PHP directly with PHP-FPM
+
+From the repository root, build Barbican and start the example pool as your
+regular user. The pool listens on `127.0.0.1:19083`. On Homebrew, use
+`"$(brew --prefix php)/sbin/php-fpm"` if `php-fpm` is outside your PATH.
+
+```sh
+cargo build --locked --release -p barbican-cli
+php-fpm -F -y "$PWD/examples/php-fpm/pool.conf"
+```
+
+Start the frontend in a second terminal from the repository root.
+
+```sh
+./target/release/barbican -p "$PWD/examples/php-fpm" -c barbican.conf
+```
+
+Open `http://127.0.0.1:18083/?name=Victor` or send a POST. The PHP script
+returns JSON with the FPM runtime, the request method and the body length.
+Stop each foreground process with Ctrl-C. [Example files](../examples/php-fpm/)
+
+```sh
+curl --data 'abcd' 'http://127.0.0.1:18083/?name=Victor'
+```
+
+To use an existing Debian pool, point the location at its actual socket.
+The following form uses the Debian nginx include files in the configuration
+directory. Set the server's `root` to an absolute path visible to both processes.
+
+```nginx
+index index.php;
+location / {
+    try_files $uri $uri/ /index.php?$query_string;
+}
+location ~ \.php(/|$) {
+    include snippets/fastcgi-php.conf;
+    fastcgi_pass unix:/run/php/php-fpm.sock;
+}
+```
+
+The standard Debian split and saved `$fastcgi_path_info` support paths such
+as `/index.php/detail/42`. The PHP location also accepts a literal
+`fastcgi_index index.php`. Supply `SCRIPT_FILENAME` through `fastcgi.conf` or
+define it explicitly when including `fastcgi_params`. A location that sets
+its own parameters replaces its parent's parameter table. The usual
+`fastcgi_param HTTPS $https if_not_empty` reports TLS to PHP.
+
+The current handler buffers at most 1 MiB of request body and 1 MiB of response
+body. One exchange has a 15-second deadline. Pool connection or response errors
+produce 502, and deadline expiry produces 504. Pool keep-alive, streaming, custom
+FastCGI timeout directives and arbitrary path-info split expressions are pending.

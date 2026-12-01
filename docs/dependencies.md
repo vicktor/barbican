@@ -155,3 +155,9 @@ The standalone TLS-ALPN-01 responder reuses the existing tokio-rustls 0.26 trans
 The administration journal reuses AWS-LC for SHA-256 snapshot integrity and random transaction IDs. Original configuration buffers use the existing zeroize dependency.
 
 The control protocol uses the workspace versions of Tokio for Unix streams and deadlines, serde/serde_json for bounded frames and nix for local Unix account/group lookups.
+
+## Phase 5 FastCGI
+
+The native responder client reuses the workspace's locked Tokio I/O, bytes,
+http, httparse and thiserror packages. This milestone adds no third-party
+packages to the lockfile. PHP-FPM and nginx are external test programs.

@@ -36,12 +36,12 @@ Startup always validates the complete serving configuration.
 | `events` | Supported within the stated scope | One top-level events block. The worker_connections setting is accepted with a notice. |
 | `expires` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `fastcgi_buffers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `fastcgi_index` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `fastcgi_index` | Supported within the stated scope | One literal .php index appended to a directory URI in a FastCGI location. |
 | `fastcgi_intercept_errors` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `fastcgi_param` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `fastcgi_pass` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `fastcgi_param` | Supported within the stated scope | Inherited CGI parameters, standard fastcgi.conf/fastcgi_params, request expressions and if_not_empty. PHP settings belong in the FPM pool. |
+| `fastcgi_pass` | Supported within the stated scope | Local PHP-FPM over an absolute Unix socket or numeric loopback TCP endpoint in a location, with an explicit document root and validated SCRIPT_FILENAME. |
 | `fastcgi_read_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `fastcgi_split_path_info` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `fastcgi_split_path_info` | Supported within the stated scope | The Debian PHP split expression, including the saved PATH_INFO pattern in snippets/fastcgi-php.conf. |
 | `geo` | Supported within the stated scope | HTTP CIDR tables using the effective client IP or a source variable. Longest IPv4/IPv6 prefix, literal results, default, include and delete. Results can supply HTTP maps, proxy headers and hash keys. |
 | `gzip*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `hash` | Supported within the stated scope | Weighted key hashing or consistent hashing in a named HTTP upstream. Keys combine literals, HTTP maps and supported request variables. Empty keys use weighted round robin. |
