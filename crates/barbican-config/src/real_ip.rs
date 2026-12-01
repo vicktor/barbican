@@ -6,39 +6,7 @@ use std::{
     sync::Arc,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Network {
-    address: IpAddr,
-    prefix: u8,
-}
-
-impl Network {
-    fn parse(word: &[u8]) -> Option<Self> {
-        let text = std::str::from_utf8(word).ok()?;
-        let (address, prefix) = text
-            .split_once('/')
-            .map_or((text, None), |(a, n)| (a, Some(n)));
-        let address: IpAddr = address.parse().ok()?;
-        let bits = if address.is_ipv4() { 32 } else { 128 };
-        let prefix = match prefix {
-            None => bits,
-            Some(n) if n.bytes().all(|b| b.is_ascii_digit()) => {
-                n.parse::<u8>().ok().filter(|n| *n <= bits)?
-            }
-            Some(_) => return None,
-        };
-        Some(Self { address, prefix })
-    }
-
-    fn contains(&self, ip: IpAddr) -> bool {
-        let shared_bits = match (self.address, ip.to_canonical()) {
-            (IpAddr::V4(a), IpAddr::V4(b)) => (a.to_bits() ^ b.to_bits()).leading_zeros(),
-            (IpAddr::V6(a), IpAddr::V6(b)) => (a.to_bits() ^ b.to_bits()).leading_zeros(),
-            _ => return false,
-        };
-        shared_bits >= u32::from(self.prefix)
-    }
-}
+use crate::cidr::Network;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Source {

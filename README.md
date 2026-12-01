@@ -57,7 +57,8 @@ HTTP listeners accept PROXY protocol v1 and v2 from a load balancer. The
 [comparison with nginx](docs/validation.md#http-listener-proxy-protocol) covers
 IPv4, IPv6 and per-server trust on persistent connections.
 
-The [geo comparison](docs/validation.md#http-geo-cidr-reference) measures how nginx classifies client networks.
+Use `geo` to classify a client network and select a request header or backend
+hash key. Fourteen IPv4 and IPv6 cases matched nginx. [Geo comparison](docs/validation.md#http-geo-cidr-reference)
 
 ## Try it locally
 

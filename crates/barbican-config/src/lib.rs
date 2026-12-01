@@ -6,9 +6,11 @@
 
 mod alias;
 mod ast;
+mod cidr;
 pub mod compatibility;
 mod duration;
 mod error_log;
+mod geo;
 pub use error_log::{ErrorLog, LogLevel};
 mod error_page;
 mod lexer;

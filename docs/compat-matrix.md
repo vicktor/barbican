@@ -42,7 +42,7 @@ Startup always validates the complete serving configuration.
 | `fastcgi_pass` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `fastcgi_read_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `fastcgi_split_path_info` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `geo` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `geo` | Supported within the stated scope | HTTP CIDR tables using the effective client IP or a source variable. Longest IPv4/IPv6 prefix, literal results, default, include and delete. Results can supply HTTP maps, proxy headers and hash keys. |
 | `gzip*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `hash` | Supported within the stated scope | Weighted key hashing or consistent hashing in a named HTTP upstream. Keys combine literals, HTTP maps and supported request variables. Empty keys use weighted round robin. |
 | `http` | Supported within the stated scope | One top-level HTTP block containing static virtual servers. |

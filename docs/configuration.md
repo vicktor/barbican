@@ -68,7 +68,7 @@ worker_connections check context, argument count, duplicates and integer range
 before emitting ignored notices. A malformed header is located at the semicolon
 or opening brace, including when it appears on another line.
 Rows inside map, geo and types are data. The static compiler interprets types
-rows as MIME mappings. HTTP maps can supply proxy request headers. The geo module remains pending. Arguments are omitted from compatibility diagnostics
+rows as MIME mappings. HTTP map and geo variables can supply proxy request headers. Arguments are omitted from compatibility diagnostics
 to avoid printing credentials. -T intentionally exposes configuration contents,
 as nginx does, and should not be published for secret-bearing configurations.
 
@@ -682,7 +682,7 @@ Regex results can use their own named and numbered captures. An empty
 header result suppresses the field. Included files use the same row syntax.
 
 Map evaluation is lazy and cached during upstream request construction.
-The supported limits are 64 maps, 32 regexes per map, 16 nested evaluations
+The supported limits are 64 map and geo variables combined, 32 regexes per map, 16 nested evaluations
 and 8 KiB per expanded source. The upstream header budget also applies.
 Volatile maps and captures exported to other directives remain pending.
 
@@ -727,3 +727,24 @@ Upstream request headers can use `$proxy_protocol_addr`, `$proxy_protocol_port`,
 `$proxy_protocol_server_addr` and `$proxy_protocol_server_port`. These
 variables report the load balancer's claims regardless of trust. The effective
 client address changes only after the configured transport trust check.
+
+### CIDR geo variables
+
+Use `geo $class { ... }` to classify the effective client IP, or
+`geo $source $class { ... }` to classify another variable. The longest
+matching network wins. Results are literal bytes. A missing default
+expands to an empty value. Invalid or absent source addresses look up
+255.255.255.255. IPv4-mapped IPv6 addresses use the IPv4 table.
+
+```nginx
+geo $network_class {
+    default external;
+    127.0.0.0/8 local;
+    ::1 local;
+}
+```
+
+Include CIDR rows from another file with `include`. Use `delete NETWORK;`
+to remove a previously defined prefix. Map expressions, proxy request
+headers and upstream hash keys can use geo results. Address ranges and
+the geo-specific forwarding directives require separate support.

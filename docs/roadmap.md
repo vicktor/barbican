@@ -90,7 +90,7 @@ HTTP maps now supply upstream request headers. The [paired map comparison](valid
 
 Numeric trust lists, header selection and recursive real IP lookup passed the [paired comparison](validation.md#trusted-client-address-reference) for effective client identity, original peer and combined logs. HTTP listeners support PROXY protocol v1/v2 metadata and per-virtual-server trust on persistent connections. Both daemons passed the [load balancer comparison](validation.md#http-listener-proxy-protocol).
 
-The [CIDR geo reference](validation.md#http-geo-cidr-reference) observes lookup results at the HTTP origin.
+CIDR geo variables now classify IPv4 and IPv6 addresses for proxy headers, maps and upstream hash keys. Both daemons passed the [geo comparison](validation.md#http-geo-cidr-reference).
 
 ## Release requirements
 

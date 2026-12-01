@@ -16,7 +16,13 @@ type Expression = Vec<Part>;
 #[derive(Clone, Debug, Default)]
 pub struct HttpMaps {
     names: HashMap<Vec<u8>, usize>,
-    tables: Vec<Table>,
+    tables: Vec<Lookup>,
+}
+
+#[derive(Clone, Debug)]
+enum Lookup {
+    Map(Box<Table>),
+    Geo(crate::geo::Geo),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -66,15 +72,25 @@ impl HttpMaps {
     pub(crate) fn compile(nodes: &[Directive]) -> Result<Self, ConfigError> {
         let mut maps = Self::default();
         let mut sources = Vec::new();
-        for node in nodes.iter().filter(|n| n.name.value == b"map") {
-            let [source, dest] = node.arguments.as_slice() else {
-                return Err(error(node, "use map SOURCE $variable with a table block"));
+        for node in nodes
+            .iter()
+            .filter(|n| matches!(n.name.value.as_slice(), b"map" | b"geo"))
+        {
+            let (source, dest) = match node.arguments.as_slice() {
+                [source, dest] => (source.value.as_slice(), dest),
+                [dest] if node.name.value == b"geo" => (b"$remote_addr".as_slice(), dest),
+                _ => {
+                    return Err(error(
+                        node,
+                        "use map SOURCE $variable or geo [$source] $variable with a table block",
+                    ));
+                }
             };
             let name = dest
                 .value
                 .strip_prefix(b"$")
                 .filter(|v| identifier(v) && !v[0].is_ascii_digit())
-                .ok_or_else(|| error(node, "use a named output variable for map"))?
+                .ok_or_else(|| error(node, "use a named output variable for map or geo"))?
                 .to_ascii_lowercase();
             if sources.len() >= 64
                 || ProxyHeaderValue::compile(node, &dest.value.to_ascii_lowercase()).is_ok()
@@ -82,14 +98,22 @@ impl HttpMaps {
             {
                 return Err(error(
                     node,
-                    "declare up to 64 distinct map variables with unused names",
+                    "declare up to 64 distinct map and geo variables with unused names",
                 ));
             }
             sources.push((node, source));
         }
         for (node, source) in sources {
+            if node.name.value == b"geo" {
+                if !source.strip_prefix(b"$").is_some_and(identifier) {
+                    return Err(error(node, "use a single named source variable in geo"));
+                }
+                let geo = crate::geo::Geo::compile(node, maps.proxy_value(node, source)?)?;
+                maps.tables.push(Lookup::Geo(geo));
+                continue;
+            }
             let mut table = Table {
-                source: maps.expression(node, &source.value, None)?,
+                source: maps.expression(node, source, None)?,
                 ..Table::default()
             };
             for row in node
@@ -99,7 +123,7 @@ impl HttpMaps {
             {
                 table.add(&maps, row)?;
             }
-            maps.tables.push(table);
+            maps.tables.push(Lookup::Map(Box::new(table)));
         }
         Ok(maps)
     }
@@ -294,17 +318,29 @@ impl MapSession<'_> {
             .tables
             .get(*index)
             .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
-        let source = self.evaluate(&table.source, None, 8192, depth + 1, builtin)?;
-        let (row, captures) = table.select(&source)?;
-        let value = match row {
-            Some(row) => self.evaluate(
-                &table.values[row],
-                captures.as_ref(),
-                budget,
-                depth + 1,
-                builtin,
-            )?,
-            None => Vec::new(),
+        let value = match table {
+            Lookup::Geo(geo) => {
+                let source = self.resolve(&geo.source, 8192, depth + 1, builtin)?;
+                let selected = geo.select(&source);
+                if selected.len() > budget {
+                    return Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
+                }
+                selected.to_vec()
+            }
+            Lookup::Map(table) => {
+                let source = self.evaluate(&table.source, None, 8192, depth + 1, builtin)?;
+                let (row, captures) = table.select(&source)?;
+                match row {
+                    Some(row) => self.evaluate(
+                        &table.values[row],
+                        captures.as_ref(),
+                        budget,
+                        depth + 1,
+                        builtin,
+                    )?,
+                    None => Vec::new(),
+                }
+            }
         };
         self.cache.insert(*index, value.clone());
         Ok(value)

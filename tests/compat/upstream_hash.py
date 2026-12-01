@@ -25,12 +25,13 @@ def sample(binary, name, base, port):
 
         keys = [f"user-{i}" for i in range(64)]
         result = {}
-        for group in ["plain", "ring", "expanded", "down", "ring_down", "mapped", "mapped_ring"]:
+        for group in ["plain", "ring", "expanded", "down", "ring_down", "mapped", "mapped_ring", "geo_key"]:
             result[group] = [get(group, key) for key in keys]
             assert result[group] == [get(group, key) for key in reversed(keys)][::-1]
             expected = {b"A", b"B", b"C"} if group == "expanded" else {b"A", b"B"}
             assert set(result[group]) == ({b"B", b"C"} if group in ["down", "ring_down"] else expected)
         assert result["mapped"] == result["plain"]
+        assert result["geo_key"] == result["plain"]
         assert result["mapped_ring"] == result["ring"]
         assert all(old == new or new == b"C" for old, new in zip(result["ring"], result["expanded"]))
         for group in ["empty", "empty_ring"]:
@@ -50,11 +51,14 @@ def compare(nginx, barbican):
             reserve.bind(("127.0.0.1", 0))
             port = reserve.getsockname()[1]
         declarations = 'map $http_x_class $placement { green "${http_x_class}:$host"; default unknown; }\n'
+        declarations += "geo $network_class { 127.0.0.0/8 green; }\n"
         locations = ""
-        for group in ["plain", "empty", "empty_ring", "ring", "expanded", "down", "ring_down", "mapped", "mapped_ring"]:
+        for group in ["plain", "empty", "empty_ring", "ring", "expanded", "down", "ring_down", "mapped", "mapped_ring", "geo_key"]:
             key = '$http_absent' if group.startswith("empty") else '${http_x_class}:$host/$arg_tenant'
             if group.startswith("mapped"):
                 key = '${placement}/$arg_tenant'
+            if group == "geo_key":
+                key = '${network_class}:$host/$arg_tenant'
             method = " consistent" if group in ["ring", "expanded", "empty_ring", "ring_down", "mapped_ring"] else ""
             servers = ""
             members = peers if group in ["expanded", "down", "ring_down"] else peers[:2]
@@ -69,7 +73,7 @@ def compare(nginx, barbican):
             actual = sample(barbican, "barbican", base, port)
             assert actual == reference, {k: (actual[k], v) for k, v in reference.items() if actual[k] != v}
         moved = sum(a != b for a,b in zip(reference["ring"], reference["expanded"]))
-        print(f"Verified 912 selections per daemon; adding the third consistent-hash peer moved {moved}/64 keys to it.")
+        print(f"Verified 1040 selections per daemon; adding the third consistent-hash peer moved {moved}/64 keys to it.")
 
 
 if __name__ == "__main__":

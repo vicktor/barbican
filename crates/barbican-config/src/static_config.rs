@@ -278,7 +278,7 @@ pub(crate) fn compile_optional(
     let mut http_files = settings(
         children,
         prefix,
-        &[b"server", b"upstream", b"map"],
+        &[b"server", b"upstream", b"map", b"geo"],
         None,
         &mut state,
     )?;
