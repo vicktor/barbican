@@ -125,9 +125,9 @@ The cipher comparison passed 18 TLS handshakes across ECDSA and RSA keys with pe
 
 The native ACME library registers and restores P-256 accounts from private v1 metadata and separate PKCS#8 keys. Two local Pebble authorities accepted signed orders after fresh registration, restart and recovery from missing registration metadata.
 
-The native library now completes standalone HTTP-01 issuance for multiple names and account-signed revocation. Pebble confirmed three distinct key sizes/algorithms, a valid certificate for each name, and revocation reason 4. Managed installation and renewal scheduling remain open.
+The native library now completes standalone HTTP-01 issuance for multiple names and account-signed revocation. Pebble confirmed three distinct key sizes/algorithms, a valid certificate for each name, and revocation reason 4.
 
-The native ACME library queried real ARI windows, selected an in-window renewal time, used a 30-day expiry fallback for an inverted window, skipped ARI for an expired leaf, and renewed with a fresh key. Pebble recorded the new order as a replacement. The timer and managed deployment remain pending. [Renewal comparison](../tests/acme/native_renewal.py)
+The native ACME library queried real ARI windows, selected an in-window renewal time, used a 30-day expiry fallback for an inverted window, skipped ARI for an expired leaf, and renewed with a fresh key. Pebble recorded the new order as a replacement. [Renewal comparison](../tests/acme/native_renewal.py)
 
 The standalone TLS-ALPN-01 listener now presents an ephemeral challenge certificate for each active DNS name, only when the client offers the validation protocol. Real Pebble validation succeeded for a two-name order. Six ClientHello cases exercise protocol and SNI isolation.
 
@@ -150,6 +150,8 @@ The native client now publishes HTTP-01 proofs through the running daemon’s Un
 Certbot’s `ssl_dhparam` directive is accepted with a notice. A local comparison used the same DH parameters and all 18 TLS negotiations per server, and checked rejection of duplicate, misplaced and malformed declarations. nginx requires the file on a TLS listener. Barbican uses ECDHE and leaves the path unopened. [Cipher and DH parameter comparison](../tests/compat/tls_ciphers.py)
 
 The four native certificate mutation commands now deploy through the journal and control socket. Certbot import and autonomous renewal were verified with a real webroot lineage, original files protected, and served SNI leaf inspected before and after renewal. Failed TLS listener activation restored the plaintext site. [Acceptance test](../tests/acme/managed_certificates.py)
+
+Automatic renewal now runs when the active generation enables `barbican_acme`. A local Pebble comparison forced a due ARI window for each of two certificates and observed replacement leaves through TLS, first using the daemon and then the external scheduler. Linux packaging includes a randomized twice-daily timer. [Scheduler test](../tests/acme/managed_certificates.py) · [Service test](../tests/service/systemd.py)
 
 ## Release requirements
 

@@ -16,8 +16,8 @@ Startup always validates the complete serving configuration.
 | `auth_basic_user_file` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `auth_request` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `autoindex` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `barbican_acme` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `barbican_acme_email` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `barbican_acme` | Supported (Barbican extension) | Barbican extension. Main context on/off. Selects in-process certificate renewal after generation activation. |
+| `barbican_acme_email` | Supported (Barbican extension) | Barbican extension. Main context optional default contact mailbox for managed certificate operations. |
 | `barbican_compat` | Supported (Barbican extension) | Barbican extension. Main context, once. Accepts one of strict or lenient. |
 | `barbican_connect_allow` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `barbican_sandbox` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

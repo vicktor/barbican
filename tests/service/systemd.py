@@ -54,6 +54,20 @@ def main(binary):
         service_file.write_text(unit)
         socket_file.write_text((UNITS / "barbican.socket").read_text().replace("18081", str(port)))
 
+        renew_service = name + "-renew.service"
+        renew_timer = name + "-renew.timer"
+        renew_file = unitdir / renew_service
+        timer_file = unitdir / renew_timer
+        renew_file.write_text((UNITS / "barbican-renew.service").read_text()
+                              .replace("barbican.service", service)
+                              .replace("/usr/local/bin/barbican", str(base / "barbican"))
+                              .replace("%S/barbican/state", f"%S/{name}/state").replace("/etc/barbican", str(base))
+                              .replace("=barbican\n", "=" + name + "\n")
+                              .replace("/run/barbican", f"/run/{name}")
+                              .replace("/var/log/barbican", f"/var/log/{name}"))
+        timer_file.write_text((UNITS / "barbican-renew.timer").read_text()
+                              .replace("barbican-renew.service", renew_service))
+
         primary = Path(f"/run/{name}/barbican.pid")
         oldbin = Path(str(primary) + ".oldbin")
 
@@ -68,7 +82,8 @@ def main(binary):
             return recorded(primary)
 
         try:
-            subprocess.run(["systemd-analyze", "verify", str(service_file), str(socket_file)], check=True)
+            subprocess.run(["systemd-analyze", "verify", str(service_file), str(socket_file),
+                            str(renew_file), str(timer_file)], check=True)
             systemctl("daemon-reload")
             for activated in (False, True):
                 path.write_text(config)
@@ -79,6 +94,13 @@ def main(binary):
                     systemctl("start", name + ".socket")
                 else:
                     systemctl("start", service)
+                if not activated:
+                    systemctl("start", renew_timer)
+                    assert systemctl("is-active", renew_timer) == "active"
+                    assert systemctl("show", "-p", "NextElapseUSecRealtime", "--value", renew_timer) not in ("", "n/a")
+                    systemctl("start", renew_service)
+                    assert systemctl("show", "-p", "Result", "--value", renew_service) == "success"
+                    systemctl("stop", renew_timer)
                 assert fetch(port) == b"first generation"
                 pid = int(systemctl("show", "-p", "MainPID", "--value", service))
                 assert pid == int(Path(f"/run/{name}/barbican.pid").read_text())
@@ -129,11 +151,14 @@ def main(binary):
             subprocess.run(["journalctl", "--no-pager", "-n", "50", "-u", service], check=False)
             raise
         finally:
-            systemctl("stop", name + ".socket", service, check=False)
-            systemctl("clean", "--what=logs", service, check=False)
+            systemctl("stop", renew_timer, renew_service, name + ".socket", service, check=False)
+            systemctl("clean", "--what=logs,state", service, check=False)
             if dropin.exists():
                 (dropin / "activation.conf").unlink()
                 dropin.rmdir()
+            systemctl("clean", "--what=state", renew_timer, check=False)
+            renew_file.unlink()
+            timer_file.unlink()
             service_file.unlink()
             socket_file.unlink()
             systemctl("daemon-reload")

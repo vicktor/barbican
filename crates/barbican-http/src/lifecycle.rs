@@ -14,13 +14,22 @@ use tokio::{
     task::JoinSet,
 };
 
+type PolicySender = watch::Sender<barbican_config::AcmePolicy>;
+
 struct Generation {
+    acme: barbican_config::AcmePolicy,
     logs: Arc<Logs>,
     pid_path: PathBuf,
     sites: Vec<Arc<Site>>,
 }
 
 impl Generation {
+    fn connection_limit(&self) -> usize {
+        connection_limit(
+            self.sites[0].routes.root_count + self.logs.file_count() + self.sites.len(),
+        )
+    }
+
     fn prepare(
         config: StaticConfig,
         challenges: &super::acme_http::Challenges,
@@ -52,6 +61,12 @@ impl Generation {
             }
         }
         let pid_path = config.pid_path.clone();
+        let acme = config.acme.clone();
+        if acme.enabled && std::env::var_os(barbican_control::rpc::SOCKET_ENV).is_none() {
+            return Err(
+                io::Error::other("barbican_acme on requires a daemon control socket").into(),
+            );
+        }
         let sites = Routes::open(config)?
             .for_listeners()
             .map(|routes| {
@@ -67,10 +82,15 @@ impl Generation {
             })
             .collect::<Result<Vec<_>, ServeError>>()?;
         Ok(Self {
+            acme,
             logs,
             pid_path,
             sites,
         })
+    }
+
+    fn control(&self, cli: bool, successor: bool) -> io::Result<super::admin_control::Control> {
+        super::admin_control::Control::start(cli, successor, self.acme.enabled)
     }
 
     fn publish_pid(&self) -> Result<PidFile, ServeError> {
@@ -125,7 +145,7 @@ pub fn serve_with_listeners(
     listeners: Vec<std::net::TcpListener>,
     load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
 ) -> Result<(), ServeError> {
-    serve_process(config, listeners, load, None)
+    serve_process(config, listeners, load, None, None)
 }
 
 /// Serve from the CLI with foreground binary replacement enabled.
@@ -139,7 +159,27 @@ pub fn serve_cli(
     load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
 ) -> Result<(), ServeError> {
     let binary = super::upgrade::Binary::current(dropped)?;
-    serve_process(config, listeners, load, Some(binary))
+    serve_process(config, listeners, load, Some(binary), None)
+}
+
+/// Serve from the CLI and publish the active renewal policy after successful generation changes.
+///
+/// # Errors
+/// Returns an error if startup or listener admission fails.
+pub fn serve_cli_with_policy(
+    config: StaticConfig,
+    listeners: Vec<std::net::TcpListener>,
+    dropped: bool,
+    policy: watch::Sender<barbican_config::AcmePolicy>,
+    load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
+) -> Result<(), ServeError> {
+    serve_process(
+        config,
+        listeners,
+        load,
+        Some(super::upgrade::Binary::current(dropped)?),
+        Some(policy),
+    )
 }
 
 fn serve_process(
@@ -147,6 +187,7 @@ fn serve_process(
     listeners: Vec<std::net::TcpListener>,
     load: impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static,
     binary: Option<super::upgrade::Binary>,
+    policy: Option<PolicySender>,
 ) -> Result<(), ServeError> {
     let mut prebound = super::listeners::Prebound::new();
     for socket in listeners {
@@ -175,7 +216,14 @@ fn serve_process(
         .enable_time()
         .max_blocking_threads(MAX_FILE_READS)
         .build()?
-        .block_on(run(initial, prebound, Arc::new(load), binary, incoming))
+        .block_on(run(
+            initial,
+            prebound,
+            Arc::new(load),
+            binary,
+            incoming,
+            policy,
+        ))
 }
 
 struct Live {
@@ -383,12 +431,25 @@ impl Live {
     }
 }
 
+fn publish_policy(policy: Option<&PolicySender>, active: &barbican_config::AcmePolicy) {
+    if let Some(tx) = policy {
+        tx.send_if_modified(|old| {
+            if old == active {
+                return false;
+            }
+            old.clone_from(active);
+            true
+        });
+    }
+}
+
 async fn run(
     initial: Generation,
     prebound: super::listeners::Prebound,
     load: Arc<impl Fn() -> io::Result<StaticConfig> + Send + Sync + 'static>,
     binary: Option<super::upgrade::Binary>,
     incoming: Option<super::upgrade::Incoming>,
+    policy: Option<PolicySender>,
 ) -> Result<(), ServeError> {
     let mut upgrade = signal(SignalKind::user_defined2())?;
     let mut children = signal(SignalKind::child())?;
@@ -397,9 +458,7 @@ async fn run(
     let mut quit = signal(SignalKind::quit())?;
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
-    let limit = connection_limit(
-        initial.sites[0].routes.root_count + initial.logs.file_count() + initial.sites.len(),
-    );
+    let limit = initial.connection_limit();
     let connections = Arc::new(Semaphore::new(limit));
     let mut live = Live::start(initial, prebound, incoming.as_ref()).await?;
     let mut quitting = false;
@@ -409,8 +468,11 @@ async fn run(
     let mut preparing = JoinSet::new();
     let mut reopening = JoinSet::new();
     let mut logs = vec![Arc::downgrade(&live.generation.logs)];
-    let mut control = super::admin_control::Control::start(binary.is_some(), incoming.is_some())?;
+    let mut control = live
+        .generation
+        .control(binary.is_some(), incoming.is_some())?;
     live.announce(incoming)?;
+    publish_policy(policy.as_ref(), &live.generation.acme);
     let exit = loop {
         if fast || (quitting && transfer.is_empty()) {
             if let Some(pid) = successor
@@ -442,7 +504,8 @@ async fn run(
             }
             Some(result) = preparing.join_next() => {
                 let success=live.finish_reload(result, &mut logs, successor.is_some()).await;
-                control.complete(success);
+                control.complete(success,live.generation.acme.enabled);
+                if success {publish_policy(policy.as_ref(),&live.generation.acme); }
             }
             _ = upgrade.recv() => {
                 if let Err(error) = live.start_upgrade(binary.as_ref(), &mut successor, &mut transfer, !preparing.is_empty()) {

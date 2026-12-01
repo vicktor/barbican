@@ -13,9 +13,58 @@ use crate::compatibility::{Diagnostic, Severity};
 use crate::routing::{Matcher, Names, StaticServer};
 use crate::{ConfigError, Directive, ast::initial_span, compatibility};
 
+/// Process-wide ACME renewal policy, applied only after a generation is published.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AcmePolicy {
+    /// Let the running daemon own scheduled checks.
+    pub enabled: bool,
+    /// Optional default ACME contact mailbox.
+    pub email: Option<String>,
+}
+
+fn acme_policy(nodes: &[Directive]) -> Result<AcmePolicy, ConfigError> {
+    let mut enabled = None;
+    let mut email = None;
+    for node in nodes {
+        match node.name.value.as_slice() {
+            b"barbican_acme" => {
+                let value = match argument(node)? {
+                    b"on" => true,
+                    b"off" => false,
+                    _ => return Err(error(node, "use barbican_acme on or off")),
+                };
+                set_once(&mut enabled, value, node)?;
+            }
+            b"barbican_acme_email" => {
+                let s = std::str::from_utf8(argument(node)?)
+                    .map_err(|_| error(node, "use one contact mailbox"))?;
+                let valid = s.split_once('@').is_some_and(|(local, domain)| {
+                    !local.is_empty() && !domain.is_empty() && !domain.contains('@')
+                });
+                if !valid
+                    || s.len() > 254
+                    || !s.bytes().all(|b| {
+                        b.is_ascii_alphanumeric() || matches!(b, b'@' | b'.' | b'-' | b'_' | b'+')
+                    })
+                {
+                    return Err(error(node, "use one contact mailbox"));
+                }
+                set_once(&mut email, s.to_owned(), node)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(AcmePolicy {
+        enabled: enabled.unwrap_or(false),
+        email,
+    })
+}
+
 /// Compiled HTTP listeners, virtual servers and their shared file policies.
 #[derive(Debug, Clone)]
 pub struct StaticConfig {
+    /// Effective daemon renewal policy.
+    pub acme: AcmePolicy,
     /// Compiled HTTP map variables.
     pub maps: crate::HttpMaps,
     /// Main-context destinations for daemon lifecycle diagnostics.
@@ -371,6 +420,7 @@ pub(crate) fn compile_optional(
         return Err(error(http, "add a server block inside http"));
     }
     Ok(Some(StaticConfig {
+        acme: acme_policy(nodes)?,
         maps: state.maps,
         daemon_logs,
         user,
@@ -587,7 +637,13 @@ fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
     let mut events = None;
     for node in nodes {
         match node.name.value.as_slice() {
-            b"barbican_compat" | b"worker_processes" | b"pid" | b"user" | b"error_log" => {}
+            b"barbican_compat"
+            | b"barbican_acme"
+            | b"barbican_acme_email"
+            | b"worker_processes"
+            | b"pid"
+            | b"user"
+            | b"error_log" => {}
             b"http" => set_once(&mut http, node, node)?,
             b"events" => {
                 set_once(&mut events, node, node)?;

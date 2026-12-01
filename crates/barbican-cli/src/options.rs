@@ -50,7 +50,8 @@ impl Options {
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
             if arg == "history" {
-                let mut state = PathBuf::from("/var/lib/barbican");
+                let mut state = std::env::var_os("BARBICAN_STATE_DIR")
+                    .map_or_else(|| PathBuf::from("/var/lib/barbican"), PathBuf::from);
                 let mut json = false;
                 while let Some(flag) = args.next() {
                     if flag == "--json" {

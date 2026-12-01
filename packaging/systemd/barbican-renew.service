@@ -1,0 +1,25 @@
+[Unit]
+Description=Renew due Barbican certificates
+Requires=barbican.service
+After=barbican.service network-online.target
+
+[Service]
+Type=oneshot
+User=barbican
+DynamicUser=yes
+StateDirectory=barbican
+StateDirectoryMode=0700
+Environment=BARBICAN_STATE_DIR=%S/barbican/state
+ExecStart=/usr/local/bin/barbican cert renew --all --scheduled -p /etc/barbican -c barbican.conf
+Environment=BARBICAN_CONTROL_SOCKET=/run/barbican/control.sock
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=-/etc/barbican/managed-certificates /run/barbican /var/log/barbican
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+LimitCORE=0

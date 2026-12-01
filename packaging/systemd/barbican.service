@@ -10,6 +10,10 @@ DynamicUser=yes
 User=barbican
 RuntimeDirectory=barbican
 Environment=BARBICAN_CONTROL_SOCKET=%t/%N/control.sock
+StateDirectory=barbican
+StateDirectoryMode=0700
+Environment=BARBICAN_STATE_DIR=%S/barbican/state
+ReadWritePaths=-/etc/barbican/managed-certificates
 LogsDirectory=barbican
 UMask=0027
 KillSignal=SIGQUIT

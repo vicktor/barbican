@@ -78,3 +78,61 @@ pub async fn renewal_plan(account: &Account, chain: &str, now: i64) -> Result<Re
         source: ScheduleSource::Ari,
     })
 }
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Cached {
+    fingerprint: String,
+    renew_at: i64,
+    refresh_at: i64,
+}
+
+fn fingerprint(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes);
+    let mut hex = String::with_capacity(64);
+    for b in digest.as_ref() {
+        let _ = write!(hex, "{b:02x}");
+    }
+    hex
+}
+
+/// Get the earliest time for another scheduled check. Keep an ARI selection across
+/// process restarts and honor the CA retry interval. A new leaf invalidates the cache.
+///
+/// # Errors
+/// Returns an error on an unsafe cache, invalid certificate, or inaccessible account.
+pub async fn next_check(
+    state: &std::path::Path,
+    profile: &crate::profile::Profile,
+    chain: &str,
+    now: i64,
+) -> Result<(bool, i64), Error> {
+    profile.validate()?;
+    let name = fingerprint(profile.names[0].as_bytes());
+    let slot = crate::store::acquire(state, &profile.directory, &format!("ari-{}", &name[..56]))?;
+    let fingerprint = fingerprint(&leaf(chain)?);
+    let cached = crate::store::read(&slot, "schedule.json")?
+        .and_then(|b| serde_json::from_slice::<Cached>(&b).ok());
+    if let Some(record) = cached.filter(|r| r.fingerprint == fingerprint)
+        && (now >= record.renew_at || now < record.refresh_at)
+    {
+        return Ok((
+            now >= record.renew_at,
+            record.refresh_at.min(record.renew_at),
+        ));
+    }
+    let account = profile.account(state).await?;
+    let plan = renewal_plan(&account, chain, now).await?;
+    let refresh_at = now.saturating_add_unsigned(plan.recheck_after.unwrap_or(RETRY_SECONDS));
+    let record = Cached {
+        fingerprint,
+        renew_at: plan.renew_at,
+        refresh_at,
+    };
+    crate::store::publish(
+        &slot,
+        "schedule.json",
+        &serde_json::to_vec(&record).map_err(|_| Error::Invalid("cannot encode ARI cache"))?,
+    )?;
+    Ok((now >= plan.renew_at, plan.renew_at.min(refresh_at)))
+}

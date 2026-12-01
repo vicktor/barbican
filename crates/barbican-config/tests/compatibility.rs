@@ -139,6 +139,8 @@ fn matrix_matches_the_implemented_include_policy_and_static_scope() {
         [
             "access_log",
             "alias",
+            "barbican_acme",
+            "barbican_acme_email",
             "barbican_compat",
             "default_type",
             "error_log",

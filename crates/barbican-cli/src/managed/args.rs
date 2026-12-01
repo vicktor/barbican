@@ -5,19 +5,21 @@ use barbican_acme::{
 use std::{ffi::OsString, path::PathBuf};
 const STAGING: &str = "https://acme-staging-v02.api.letsencrypt.org/directory";
 const PRODUCTION: &str = "https://acme-v02.api.letsencrypt.org/directory";
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum Op {
     Issue,
     Renew,
     Revoke,
     Import,
 }
+#[derive(Clone)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "independent user-selected CLI switches"
 )]
 pub(crate) struct Command {
     pub op: Op,
+    pub(super) trigger: Trigger,
     pub names: Vec<String>,
     pub state: PathBuf,
     pub socket: PathBuf,
@@ -37,12 +39,20 @@ pub(crate) struct Command {
     pub https_port: Option<u16>,
     pub health: Option<String>,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Trigger {
+    Manual,
+    Timer,
+    Daemon,
+}
 impl Command {
-    fn new(op: Op) -> Self {
+    pub(super) fn new(op: Op) -> Self {
         Self {
             op,
+            trigger: Trigger::Manual,
             names: Vec::new(),
-            state: "/var/lib/barbican".into(),
+            state: std::env::var_os("BARBICAN_STATE_DIR")
+                .map_or_else(|| PathBuf::from("/var/lib/barbican"), PathBuf::from),
             socket: std::env::var_os(barbican_control::rpc::SOCKET_ENV).map_or_else(
                 || PathBuf::from(barbican_control::rpc::DEFAULT_PATH),
                 PathBuf::from,
@@ -110,6 +120,7 @@ impl Command {
                 "--socket" => c.socket = value()?.into(),
                 "--json" => c.json = true,
                 "--dry-run" => c.dry = true,
+                "--scheduled" if c.op == Op::Renew => c.trigger = Trigger::Timer,
                 "--all" if c.op == Op::Renew => c.all = true,
                 "--force" if c.op == Op::Renew => c.force = true,
                 "--reason" if c.op == Op::Revoke => c.reason = Some(reason(&value()?)?),
@@ -173,7 +184,7 @@ impl Command {
             }
             Op::Issue => !self.names.is_empty(),
         };
-        if !valid {
+        if !valid || (self.trigger == Trigger::Timer && (!self.all || self.force)) {
             return Err("provide issue NAME..., renew NAME or --all, revoke NAME, or import --from-certbot [DIRECTORY]".into());
         }
         Ok(())

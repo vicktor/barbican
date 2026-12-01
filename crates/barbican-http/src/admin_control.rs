@@ -6,10 +6,11 @@ pub(super) struct Control {
     endpoint: Option<Endpoint>,
     pending: Option<Call>,
     generation: u64,
+    auto_renew: bool,
 }
 
 impl Control {
-    pub(super) fn start(cli: bool, successor: bool) -> io::Result<Self> {
+    pub(super) fn start(cli: bool, successor: bool, auto_renew: bool) -> io::Result<Self> {
         let endpoint = if cli {
             std::env::var_os(SOCKET_ENV)
                 .map(|p| Endpoint::bind(p.into()))
@@ -28,6 +29,7 @@ impl Control {
             endpoint,
             pending: None,
             generation: 1,
+            auto_renew,
         })
     }
 
@@ -60,6 +62,7 @@ impl Control {
                 call.finish(
                     server.instance(),
                     self.generation,
+                    self.auto_renew,
                     if accepted {
                         Outcome::Success
                     } else {
@@ -67,9 +70,19 @@ impl Control {
                     },
                 );
             }
-            Operation::Status => call.finish(server.instance(), self.generation, Outcome::Success),
+            Operation::Status => call.finish(
+                server.instance(),
+                self.generation,
+                self.auto_renew,
+                Outcome::Success,
+            ),
             Operation::Reload if busy => {
-                call.finish(server.instance(), self.generation, Outcome::Busy);
+                call.finish(
+                    server.instance(),
+                    self.generation,
+                    self.auto_renew,
+                    Outcome::Busy,
+                );
             }
             Operation::Reload => {
                 self.pending = Some(call);
@@ -79,7 +92,8 @@ impl Control {
         false
     }
 
-    pub(super) fn complete(&mut self, success: bool) {
+    pub(super) fn complete(&mut self, success: bool, auto_renew: bool) {
+        self.auto_renew = auto_renew;
         if success {
             self.generation = self.generation.saturating_add(1);
         }
@@ -87,6 +101,7 @@ impl Control {
             call.finish(
                 server.instance(),
                 self.generation,
+                self.auto_renew,
                 if success {
                     Outcome::Success
                 } else {

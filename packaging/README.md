@@ -37,3 +37,17 @@ For binary upgrades, send SIGUSR2 to the running instance, verify the successor,
 then SIGQUIT the PID recorded in `.oldbin`. The retiring MainPID transfers
 supervision to the successor so the unit can reload it normally. Both direct
 and socket-activated services use the same procedure.
+
+For automatic renewal using systemd, install `barbican-renew.service` and
+`barbican-renew.timer` beside the daemon unit, run `systemctl daemon-reload`
+and `systemctl enable --now barbican-renew.timer`. Check the next run with
+`systemctl list-timers barbican-renew.timer`. The timer shares the daemon's
+private state at `/var/lib/barbican/state` and its control socket. Use that
+state directory for manual commands too. For keys stored under `/etc`,
+provision a persistent service account named `barbican` so file ownership
+remains valid across restarts. The units permit writes in the existing
+managed-certificates directory. Provision that directory with mode 0700,
+owned by the service account, before installing managed certificates. First
+deployment also needs write access to the site configuration directory for
+the atomic configuration edit. Subsequent renewal updates the certificate
+material in the managed directory.

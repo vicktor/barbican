@@ -54,15 +54,22 @@ fn run() -> Result<(), String> {
                 .with_target(false)
                 .try_init()
                 .map_err(|e| e.to_string())?;
-            barbican_http::serve_cli(config, startup.listeners, startup.dropped, move || {
-                let next = load_static(&options).map_err(io::Error::other)?;
-                if startup.dropped && next.user != initial_user {
-                    return Err(io::Error::other(
-                        "changing the service account requires a restart",
-                    ));
-                }
-                Ok(next)
-            })
+            let policy = managed::schedule::start(&options).map_err(|e| e.to_string())?;
+            barbican_http::serve_cli_with_policy(
+                config,
+                startup.listeners,
+                startup.dropped,
+                policy,
+                move || {
+                    let next = load_static(&options).map_err(io::Error::other)?;
+                    if startup.dropped && next.user != initial_user {
+                        return Err(io::Error::other(
+                            "changing the service account requires a restart",
+                        ));
+                    }
+                    Ok(next)
+                },
+            )
             .map_err(|e| e.to_string())
         }
         Action::Signal(ref signal) => {

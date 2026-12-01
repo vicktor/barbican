@@ -75,6 +75,9 @@ pub struct Reply {
     pub instance: String,
     /// Monotonic generation number within this instance.
     pub generation: u64,
+    /// Whether this serving generation owns automatic certificate renewal.
+    #[serde(default)]
+    pub auto_renew: bool,
     /// Result of this request.
     pub outcome: Outcome,
 }
@@ -91,13 +94,14 @@ pub struct Call {
 
 impl Call {
     /// Reply after observing or changing the serving generation.
-    pub fn finish(self, instance: &str, generation: u64, outcome: Outcome) {
+    pub fn finish(self, instance: &str, generation: u64, auto_renew: bool, outcome: Outcome) {
         let _ = self.reply.send(Reply {
             version: 1,
             id: self.id,
             pid: std::process::id(),
             instance: instance.to_owned(),
             generation,
+            auto_renew,
             outcome,
         });
     }

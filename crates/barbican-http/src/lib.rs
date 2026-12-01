@@ -123,7 +123,8 @@ struct LogScope(usize);
 struct Encrypted;
 
 pub use lifecycle::{
-    serve, serve_cli, serve_with_listener, serve_with_listeners, serve_with_reload,
+    serve, serve_cli, serve_cli_with_policy, serve_with_listener, serve_with_listeners,
+    serve_with_reload,
 };
 pub use systemd::inherited_listener;
 

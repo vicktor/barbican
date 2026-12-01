@@ -1,5 +1,8 @@
 """Migrate a real Certbot lineage, renew it natively and inspect the certificate served over TLS."""
 import argparse
+from datetime import datetime, timezone
+from urllib.request import Request, urlopen
+import time
 from contextlib import ExitStack
 from hashlib import sha256
 import json
@@ -43,7 +46,7 @@ def exercise(args):
         ctl = base / "ctl.sock"
         common = ["-p", base, "-c", config]
         stack.enter_context(process([args.barbican, *common], port, base/"daemon.log",
-                                    dict(os.environ, BARBICAN_CONTROL_SOCKET=str(ctl))))
+                                    dict(os.environ, BARBICAN_CONTROL_SOCKET=str(ctl), BARBICAN_STATE_DIR=str(base/"state"))))
         directory, trust = stack.enter_context(authority(base, args.pebble, args.challtestsrv,port,https_port))
         source = base / "certbot"
         env = dict(os.environ, REQUESTS_CA_BUNDLE=str(trust), NO_PROXY="127.0.0.1,localhost",
@@ -99,6 +102,47 @@ def exercise(args):
         assert command(*issue)[0]["action"]=="unchanged"
         assert command("renew",second,"--force")[0]["action"]=="renewed"
         assert peer(second,second_tls)!=first
+        # Set an actual ARI window in the past, then publish the policy via a
+        # generation change. The daemon must perform renewal on its own.
+        ca_management=json.loads((base/"pebble.json").read_text())["pebble"]["managementListenAddress"]
+        def due(name):
+            now=int(time.time())
+            stamp=lambda n: datetime.fromtimestamp(n,timezone.utc).isoformat()
+            window={"suggestedWindow":{"start":stamp(now-120),"end":stamp(now-60)}}
+            payload={"Certificate":(base/"managed-certificates"/f"{name}.fullchain.pem").read_text(),
+                     "ARIResponse":json.dumps(window)}
+            req=Request(f"https://{ca_management}/set-renewal-info/",data=json.dumps(payload).encode(),
+                        headers={"Content-Type":"application/json"})
+            with urlopen(req,context=ssl.create_default_context(cafile=str(trust)),timeout=5) as r:
+                assert r.status==200
+        def policy(enabled):
+            text=config.read_bytes()
+            if text.startswith(b"barbican_acme on;\n"): text=text.split(b"\n",1)[1]
+            config.write_bytes((b"barbican_acme on;\n" if enabled else b"")+text)
+            reply=subprocess.run([args.barbican,"control","reload","--socket",ctl,"--json"],check=True,capture_output=True)
+            assert json.loads(reply.stdout)["auto_renew"]==enabled
+        before=peer(domain,https_port)
+        due(domain)
+        policy(True)
+        deadline=time.monotonic()+35
+        while peer(domain,https_port)==before:
+            if time.monotonic()>deadline: raise TimeoutError("daemon failed to renew a due certificate")
+            time.sleep(.1)
+        # Publication precedes journal commit. Wait for the worker to release its lock.
+        while True:
+            result=subprocess.run([args.barbican,"cert","renew","--all","--scheduled","--json",*common,
+                                   "--state-dir",state,"--socket",ctl],capture_output=True,timeout=10)
+            if result.returncode==0:break
+            if time.monotonic()>deadline:raise RuntimeError(result.stderr)
+            time.sleep(.1)
+        assert all(r["action"]=="other_scheduler" for r in json.loads(result.stdout)["certificates"])
+        policy(False)
+        command("renew",second,"--force")
+        before=peer(second,second_tls)
+        due(second)
+        results=command("renew","--all","--scheduled")
+        assert any(r["name"]==second and r["action"]=="renewed" for r in results)
+        assert peer(second,second_tls)!=before
         assert command("revoke",second,"--reason","superseded")[0]["action"]=="revoked"
         assert command("revoke",second)[0]["action"]=="unchanged"
         assert command("renew",second,"--force")[0]["action"]=="unchanged"

@@ -327,7 +327,12 @@ pub fn markdown() -> String {
     );
     for entry in registry() {
         let status = match entry.status {
-            Status::Supported if entry.name == "barbican_compat" => {
+            Status::Supported
+                if matches!(
+                    entry.name,
+                    "barbican_compat" | "barbican_acme" | "barbican_acme_email"
+                ) =>
+            {
                 "Supported (Barbican extension)"
             }
             Status::Supported => "Supported within the stated scope",
@@ -341,6 +346,14 @@ pub fn markdown() -> String {
 }
 
 const STATIC_RULES: &[(&str, &str)] = &[
+    (
+        "barbican_acme",
+        "Barbican extension. Main context on/off. Selects in-process certificate renewal after generation activation.",
+    ),
+    (
+        "barbican_acme_email",
+        "Barbican extension. Main context optional default contact mailbox for managed certificate operations.",
+    ),
     (
         "rewrite",
         "Ordered URI regex rewrites in server and location; numeric captures, current query propagation, last, break, redirect and permanent.",
@@ -571,4 +584,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn stub_status proxy_cache* proxy_ssl_* fastcgi_pass fastcgi_param fastcgi_index fastcgi_split_path_info fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param ssl_session_cache ssl_session_timeout ssl_session_tickets ssl_stapling ssl_stapling_verify ssl_trusted_certificate ssl_client_certificate ssl_verify_client stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_acme barbican_acme_email barbican_sandbox barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env autoindex client_max_body_size client_body_timeout client_header_timeout send_timeout large_client_header_buffers server_tokens add_header expires etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format allow deny auth_basic auth_basic_user_file limit_req_zone limit_req limit_conn_zone limit_conn stub_status proxy_cache* proxy_ssl_* fastcgi_pass fastcgi_param fastcgi_index fastcgi_split_path_info fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors uwsgi_pass uwsgi_param scgi_pass scgi_param ssl_session_cache ssl_session_timeout ssl_session_tickets ssl_stapling ssl_stapling_verify ssl_trusted_certificate ssl_client_certificate ssl_verify_client stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_sandbox barbican_security_headers barbican_connect_allow";

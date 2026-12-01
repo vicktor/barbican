@@ -139,6 +139,7 @@ dependencies = [
  "rustix",
  "serde_json",
  "tokio",
+ "tracing",
  "tracing-subscriber",
  "zeroize",
 ]

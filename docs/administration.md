@@ -164,3 +164,9 @@ externally demonstrated A+ on appropriate public services and byte-exact undo.
 External service criteria must be recorded; local scores cannot substitute for
 live external evidence. A terminal wizard is optional after v1.0 and only composes
 the same commands.
+
+## Automatic renewal
+
+At the top level, `barbican_acme on;` enables the daemon worker after the configuration is active. Set `BARBICAN_CONTROL_SOCKET` before starting the daemon. A successful reload applies a policy change. The optional `barbican_acme_email admin@example.org;` supplies the default contact for newly created or imported profiles.
+
+The worker and `cert renew --all --scheduled` share the configured prefix, control socket and private state directory (`BARBICAN_STATE_DIR`, default `/var/lib/barbican`). A systemd timer can invoke the command twice daily with a randomized delay. It checks the authenticated daemon and yields when in-process renewal is active. Each eligible certificate uses a separate deployment transaction. The CA's chosen renewal window is cached for the exact installed leaf. The client refreshes the window after Retry-After and falls back to 30 days before expiry when the CA supplies no usable window. [Linux units](../packaging/README.md)

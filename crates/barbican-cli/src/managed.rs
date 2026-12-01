@@ -1,5 +1,6 @@
 //! Native ACME certificate operations and journaled local deployment.
 mod args;
+pub(super) mod schedule;
 mod site;
 mod store;
 mod verify;
@@ -28,6 +29,7 @@ struct Deployment {
     edit: Option<site::Edit>,
     event: &'static str,
     previous: Prior,
+    next: Option<i64>,
 }
 
 fn outside_content(config: &barbican_config::StaticConfig, paths: &[&Path]) -> Result<()> {
@@ -55,11 +57,51 @@ pub(super) fn run(opts: &Options, cmd: &Command) -> Result<()> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
+    let report = execute(&rt, opts, cmd)?;
+    output(cmd, report)
+}
+
+fn execute(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>> {
+    if cmd.all && cmd.op == Op::Renew {
+        let mut report = Vec::new();
+        let mut errors = Vec::new();
+        for p in profiles(&opts.prefix, cmd)? {
+            let mut one = cmd.clone();
+            one.names = vec![p.names[0].clone()];
+            one.all = false;
+            match execute_one(rt, opts, &one) {
+                Ok(rows) => report.extend(rows),
+                Err(e) => errors.push(format!("{}: {e}", p.names[0])),
+            }
+        }
+        if !errors.is_empty() {
+            return Err(errors.join(", ").into());
+        }
+        return Ok(report);
+    }
+    execute_one(rt, opts, cmd)
+}
+
+fn execute_one(rt: &Runtime, opts: &Options, cmd: &Command) -> Result<Vec<Value>> {
     let doc = crate::load_config(opts)?;
     let config = barbican_config::compile_static(&doc.directives, &opts.prefix)?;
     let prefix = &opts.prefix;
     outside_content(&config, &[&prefix.join(FOLDER), &cmd.state])?;
     store::directory(prefix, false)?;
+    let instance = if cmd.dry {
+        None
+    } else {
+        let live = verify::daemon(rt, &cmd.socket, &config)?;
+        if (cmd.trigger == args::Trigger::Timer && live.auto_renew)
+            || (cmd.trigger == args::Trigger::Daemon
+                && (!live.auto_renew || live.pid != std::process::id()))
+        {
+            return Ok(vec![
+                json!({"action":"other_scheduler","name":cmd.names.first()}),
+            ]);
+        }
+        Some(live.instance)
+    };
     let mut journal = if cmd.dry {
         None
     } else {
@@ -68,15 +110,13 @@ pub(super) fn run(opts: &Options, cmd: &Command) -> Result<()> {
     if let Some(j) = &journal {
         j.ensure_ready()?;
     }
-    let instance = if cmd.dry {
-        None
-    } else {
-        Some(verify::daemon(&rt, &cmd.socket, &config)?.instance)
-    };
     let mut work = Vec::new();
     let mut pending = BTreeSet::new();
     let inputs = inputs(prefix, cmd)?;
-    for (profile, cert) in inputs {
+    for (mut profile, cert) in inputs {
+        if matches!(cmd.op, Op::Issue | Op::Import) && profile.email.is_none() {
+            profile.email.clone_from(&config.acme.email);
+        }
         profile.validate()?;
         if !pending.insert(profile.names[0].clone()) {
             return Err("multiple lineages claim one primary name".into());
@@ -104,15 +144,16 @@ pub(super) fn run(opts: &Options, cmd: &Command) -> Result<()> {
             edit,
             event: "unchanged",
             previous,
+            next: None,
         };
         if !cmd.dry && existing.is_none() {
-            verify::probe(&rt, &config, prefix, &item.profile)?;
+            verify::probe(rt, &config, prefix, &item.profile)?;
         }
-        prepare(&rt, cmd, &mut item, existing.as_ref())?;
+        prepare(rt, cmd, &mut item, existing.as_ref())?;
         work.push(item);
     }
     let (changes, old) = changes(prefix, &doc, &mut work)?;
-    let mut report:Vec<Value>=work.iter().map(|w|json!({"name":w.profile.names[0],"action":w.event,"config_diff":w.edit.as_ref().map(|e|&e.diff)})).collect();
+    let mut report:Vec<Value>=work.iter().map(|w|json!({"name":w.profile.names[0],"action":w.event,"config_diff":w.edit.as_ref().map(|e|&e.diff),"next_check":w.next})).collect();
     if let Some(journal) = &mut journal
         && !changes.is_empty()
     {
@@ -131,7 +172,7 @@ pub(super) fn run(opts: &Options, cmd: &Command) -> Result<()> {
             .map(|w| w.profile.clone())
             .collect();
         let record = journal.apply_checked(&changes, &expected, || {
-            verify::generation(&rt, opts, cmd, instance, &affected)
+            verify::generation(rt, opts, cmd, instance, &affected)
                 .map_err(|e| barbican_admin::Error::Io(std::io::Error::other(e.to_string())))
         })?;
         if let Some(record) = record {
@@ -141,7 +182,7 @@ pub(super) fn run(opts: &Options, cmd: &Command) -> Result<()> {
             }
         }
     }
-    output(cmd, report)
+    Ok(report)
 }
 
 fn deploy_hooks(work: &[Deployment], id: &str) -> Result<()> {
@@ -319,6 +360,20 @@ fn prepare(
         None
     };
     let chain = old.as_ref().map(|b| std::str::from_utf8(b)).transpose()?;
+    if cmd.op == Op::Renew && !cmd.force {
+        let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())?;
+        let (due, next) = rt.block_on(barbican_acme::next_check(
+            &cmd.state,
+            &w.profile,
+            chain.ok_or("missing managed leaf")?,
+            now,
+        ))?;
+        if !due {
+            w.next = Some(next);
+            w.event = "unchanged";
+            return Ok(());
+        }
+    }
     let account = rt.block_on(w.profile.account(&cmd.state))?;
     if let Some(email) = &w.profile.email
         && cmd.op == Op::Issue
@@ -334,21 +389,6 @@ fn prepare(
         ))?;
         w.profile.revoked = true;
         return Ok(());
-    }
-    if cmd.op == Op::Renew && !cmd.force {
-        let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())?;
-        if rt
-            .block_on(barbican_acme::renewal_plan(
-                &account,
-                chain.ok_or("missing managed leaf")?,
-                now,
-            ))?
-            .renew_at
-            > now
-        {
-            w.event = "unchanged";
-            return Ok(());
-        }
     }
     w.cert = Some(rt.block_on(w.profile.obtain(&account, &cmd.socket, chain))?);
     w.profile.native = true;

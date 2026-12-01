@@ -107,6 +107,9 @@ With the control socket enabled, the ACME client can serve HTTP-01 challenges di
 
 The native CLI supports `cert issue`, `cert renew`, `cert revoke` and `cert import --from-certbot`. A macOS integration test imported an actual Certbot lineage, renewed it through Barbican and retrieved the replacement leaf over TLS. The original Certbot files remained byte-identical. [Certificate administration](docs/administration.md#managed-certificate-deployment) · [Integration test](tests/acme/managed_certificates.py)
 
+Set `barbican_acme on;` to renew managed certificates in the running daemon. Linux installations can use the twice-daily randomized systemd timer. Both honor the CA renewal window and check which scheduler owns renewal before placing an order. [Scheduling](docs/administration.md#automatic-renewal)
+
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.
