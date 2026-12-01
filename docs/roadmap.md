@@ -163,6 +163,8 @@ With `ssl_session_cache shared:sites:1m` and tickets disabled, both servers resu
 
 Native account registration now supports HS256 external account binding. A local Pebble authority rejected an unbound registration and an incorrect key. It accepted a valid registration, renewed using the saved account and revoked the replacement. [EAB integration](../tests/acme/external_account.py)
 
+Certbot's full nginx installer installed HTTPS and renewed the served certificate against Pebble using the approved portable TLS template. The same generated configuration passed strict Barbican and nginx checks. Adding a DHE-RSA suite still failed Barbican's strict check. A neighbouring virtual host served its original response. [Installer comparison](../tests/acme/certbot_installer.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

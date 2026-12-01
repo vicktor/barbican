@@ -101,6 +101,9 @@ Certbot 5.10.0 issued and renewed a certificate using its webroot plugin against
 
 Certbot can also authenticate through `certonly --nginx` against the running daemon. Issuance, forced renewal and revocation passed against local Pebble. [Certbot adapter](docs/administration.md#using-certbots-nginx-authenticator)
 
+For `certbot --nginx` installation, use the packaged [TLS template](packaging/certbot/options-ssl-nginx.conf). The full installer and forced renewal served the expected leaves over TLS and passed both Barbican and nginx configuration checks. [Installer setup](docs/administration.md#installing-https-with-certbot)
+
+
 
 Use `barbican history --json` to list configuration transaction identifiers and states. A fresh installation returns `[]`. [Administration commands](docs/administration.md)
 

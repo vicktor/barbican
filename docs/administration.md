@@ -191,8 +191,24 @@ certbot certonly --staging --nginx --nginx-ctl /usr/local/bin/barbican-nginx \
   --nginx-server-root /etc/barbican -d www.example.org
 ```
 
-Certbot temporarily adds a challenge location, validates the configuration through Barbican, and reloads the daemon. The adapter reports the nginx compatibility target and the actual Barbican version and TLS provider. Certbot warns that the derivative is unofficial. It records the authenticator for subsequent renewals. The standalone Certbot TLS installer has separate configuration requirements.
+Certbot temporarily adds a challenge location, validates the configuration through Barbican, and reloads the daemon. The adapter reports the nginx compatibility target and the actual Barbican version and TLS provider. Certbot warns that the derivative is unofficial. It records the authenticator for subsequent renewals. For automatic installation, use the portable TLS profile below.
 
 ### ACME external account binding
 
 For a CA requiring HS256 external account binding, use `cert issue NAME --ca URL --eab-kid ID --eab-key-file /absolute/path`. The file must contain the issuer's unpadded base64url MAC key, be owned by the account running the command, and have mode 0600. The private renewal profile records the identifier and path. Account keys are generated and saved before registration and isolated by issuer and external key identifier. After registration the native client restores its account without reading the MAC key. [RFC 8555, section 7.3.4](https://www.rfc-editor.org/rfc/rfc8555#section-7.3.4)
+
+## Installing HTTPS with Certbot
+
+The packaged `options-ssl-nginx.conf` enables TLS 1.2 and TLS 1.3, the six TLS 1.2 ECDHE-AEAD suites, and a 10 MiB shared session cache. It disables stateless tickets. Barbican's strict configuration check rejects unsupported DHE-RSA suites, including when a cipher list also contains supported suites.
+
+For a **fresh** Certbot configuration directory dedicated to Barbican, copy the packaged TLS policy into the directory before running the installer. Existing Certbot installations can keep using their own configuration directory. The following example uses Let's Encrypt staging.
+
+```sh
+mkdir -m 0700 /etc/letsencrypt-barbican &&
+  install -m 0644 packaging/certbot/options-ssl-nginx.conf /etc/letsencrypt-barbican/options-ssl-nginx.conf
+certbot run --staging --nginx --no-redirect --config-dir /etc/letsencrypt-barbican \
+  --nginx-ctl /usr/local/bin/barbican-nginx --nginx-server-root /etc/barbican -d www.example.org
+certbot renew --config-dir /etc/letsencrypt-barbican
+```
+
+Certbot preserves a locally provided TLS include and may warn that future bundled policy updates need manual review. The loopback integration installed HTTPS, forced a renewal, checked both served leaves against Certbot's live certificates and fetched a second virtual host throughout. The installed configuration passed both `barbican -t` and `nginx -t`. [Installer test](../tests/acme/certbot_installer.py)
