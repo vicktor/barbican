@@ -1012,3 +1012,12 @@ address used the IPv4 table. Invalid and missing sources selected the
 IPv4 broadcast entry. One geo read the transport peer and another read
 a map variable. A final map embedded the selected class in a header.
 [Executable comparison](../tests/compat/http_geo.py)
+
+### Conditional returns
+
+The nginx reference produced fourteen server and location responses for
+truth tests, bytewise equality, inequality and declaration order. Cases
+include the host condition in a Certbot redirect and another server with a
+terminal fallback. A URI redirect re-entered the server rewrite phase and a
+named redirect evaluated the target location's conditions.
+[Executable comparison](../tests/compat/conditional_return.py)

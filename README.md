@@ -60,6 +60,8 @@ IPv4, IPv6 and per-server trust on persistent connections.
 Use `geo` to classify a client network and select a request header or backend
 hash key. Fourteen IPv4 and IPv6 cases matched nginx. [Geo comparison](docs/validation.md#http-geo-cidr-reference)
 
+The [conditional return reference](docs/validation.md#conditional-returns) covers server and location rewrite conditions.
+
 ## Try it locally
 
 Install the 8-bit PCRE2 development library (10.49 or newer) and pkg-config.
