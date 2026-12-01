@@ -15,7 +15,7 @@ truncation and removal. Rules pin a filesystem object. A change to an individual
 file grant or directory identity requires a restart. Inherited open descriptors
 remain usable. Landlock does not hide file metadata.
 
-The seccomp filter admits the static runtime's file operations, TCP listeners,
+The seccomp filter admits the static runtime's file operations, TCP listener families selected by the configured addresses,
 thread creation, scheduling and signals. Outbound connect and program execution
 are absent. The foreground daemon supports signal-based reload, reopen, stop and
 quit. Reload compares effective permissions against startup before publishing a

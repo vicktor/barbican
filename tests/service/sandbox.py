@@ -105,6 +105,18 @@ include location.conf;
                 eventually(lambda: log.exists(), daemon)
                 assert request(http, "/index.html") == (200, document.read_bytes())
                 eventually(lambda: b"GET /index.html" in log.read_bytes(), daemon)
+                if not reference:
+                    # An ordinary writable directory at the old name has a different inode.
+                    authorized = base / "authorized-logs"
+                    log.parent.rename(authorized)
+                    log.parent.mkdir(mode=0o700)
+                    daemon.send_signal(signal.SIGUSR1)
+                    eventually(lambda: b"Permission denied" in (authorized / "error.log").read_bytes(), daemon)
+                    assert request(http, "/index.html?retained") == (200, document.read_bytes())
+                    eventually(lambda: b"?retained" in (authorized / "access.log").read_bytes(), daemon)
+                    assert not list(log.parent.iterdir())
+                    log.parent.rmdir()
+                    authorized.rename(log.parent)
                 fresh = fragment.with_suffix(".new")
                 fresh.write_text("location = /revision { return 200 second; }")
                 fresh.replace(fragment)
@@ -113,8 +125,12 @@ include location.conf;
                 # Replacing a separately granted file leaves its contents and ordinary mode identical.
                 replacement = base / "private/replacement"
                 replacement.write_bytes(accounts.read_bytes())
+                original = accounts.with_suffix(".original")
+                accounts.rename(original)
                 replacement.replace(accounts)
                 assert request(http, "/private")[0] == (401 if reference else 500)
+                original.replace(accounts)
+                assert request(http, "/private")[0] == 401
                 if not reference:
                     conf.write_text(common.replace(f"root {base}/public", f"root {base}/other"))
                     daemon.send_signal(signal.SIGHUP)

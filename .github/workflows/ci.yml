@@ -21,6 +21,9 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
       - run: cargo build --locked --workspace --release
+      - name: Verify native static sandbox in the release build
+        if: runner.os == 'Linux'
+        run: python3 tests/service/sandbox.py --barbican "$PWD/target/release/barbican"
   msrv:
     runs-on: ubuntu-24.04
     steps:

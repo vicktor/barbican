@@ -17,6 +17,8 @@ enum Access {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Policy {
+    ipv4: bool,
+    ipv6: bool,
     // Identify the kernel object as well as the name across HUP.
     paths: BTreeMap<PathBuf, (Access, u64, u64)>,
 }
@@ -48,7 +50,17 @@ impl Policy {
                 "use signal control and a foreground supervisor with barbican_sandbox",
             ));
         }
-        let mut policy = Self::default();
+        let mut policy = Self {
+            ipv4: config
+                .listeners()
+                .iter()
+                .any(|listener| listener.listen.is_ipv4()),
+            ipv6: config
+                .listeners()
+                .iter()
+                .any(|listener| listener.listen.is_ipv6()),
+            ..Self::default()
+        };
         policy.add(dir, Access::ReadTree)?;
         // libc uses the system time zone when formatting local log timestamps.
         let localtime = Path::new("/etc/localtime");
@@ -93,6 +105,16 @@ impl Policy {
                 .ok_or_else(|| io::Error::other("use a dedicated PID and log directory"))?;
             policy.add(parent, access)?;
         }
+        // A read-tree rule already covers atomic replacement of files beneath it.
+        let trees: Vec<_> = policy
+            .paths
+            .iter()
+            .filter(|(_, (a, _, _))| *a == Access::ReadTree)
+            .map(|(p, _)| p.clone())
+            .collect();
+        policy.paths.retain(|path, (access, _, _)| {
+            *access != Access::ReadFile || !trees.iter().any(|dir| path.starts_with(dir))
+        });
         Ok(Some(policy))
     }
 

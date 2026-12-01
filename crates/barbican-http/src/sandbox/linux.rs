@@ -18,7 +18,7 @@ impl Policy {
                 "install barbican_sandbox before creating threads",
             ));
         }
-        let filter = syscalls()?;
+        let filter = syscalls(self)?;
         let required =
             |e| io::Error::other(format!("barbican_sandbox requires Landlock ABI 3: {e}"));
         let mut rules = Ruleset::default()
@@ -133,7 +133,7 @@ const BASE_CALLS: &[i64] = &[
     libc::SYS_exit_group,
 ];
 
-fn syscalls() -> io::Result<BpfProgram> {
+fn syscalls(policy: &Policy) -> io::Result<BpfProgram> {
     let mut rules: BTreeMap<_, _> = BASE_CALLS
         .iter()
         .copied()
@@ -155,7 +155,7 @@ fn syscalls() -> io::Result<BpfProgram> {
         .into_iter()
         .map(|n| (n, Vec::new())),
     );
-    restrict_arguments(&mut rules)?;
+    restrict_arguments(&mut rules, policy)?;
     // ENOSYS also lets libc fall back from clone3 to clone for pthread_create.
     let arch = std::env::consts::ARCH
         .try_into()
@@ -171,7 +171,10 @@ fn syscalls() -> io::Result<BpfProgram> {
     .map_err(io::Error::other)
 }
 
-fn restrict_arguments(rules: &mut BTreeMap<i64, Vec<seccompiler::SeccompRule>>) -> io::Result<()> {
+fn restrict_arguments(
+    rules: &mut BTreeMap<i64, Vec<seccompiler::SeccompRule>>,
+    policy: &Policy,
+) -> io::Result<()> {
     use seccompiler::{
         SeccompCmpArgLen::Dword,
         SeccompCmpOp::{Eq, MaskedEq},
@@ -188,7 +191,13 @@ fn restrict_arguments(rules: &mut BTreeMap<i64, Vec<seccompiler::SeccompRule>>) 
     // The PID lifecycle checks whether a stale PID still exists with signal zero.
     rules.insert(libc::SYS_kill, vec![rule(vec![condition(1, Eq, 0)?])?]);
     let mut sockets = Vec::new();
-    for family in [libc::AF_INET, libc::AF_INET6] {
+    for family in [
+        policy.ipv4.then_some(libc::AF_INET),
+        policy.ipv6.then_some(libc::AF_INET6),
+    ]
+    .into_iter()
+    .flatten()
+    {
         sockets.push(rule(vec![
             condition(0, Eq, u64::from(family.cast_unsigned()))?,
             condition(
@@ -198,7 +207,9 @@ fn restrict_arguments(rules: &mut BTreeMap<i64, Vec<seccompiler::SeccompRule>>) 
             )?,
         ])?);
     }
-    rules.insert(libc::SYS_socket, sockets);
+    if !sockets.is_empty() {
+        rules.insert(libc::SYS_socket, sockets);
+    }
     rules.insert(
         libc::SYS_ioctl,
         vec![
@@ -207,4 +218,32 @@ fn restrict_arguments(rules: &mut BTreeMap<i64, Vec<seccompiler::SeccompRule>>) 
         ],
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{TcpListener, TcpStream};
+
+    #[test]
+    fn filter_allows_accept_and_denies_an_outbound_connection() -> io::Result<()> {
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let address = listener.local_addr()?;
+        let _client = TcpStream::connect(address)?;
+        let filter = syscalls(&Policy {
+            ipv4: true,
+            ..Policy::default()
+        })?;
+        std::thread::spawn(move || {
+            seccompiler::apply_filter(&filter).map_err(io::Error::other)?;
+            listener.accept()?;
+            let denied_family = TcpListener::bind(("::1", 0)).unwrap_err();
+            assert_eq!(denied_family.raw_os_error(), Some(libc::ENOSYS));
+            let denied = TcpStream::connect(address).unwrap_err();
+            assert_eq!(denied.raw_os_error(), Some(libc::ENOSYS));
+            Ok(())
+        })
+        .join()
+        .map_err(|_| io::Error::other("seccomp test thread panicked"))?
+    }
 }

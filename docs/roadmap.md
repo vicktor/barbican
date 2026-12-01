@@ -368,7 +368,7 @@ kept process dumps disabled and no-new-privileges enabled while serving two
 listeners. The root-start comparison also exercised credential dropping on
 two low ports. [Binary replacement test](../tests/compat/binary_upgrade.py)
 
-The first Linux sandbox profile covers foreground static HTTP and TLS, signal-based reload and log rotation. Its native Linux gate compares portable site behavior against nginx and checks the additional confinement. Sandbox support for upstream connections, the packaged systemd control socket and scheduled renewal remains open. [Design and scope](adr/039-linux-static-sandbox.md)
+The first Linux sandbox profile covers foreground static HTTP and TLS, signal-based reload and log rotation. Its native Linux gate compares portable site behavior against nginx and checks the additional confinement. The Debian arm64 seccomp test accepts a queued TCP request, refuses outbound connect and refuses IPv6 socket creation for an IPv4-only site. Sandbox support for upstream connections, the packaged systemd control socket and scheduled renewal remains open. [Design and scope](adr/039-linux-static-sandbox.md)
 
 Literal HTTP Basic authentication with bcrypt matched nginx 1.28.0 on Debian
 13 ARM64 for 31 cases plus 32 concurrent requests per server. The comparison
