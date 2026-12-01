@@ -35,7 +35,7 @@ The proxy now delivers large origin responses progressively. With `proxy_bufferi
 With temporary files disabled and the client paused, an origin finished sending
 6 MiB with `128 64k` buffers. It had to wait with `4 64k` or `128 4k`.
 Both daemons delivered every byte when the client resumed.
-[Read-ahead comparison](docs/validation.md#origin-read-ahead-capacity)
+[Read-ahead comparison](docs/validation.md#origin-read-ahead-capacity) · [nginx temporary-file reference](docs/validation.md#origin-temporary-file-reference)
 
 ## Try it locally
 

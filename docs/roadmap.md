@@ -82,7 +82,7 @@ network with an unassigned test address and a live backup. [Connect timeout comp
 Origin write deadlines have a Debian comparison for stalled and progressing
 uploads, inheritance, and complete request bodies on retry. [Send timeout comparison](validation.md#upstream-send-timeouts)
 
-Both daemons passed the [response buffering comparison](validation.md#origin-response-buffering-reference) for inherited settings, origin overrides, early delivery and complete multi-megabyte responses. Configured read-ahead count, buffer size, inheritance and unbuffered delivery also passed a [paused-client comparison](validation.md#origin-read-ahead-capacity). Disk-backed buffering remains open.
+Both daemons passed the [response buffering comparison](validation.md#origin-response-buffering-reference) for inherited settings, origin overrides, early delivery and complete multi-megabyte responses. Configured read-ahead count, buffer size, inheritance and unbuffered delivery also passed a [paused-client comparison](validation.md#origin-read-ahead-capacity). Disk-backed buffering remains open. Its [nginx reference](validation.md#origin-temporary-file-reference) covers default, disabled and size-limited spill.
 
 ## Release requirements
 

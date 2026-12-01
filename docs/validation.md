@@ -927,3 +927,17 @@ The fixture uses the same restricted socket buffers for both daemons.
 Fifteen configuration checks cover the page-size-dependent minimum, invalid
 counts and sizes, units, zero temporary-file size and duplicate declarations.
 [Executable comparison](../tests/compat/proxy_buffers.py)
+
+### Origin temporary-file reference
+
+The nginx 1.28.0 comparison pauses the client during a 6 MiB download with
+four 64 KiB memory buffers and a private temporary directory. On macOS and
+Debian arm64, the default file limit and an explicit 8 MiB limit let the
+origin finish before the client resumed. A 256 KiB limit produced a spill
+warning and then blocked the origin. With a zero limit or buffering disabled,
+the origin blocked without a spill warning. All five downloads completed in
+order and the temporary directory was empty afterward.
+
+Run `python3 tests/compat/proxy_temp_files.py --nginx /path/to/nginx`.
+This establishes the reference for the pending disk-backed path.
+[Executable comparison](../tests/compat/proxy_temp_files.py)
