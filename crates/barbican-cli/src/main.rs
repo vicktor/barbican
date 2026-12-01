@@ -55,7 +55,7 @@ fn run() -> Result<(), String> {
         }
         Action::Run => {
             #[cfg(target_os = "linux")]
-            credentials::protect_successor().map_err(|e| e.to_string())?;
+            credentials::protect_daemon().map_err(|e| e.to_string())?;
             let config = load_static(&options)?;
             let startup = credentials::prepare(&config, true).map_err(|e| e.to_string())?;
             let initial_user = config.user.clone();

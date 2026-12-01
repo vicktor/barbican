@@ -363,6 +363,11 @@ declared uploads directory and was denied the same write in the application
 directory. The public TLS gate awaits a dedicated IP for the test subdomain
 on the shared hosting server. [PHP pool permissions](../tests/admin/php_writable.py)
 
+On Debian 13 ARM64, a direct unprivileged start and its SIGUSR2 successor
+kept process dumps disabled and no-new-privileges enabled while serving two
+listeners. The root-start comparison also exercised credential dropping on
+two low ports. [Binary replacement test](../tests/compat/binary_upgrade.py)
+
 Phase 6 remains open for authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

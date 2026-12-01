@@ -8,6 +8,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -40,6 +41,12 @@ def bind_port(sock, low):
     sock.bind(("127.0.0.1", 0))
 
 
+def verify_direct_start(pid):
+    status = Path(f"/proc/{pid}/status").read_text().splitlines()
+    assert any(line.split() == ["NoNewPrivs:", "1"] for line in status)
+    assert Path(f"/proc/{pid}/environ").stat().st_uid == 0
+
+
 def exercise(binary, name, root_start=False):
     with tempfile.TemporaryDirectory(prefix="barbican-upgrade-") as tmp:
         prefix = Path(tmp)
@@ -47,7 +54,6 @@ def exercise(binary, name, root_start=False):
         account = None
         if root_start:
             import pwd
-            import sys
             sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
             from service.credentials import http, verify_account
             assert os.geteuid() == 0
@@ -101,6 +107,8 @@ def exercise(binary, name, root_start=False):
             if root_start:
                 verify_account(old, name, account)
                 assert http(port, "/root-only")[0] == 403
+            elif name == "barbican" and sys.platform == "linux":
+                verify_direct_start(old)
 
             def restored():
                 return recorded(main) == old and not previous.exists()
@@ -114,6 +122,8 @@ def exercise(binary, name, root_start=False):
                 child = recorded(main)
                 if root_start:
                     verify_account(child, name, account)
+                elif name == "barbican" and sys.platform == "linux":
+                    verify_direct_start(child)
                 return child
 
             executable.rename(prefix / "original")

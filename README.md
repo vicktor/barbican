@@ -268,6 +268,9 @@ Linux service supervision uses systemd readiness and reload notifications.
 The hardened unit runs as an unprivileged dynamic user and supports optional
 socket activation. On binary replacement, systemd keeps the original MainPID
 through rollback and adopts the ready successor when the original retires.
+When started directly on Linux, the daemon disables process dumps and sets
+`no_new_privs` before loading the configuration. The replacement process reapplies
+the dump protection after exec.
 Linux root startup also supports `user www-data;`: it binds
 the sockets and permanently drops credentials before opening content or logs.
 After SIGUSR2, the successor retains the service identity and can accept on the

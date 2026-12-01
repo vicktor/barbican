@@ -8,16 +8,17 @@ pub(crate) struct Startup {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn protect_successor() -> io::Result<()> {
-    if std::env::var_os(barbican_control::DROPPED_CREDENTIALS).is_some() {
-        use nix::{sys::prctl, unistd::geteuid};
-        prctl::set_dumpable(false)?;
-        if geteuid().is_root() || !prctl::get_no_new_privs()? {
-            return Err(io::Error::other(
-                "expected an unprivileged successor with no_new_privs",
-            ));
-        }
+pub(crate) fn protect_daemon() -> io::Result<()> {
+    use nix::{sys::prctl, unistd::geteuid};
+    prctl::set_dumpable(false)?;
+    if std::env::var_os(barbican_control::DROPPED_CREDENTIALS).is_some()
+        && (geteuid().is_root() || !prctl::get_no_new_privs()?)
+    {
+        return Err(io::Error::other(
+            "expected an unprivileged successor with no_new_privs",
+        ));
     }
+    prctl::set_no_new_privs()?;
     Ok(())
 }
 
