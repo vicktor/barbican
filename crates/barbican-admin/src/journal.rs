@@ -91,6 +91,22 @@ fn read_file(dir: &File, name: &str, max: usize) -> Result<Zeroizing<Vec<u8>>, E
     image::bounded(&fd, max)
 }
 
+fn snapshot(
+    dir: &File,
+    index: usize,
+    side: &str,
+    stamp: &Stamp,
+) -> Result<Zeroizing<Vec<u8>>, Error> {
+    let Stamp::File { sha256, .. } = stamp else {
+        return Ok(Zeroizing::default());
+    };
+    let bytes = read_file(dir, &format!("{index}.{side}"), MAX_FILE)?;
+    if image::digest(&bytes) != *sha256 {
+        return Err(Error::Invalid("snapshot digest mismatch"));
+    }
+    Ok(bytes)
+}
+
 fn private_dir(dir: &File, name: &str) -> Result<File, Error> {
     let fd = File::from(openat(dir, name, DIRECTORY, Mode::empty())?);
     private(&fd, true)?;
@@ -274,11 +290,9 @@ impl Journal {
             return Err(Error::Invalid("too many paths in one transaction"));
         }
         let previous = crate::list_dir(&self.history)?;
-        if previous.len() >= crate::MAX_RECORDS
-            || previous.iter().any(|r| r.status == Status::Prepared)
-        {
+        if previous.len() >= crate::MAX_RECORDS || previous.iter().any(|r| r.status.pending()) {
             return Err(Error::Invalid(
-                "recover prepared transactions or rotate a full journal before applying changes",
+                "recover pending transactions or rotate a full journal before applying changes",
             ));
         }
         let mut random = [0u8; 16];
@@ -387,15 +401,7 @@ impl Journal {
             } else {
                 (&e.before, "before")
             };
-            let bytes = if let Stamp::File { sha256, .. } = wanted {
-                let b = read_file(dir, &format!("{i}.{suffix}"), MAX_FILE)?;
-                if image::digest(&b) != *sha256 {
-                    return Err(Error::Invalid("snapshot digest mismatch"));
-                }
-                b
-            } else {
-                Zeroizing::default()
-            };
+            let bytes = snapshot(dir, i, suffix, wanted)?;
             size += bytes.len();
             if size > 32 * 1024 * 1024 {
                 return Err(Error::Invalid("transaction snapshots exceed 32 MiB"));
@@ -432,7 +438,9 @@ impl Journal {
         save_manifest(dir, manifest)
     }
 
-    /// Restore a committed transaction or resume recovery of a prepared one.
+    /// Restore a committed transaction, or recover the last verified state after interruption.
+    /// An interrupted apply recovers its original files. An interrupted explicit rollback
+    /// recovers its committed files; a caller can then request the rollback again.
     ///
     /// # Errors
     /// Refuses unknown versions, another root, corrupt snapshots and external edits.
@@ -466,22 +474,47 @@ impl Journal {
         if manifest.record.status == Status::RolledBack {
             return Ok(manifest.record);
         }
+        if manifest.record.status == Status::Prepared {
+            self.restore(&dir, &mut manifest, &mut verify)?;
+            return Ok(manifest.record);
+        }
+        let mut failure = None;
         if manifest.record.status == Status::Committed {
-            for e in &manifest.entries {
+            let mut size = 0;
+            for (i, e) in manifest.entries.iter().enumerate() {
                 if self.target(&e.path)?.capture()?.0 != e.after {
                     return Err(Error::Invalid("managed entry changed after commit"));
+                }
+                // Refuse the rollback before any changes if compensation cannot recover the commit.
+                size += snapshot(&dir, i, "after", &e.after)?.len();
+                if size > 32 * 1024 * 1024 {
+                    return Err(Error::Invalid("transaction snapshots exceed 32 MiB"));
                 }
             }
             if crate::list_dir(&self.history)?
                 .iter()
-                .any(|r| r.status == Status::Prepared)
+                .any(|r| r.status.pending())
             {
-                return Err(Error::Invalid("recover the prepared transaction first"));
+                return Err(Error::Invalid("recover the pending transaction first"));
             }
-            manifest.record.status = Status::Prepared;
+            manifest.record.status = Status::Reverting;
             save_manifest(&dir, &manifest)?;
+            match self.install(&dir, &manifest, false).and_then(|()| verify()) {
+                Ok(()) => {
+                    manifest.record.status = Status::RolledBack;
+                    save_manifest(&dir, &manifest)?;
+                    return Ok(manifest.record);
+                }
+                Err(error) => failure = Some(error),
+            }
         }
-        self.restore(&dir, &mut manifest, &mut verify)?;
+        self.install(&dir, &manifest, true)?;
+        verify()?;
+        manifest.record.status = Status::Committed;
+        save_manifest(&dir, &manifest)?;
+        if let Some(error) = failure {
+            return Err(error);
+        }
         Ok(manifest.record)
     }
 }

@@ -57,16 +57,23 @@ pub enum Status {
     Prepared,
     /// The new configuration passed validation, reload and a health check.
     Committed,
+    /// An explicit rollback is in progress. Recovery returns to the last verified commit.
+    Reverting,
     /// The previous configuration was restored and checked.
     RolledBack,
 }
 
 impl Status {
+    fn pending(self) -> bool {
+        matches!(self, Self::Prepared | Self::Reverting)
+    }
+
     /// Stable human-readable status label.
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
             Self::Prepared => "prepared",
+            Self::Reverting => "reverting",
             Self::Committed => "committed",
             Self::RolledBack => "rolled_back",
         }

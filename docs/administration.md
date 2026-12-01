@@ -44,6 +44,8 @@ An interrupted registration retries with the original key.
 
 The journal stores paths and link targets as JSON byte arrays. The v1 manifest records the configuration root device/inode, each entry’s before/after type, permissions, ownership and SHA-256 for regular files. Each `N.before` or `N.after` snapshot contains only the exact bytes of that file. New manifests are synchronized and published by rename. Verification failures restore the prior version and run verification again; an interrupted prepared transaction blocks new work until recovery. The journal refuses hard-linked files, symbolic-link parent directories, special files, and roots or parent directories writable by other users.
 
+During an explicit rollback the manifest enters `reverting`. A failed check of the old configuration causes the journal to reinstall and verify the last committed files before reporting the failure. If the process exits or the second check fails, the transaction stays pending and blocks further writes. Recovering a `reverting` record restores the committed generation. Recovering a `prepared` record restores the files from before the apply. Both directions require successful verification before clearing the pending state.
+
 The transaction design must preserve non-UTF-8 paths and link targets.
 Encode those byte strings losslessly in the manifest. Record the expected
 pre- and post-change identity of each managed path. Serialize writers

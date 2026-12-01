@@ -139,7 +139,7 @@ The native client completed public HTTP-01 issuance, linked renewal and revocati
 
 The DNS-01 publisher supports wildcard and base-domain authorizations at a shared TXT owner. Pebble validated two independent TXT digests and the issued leaf contained exactly the two requested SANs. The Cloudflare adapter has now passed a local HTTPS API double paired with Pebble’s real DNS validator. It preserves unrelated TXT values, recovers a successful create after a lost response and checks propagation before requesting validation. Real Cloudflare zone writes were outside this test.
 
-The administration library now journals multi-path changes before replacing any target. The Mac tests covered idempotence, writer exclusion, cancellation by process exit, recovery of mixed states, snapshot digest checks, independent file edits and verification after rollback. Daemon reload acknowledgements and CLI integration are separate milestones.
+The administration library now journals multi-path changes before replacing any target. The Mac tests covered idempotence, writer exclusion, cancellation by process exit, recovery of mixed states, snapshot digest checks, independent file edits and verification after rollback. A failed explicit rollback also reinstalls and rechecks the committed files. A process-exit test verifies recovery in this direction. Integration of the journal with the administrative CLI remains open.
 
 The daemon now answers status and reload requests over a bounded Unix socket. The real CLI comparison verifies generation changes, failed reload retention, HUP, takeover by a new binary and restoration after the successor exits. The packaged unit enables the socket; custom paths use owner-only mode.
 

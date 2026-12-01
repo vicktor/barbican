@@ -165,6 +165,10 @@ fn validation_failure_rechecks_original_version() -> Result<(), Box<dyn std::err
 fn exit_before_commit() {
     let base = PathBuf::from(std::env::var_os("BARBICAN_JOURNAL_CHILD").unwrap());
     let mut journal = Journal::open(&base.join("state"), &base.join("root")).unwrap();
+    if let Ok(id) = std::env::var("BARBICAN_JOURNAL_ROLLBACK") {
+        journal.rollback(&id, || std::process::exit(79)).unwrap();
+        panic!("rollback did not reach verification");
+    }
     journal
         .apply(&changes(), || std::process::exit(79))
         .unwrap();
@@ -224,5 +228,89 @@ fn unsafe_targets_leave_no_transaction() -> Result<(), Box<dyn std::error::Error
     if let Err(e) = fs::symlink_metadata(root.join("escape/target")) {
         assert_eq!(e.kind(), io::ErrorKind::NotFound);
     }
+    Ok(())
+}
+
+fn committed(root: &Path) -> Result<(), Error> {
+    if fs::read(root.join(raw_name()))? != b"new bytes"
+        || fs::metadata(root.join(raw_name()))?.mode() & 0o777 != 0o600
+        || fs::read_link(root.join("current"))? != Path::new("replacement")
+        || fs::read(root.join("created"))? != b"new file"
+        || root.join("remove").exists()
+    {
+        return Err(Error::Invalid(
+            "committed configuration was not fully restored",
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn rejected_rollback_rechecks_commit_and_can_be_retried() -> Result<(), Box<dyn std::error::Error>>
+{
+    let f = Fixture::new()?;
+    let root = f.0.join("root");
+    let state = f.0.join("state");
+    let mut journal = f.open()?;
+    let id = journal
+        .apply(&changes(), || committed(&root))?
+        .ok_or("missing commit")?
+        .id;
+    let path = state.join("history").join(&id).join("0.after");
+    let saved = fs::read(&path)?;
+    fs::write(&path, b"broken")?;
+    assert!(journal.rollback(&id, || panic!("unsafe rollback")).is_err());
+    committed(&root)?;
+    assert!(history(&state)?[0].status == Status::Committed);
+    fs::write(path, saved)?;
+    let mut checks = 0;
+    let err = journal
+        .rollback(&id, || {
+            checks += 1;
+            if checks == 1 {
+                original(&root)?;
+                return Err(Error::Invalid("old generation failed health check"));
+            }
+            committed(&root)
+        })
+        .err()
+        .ok_or("expected failed health check")?;
+    assert!(
+        err.to_string()
+            .contains("old generation failed health check")
+    );
+    assert_eq!(checks, 2);
+    assert!(history(&state)?[0].status == Status::Committed);
+    assert!(journal.rollback(&id, || original(&root))?.status == Status::RolledBack);
+    Ok(())
+}
+
+#[test]
+fn interrupted_rollback_recovers_committed_generation() -> Result<(), Box<dyn std::error::Error>> {
+    let f = Fixture::new()?;
+    let root = f.0.join("root");
+    let state = f.0.join("state");
+    let id = f
+        .open()?
+        .apply(&changes(), || committed(&root))?
+        .ok_or("missing commit")?
+        .id;
+    let child = Command::new(std::env::current_exe()?)
+        .args(["--ignored", "--exact", "journal_tests::exit_before_commit"])
+        .env("BARBICAN_JOURNAL_CHILD", &f.0)
+        .env("BARBICAN_JOURNAL_ROLLBACK", &id)
+        .output()?;
+    assert_eq!(child.status.code(), Some(79));
+    assert!(history(&state)?[0].status == Status::Reverting);
+    original(&root)?;
+    let mut journal = f.open()?;
+    assert!(journal.apply(&changes(), || Ok(())).is_err());
+    assert!(
+        journal
+            .rollback(&id, || Err(Error::Invalid("unhealthy")))
+            .is_err()
+    );
+    assert!(history(&state)?[0].status == Status::Reverting);
+    assert!(journal.rollback(&id, || committed(&root))?.status == Status::Committed);
     Ok(())
 }
