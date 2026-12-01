@@ -71,12 +71,17 @@ impl ChangeSite {
             match flag.to_str() {
                 Some("--only" | "--undo") if op == "secure" && !feature => {
                     let measure = match value()?.to_str() {
+                        Some("php") => Measure::Php,
                         Some("methods") => Measure::Methods,
                         Some("hsts") => Measure::Hsts,
                         Some("headers") => Measure::Headers,
                         Some("redirect") => Measure::Redirect,
                         Some("hide") => Measure::Hide,
-                        _ => return Err("select headers, hsts, methods, hide or redirect".into()),
+                        _ => {
+                            return Err(
+                                "select headers, hsts, methods, hide, php or redirect".into()
+                            );
+                        }
                     };
                     feature = true;
                     req.operation = if flag == "--undo" {

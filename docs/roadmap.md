@@ -313,6 +313,12 @@ HTTP/2, HTTP/server/location overrides, and suppression of repeated cookies.
 An application can use `fastcgi_hide_header X-Powered-By;` independently of
 the FPM pool's PHP configuration. [PHP-FPM differential](../tests/compat/php_fpm.py)
 
+The managed PHP measure passed against nginx with a PHP application, Laravel
+and WordPress on PHP-FPM. Regular uploads and valid path info remained
+available. Both daemons rejected PHP uploads and suppressed the application
+signature. Selective undo restored the original site bytes while retaining an
+independent method guard. [PHP and Laravel](../tests/admin/php_site.py) · [WordPress](../tests/admin/wordpress_site.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

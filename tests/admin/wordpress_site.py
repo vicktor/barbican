@@ -105,12 +105,20 @@ def run(args):
             r=subprocess.run(create,capture_output=True)
             assert r.returncode==0,r.stderr
             assert json.loads(r.stdout)['action']=='created'
+            site = base/'sites-available/blog.test.conf'
+            original = site.read_bytes()
+            secure = [args.barbican, 'secure', 'blog.test', *conf, '--json', '--yes']
+            subprocess.run([*secure, '--only', 'php'], check=True, capture_output=True)
+            assert site.read_bytes().count(b'fastcgi_hide_header X-Powered-By;') == 2
             exercise(args.barbican)
         generation('first')
         check=subprocess.run([args.nginx,*conf,'-t'],capture_output=True)
         assert check.returncode==0,check.stderr
         with running([args.nginx,*conf,'-g','daemon off;'],addr):
             exercise(args.nginx)
+        with running([args.barbican,*conf],addr):
+            subprocess.run([*secure, '--undo', 'php'], check=True, capture_output=True)
+            assert site.read_bytes() == original
         print('WordPress site matched nginx for media, protected paths, per-client login bursts and reload continuity.')
         if args.wordpress: print('The real WordPress installation served its homepage and login through both daemons.')
 

@@ -49,8 +49,12 @@ def exercise(args):
         (laravel / 'public/.private').write_text('hidden')
         app = base / 'php root'
         (app / 'index.php').write_text("<?php echo $_SERVER['QUERY_STRING'].'|'.($_SERVER['PATH_INFO']??'').'|'.file_get_contents('php://input');")
+        (app / 'uploads').mkdir()
+        (app / 'uploads/card.php').write_text("<?php header('X-Powered-By: PHP fixture'); echo 'card';")
+        (app / 'uploads/card.txt').write_text('image metadata')
+        (app / 'policy.php').write_text("<?php header('X-Powered-By: PHP fixture'); header('X-Pool: test'); echo 'policy';")
         (app / 'secret.PHP').write_text('private source')
-        main = f"""pid logs/service.pid; error_log stderr; events {{}} http {{ access_log off;
+        main = f"""pid logs/service.pid; error_log stderr; events {{}} http {{ access_log off; fastcgi_hide_header X-Pool;
             server {{ listen 127.0.0.1:{listen}; server_name before.test; root fallback; }}
             include sites-enabled/*.conf;
         }}"""
@@ -75,12 +79,15 @@ def exercise(args):
         preview = cli(*args_new, '--dry-run')
         assert preview['action'] == 'would_create' and '+    root "' in preview['diff']
         assert not state.exists() and not available.exists() and not link.is_symlink()
-        def request(host, url, method='GET', body=None):
+        def request(host, url, method='GET', body=None, fields=False):
             conn = HTTPConnection('127.0.0.1', listen, timeout=4)
             try:
                 conn.request(method, url, body=body, headers={'Host':host})
                 reply = conn.getresponse()
-                return reply.status, reply.read()
+                payload = reply.read()
+                if fields:
+                    return reply.headers
+                return reply.status, payload
             finally:
                 conn.close()
         def check_app():
@@ -94,6 +101,19 @@ def exercise(args):
             assert request('framework.test','/asset.txt') == (200,b'public')
             for path in ('/other.php','/.private','/.env'):
                 assert request('framework.test',path)[0] == 404, path
+        def check_php_policy(active):
+            fields = request('php.test', '/policy.php', fields=True)
+            assert fields.get_all('X-Powered-By', []) == ([] if active else ['PHP fixture'])
+            assert fields.get('X-Pool') is None
+            for url in ('/uploads/card.php', '/uploads/card.php/info'):
+                assert request('www.php.test', url)[0] == (403 if active else 200)
+            assert request('php.test', '/uploads/card.txt') == (200, b'image metadata')
+            assert request('php.test', '/policy.php/valid')[0] == 200
+            assert request('php.test', '/missing.php/info')[0] == 404
+
+        def secure_php(*flags, ok=True):
+            return cli('secure', 'php.test', *flags, '--json', ok=ok)
+
         web = [args.barbican,*common]
         from unittest.mock import patch
         with patch.dict(os.environ, env), running(web, listen):
@@ -117,11 +137,39 @@ def exercise(args):
             assert cli('site','show','unmanaged.test','--json') == {
                 'name':'unmanaged.test', 'enabled':False, 'managed':False}
             assert (base/'main.conf').read_text() == main
+            check_php_policy(False)
+            pristine = available.read_bytes()
+            guard = b'try_files $fastcgi_script_name =404;'
+            assert guard in pristine
+            available.write_bytes(pristine.replace(guard, b''))
+            secure_php('--only', 'php', '--dry-run', ok=False)
+            available.write_bytes(pristine)
+            assert secure_php('--only', 'php', '--dry-run')['action'] == 'would_secure'
+            assert available.read_bytes() == pristine
+            assert secure_php('--only', 'php', '--yes')['action'] == 'secured'
+            assert secure_php('--only', 'php', '--yes')['action'] == 'unchanged'
+            check_php_policy(True)
+            framework_site = base / 'sites-available/framework.test.conf'
+            framework_before = framework_site.read_bytes()
+            assert cli('secure', 'framework.test', '--only', 'php', '--yes', '--json')['action'] == 'secured'
+            check_app()
         nginx = [args.nginx,*common]
         subprocess.run([*nginx, '-t'], check=True, capture_output=True)
         with running([*nginx, '-g', 'daemon off;'],listen):
             check_app()
+            check_php_policy(True)
         with patch.dict(os.environ, env), running(web, listen):
+            secure_php('--only', 'methods', '--allow-methods', 'GET,HEAD,POST', '--yes')
+            other = available.read_bytes()
+            assert secure_php('--only', 'php', '--yes')['action'] == 'unchanged'
+            assert secure_php('--undo', 'php', '--yes')['action'] == 'undone'
+            assert b'# barbican:begin secure methods v1' in available.read_bytes()
+            assert other != available.read_bytes()
+            check_php_policy(False)
+            secure_php('--undo', 'methods', '--yes')
+            assert available.read_bytes() == pristine
+            cli('secure', 'framework.test', '--undo', 'php', '--yes', '--json')
+            assert framework_site.read_bytes() == framework_before
             def change(op, *flags, ok=True):
                 return cli('site',op,'php.test','--json',*flags,ok=ok)
             import site_edit

@@ -1,5 +1,6 @@
 //! Plan changes inside per-measure ownership markers.
 pub(super) mod headers;
+mod php;
 pub(super) mod redirect;
 use super::{Options, Path, Result};
 use barbican_config::{Directive, LoadedConfig};
@@ -9,6 +10,7 @@ use zeroize::Zeroizing;
 pub(super) enum Measure {
     Headers,
     Hsts,
+    Php,
     Hide,
     Methods,
     Redirect,
@@ -18,6 +20,7 @@ impl Measure {
     fn name(self) -> &'static str {
         match self {
             Self::Headers => "headers",
+            Self::Php => "php",
             Self::Hsts => "hsts",
             Self::Methods => "methods",
             Self::Redirect => "redirect",
@@ -63,9 +66,10 @@ const HIDE_GUARD: &str = concat!(
 const HIDE_BEGIN: &[u8] = b"\n# barbican:begin secure hide v1\n";
 const HIDE_END: &[u8] = b"# barbican:end secure hide\n";
 
-fn validate_block(content: &[u8], measure: Measure) -> Result<()> {
+fn validate_block(path: &Path, content: &[u8], measure: Measure) -> Result<()> {
     match measure {
         Measure::Headers | Measure::Hsts => return Err("expected a standalone guard".into()),
+        Measure::Php => php::validate(path, content)?,
         Measure::Redirect => redirect::validate(content)?,
         Measure::Hide => {
             if content
@@ -157,6 +161,18 @@ fn block_ranges(
     Ok(result)
 }
 
+fn directive_bytes<'a>(doc: &'a LoadedConfig, node: &Directive) -> Result<&'a [u8]> {
+    doc.sources
+        .iter()
+        .find(|source| source.path == node.span.file)
+        .and_then(|source| {
+            source
+                .bytes
+                .get(node.span.start.offset..node.span.end.offset)
+        })
+        .ok_or_else(|| format!("missing configuration source at {}", node.span).into())
+}
+
 fn server_guard(
     server: &Directive,
     bytes: &[u8],
@@ -199,7 +215,7 @@ fn server_guard(
             }
             method_guard(allowed.ok_or("missing method list")?)
         }
-        Measure::Headers | Measure::Hsts | Measure::Redirect => {
+        Measure::Headers | Measure::Hsts | Measure::Redirect | Measure::Php => {
             return Err("expected a site guard".into());
         }
     };
@@ -233,7 +249,7 @@ pub(super) fn apply(
         (bytes, Some(policy))
     } else {
         let clean = strip_blocks(path, original, measure.name(), |v| {
-            validate_block(v, measure)
+            validate_block(path, v, measure)
         })?;
         if undo {
             return Ok(clean);
@@ -277,6 +293,7 @@ pub(super) fn apply(
                     let policy = policy.as_ref().ok_or("missing header policy")?;
                     policy.plan(&doc, path, server, &inherited, &mut edits)?;
                 }
+                Measure::Php => php::plan(&doc, path, &bytes, http, server, &mut edits)?,
                 Measure::Redirect => return Err("unexpected redirect in application scope".into()),
                 Measure::Methods | Measure::Hide => {
                     edits.push(server_guard(

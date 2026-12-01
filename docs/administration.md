@@ -372,6 +372,22 @@ are supported. The HTTPS application retains its own behavior. Use
 A dedicated redirect server already configured for the same canonical 301 needs no change.
 [HTTP and TLS comparison](../tests/acme/site_templates.py)
 
+### Protect a PHP application
+
+Preview `barbican secure DOMAIN --only php --dry-run` and apply with `--yes`.
+The guard rejects a PHP filename in a URL directory named `uploads`, including
+nested directories, mixed case and trailing path info. Regular media remains
+available. Each PHP handler must check the script with
+`try_files $fastcgi_script_name =404;` or `try_files $uri =404;`. Generated
+PHP, WordPress and Laravel sites already have a compatible check. The
+ordinary PHP template continues to serve path info for existing scripts.
+
+The measure also suppresses `X-Powered-By` from PHP-FPM replies. Existing
+FastCGI field filters remain effective. Check custom upload URL layouts
+separately. A non-PHP site has no handlers to change. Apply changes to shared
+handler includes at their source. Use `secure DOMAIN --undo php --yes` for
+selective removal. [PHP and Laravel comparison](../tests/admin/php_site.py) · [WordPress comparison](../tests/admin/wordpress_site.py)
+
 ### Remaining profile scope
 
 The implemented standalone measures are described above. The roadmap also calls
@@ -385,7 +401,6 @@ for named profiles (`modern`, `intermediate` and `strict`) and additional measur
 - limits: body/time/request/connection limits, including login endpoints.
 - realip: official HTTPS-fetched Cloudflare ranges, cached and updated through
   --update-cloudflare-ips, CF-Connecting-IP; optional direct-access rejection.
-- php: disallow PHP in uploads, safe path-info and hide X-Powered-By.
 - fs: protect keys (0600, root), configs and site roots; only declared writable
   directories may be writable by www-data.
 

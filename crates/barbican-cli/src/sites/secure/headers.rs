@@ -269,17 +269,7 @@ impl Policy {
                 }
                 let mut copies = Vec::new();
                 for d in ancestors {
-                    let source = doc
-                        .sources
-                        .iter()
-                        .find(|s| s.path == d.span.file)
-                        .ok_or("missing inherited header source")?;
-                    copies.extend_from_slice(
-                        source
-                            .bytes
-                            .get(d.span.start.offset..d.span.end.offset)
-                            .ok_or("invalid inherited header span")?,
-                    );
+                    copies.extend_from_slice(super::directive_bytes(doc, d)?);
                     copies.push(b'\n');
                 }
                 let mut chunk = Vec::new();
