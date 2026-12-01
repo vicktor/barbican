@@ -40,13 +40,13 @@ fn invalid() -> io::Error {
 pub(super) async fn receive(
     socket: &mut TcpStream,
     pending: &mut Vec<u8>,
-    draining: &mut watch::Receiver<()>,
+    draining: &watch::Receiver<()>,
 ) -> io::Result<Option<Arc<Addresses>>> {
     // Match the reference listener's bounded first read. Bytes after the preamble belong to HTTP.
     let mut buffer = [0; 4096];
     let count = tokio::select! {
         biased;
-        _ = draining.changed() => return Err(io::ErrorKind::Interrupted.into()),
+        () = super::process_shutdown(draining) => return Err(io::ErrorKind::Interrupted.into()),
         read = tokio::time::timeout(super::HEAD_TIMEOUT, socket.read(&mut buffer)) =>
             read.map_err(|_| io::ErrorKind::TimedOut)??,
     };

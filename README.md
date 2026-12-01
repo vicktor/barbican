@@ -145,7 +145,9 @@ Use `-s quit` to finish active downloads before exiting, or `-s stop` for
 immediate shutdown. Both commands close the listeners and idle keep-alive sockets.
 See the [in-flight download measurements](docs/validation.md#fast-and-graceful-shutdown).
 Use `-s reload` to apply edited configuration and includes while existing
-downloads finish. If loading fails, the current generation stays in service.
+downloads finish. A connection accepted just before reload can complete its
+first request under the previous configuration, within the header deadline.
+If loading fails, the current generation stays in service.
 An unprivileged standalone process supports binary replacement via SIGUSR2.
 The original process keeps its listeners open while the successor starts.
 The successor serves on the same ports while the original process finishes its

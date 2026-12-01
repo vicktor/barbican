@@ -320,6 +320,14 @@ the previous root finished byte for byte. Invalid syntax, an unavailable log
 directory and an occupied replacement port each produced a diagnostic while
 the previous root remained reachable. After releasing the port, both daemons
 moved to it, closed the old listener and kept the same PID.
+
+A Debian arm64 reload probe also exposed an intermittent reset from Barbican on
+a newly accepted connection. The regression opens a fresh socket before the
+held download confirms admission, waits for a new connection to serve the new
+root, then checks that the first socket serves the old root once and closes.
+The first request retains its header deadline. Idle keep-alive connections
+still retire on reload. After the fix, 24 consecutive Debian arm64 comparisons
+passed two backlog changes per daemon, including the kernel queue checks.
 [Reload comparison](../tests/compat/reload.py)
 
 ## Service supervision

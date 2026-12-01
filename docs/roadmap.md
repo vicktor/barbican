@@ -24,7 +24,8 @@ Static serving, persistent connections, name and location selection, configured
 MIME tables, ranges, conditional requests, combined access logging, PID files
 and log rotation via `-s reopen` have executable comparisons against nginx.
 Fast and graceful shutdown have download and idle-connection comparisons.
-Graceful reload preserves in-flight downloads, replaces a listener and retains
+Graceful reload preserves in-flight downloads and the first request on an already
+accepted connection. It replaces a listener and retains
 the active configuration on parse, log-open and bind errors in nginx comparisons.
 The systemd units support readiness, supervised reloads and optional socket
 activation with an unprivileged service account. The Linux root-start path drops to the configured account before serving.

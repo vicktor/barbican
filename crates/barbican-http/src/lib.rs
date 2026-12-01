@@ -183,7 +183,7 @@ async fn serve_connection(
     mut stream: TcpStream,
     site: Arc<Site>,
     peer: IpAddr,
-    mut draining: watch::Receiver<()>,
+    draining: watch::Receiver<()>,
 ) {
     let mut pending = Vec::with_capacity(1024);
     let metadata = if site.routes.listener().proxy_protocol {
@@ -191,7 +191,7 @@ async fn serve_connection(
         let Ok(value) = Box::pin(proxy_protocol::receive(
             &mut stream,
             &mut pending,
-            &mut draining,
+            &draining,
         ))
         .await
         else {
@@ -220,7 +220,7 @@ async fn serve_requests(
         .max_buf_size(MAX_HEAD_BYTES);
     let scope = AtomicUsize::new(site.routes.listener().default_files());
     for number in 1..=MAX_REQUESTS {
-        if draining.has_changed().is_err() {
+        if number > 1 && draining.has_changed().unwrap_or(true) {
             return;
         }
         if number > 1
@@ -426,6 +426,13 @@ async fn framed_request(
     None
 }
 
+// A reload retires keep-alive connections. An already accepted socket gets its
+// first request within the header deadline, unless the whole process is quitting.
+async fn process_shutdown(generation: &watch::Receiver<()>) {
+    let mut changes = generation.clone();
+    while changes.changed().await.is_ok() {}
+}
+
 async fn read_request_head(
     stream: &mut TcpStream,
     pending: &mut Vec<u8>,
@@ -435,7 +442,7 @@ async fn read_request_head(
     if first && pending.is_empty() {
         tokio::select! {
             biased;
-            _ = draining.changed() => return Ok(None),
+            () = process_shutdown(draining) => return Ok(None),
             ready = stream.readable() => ready.map_err(|_| StatusCode::BAD_REQUEST)?,
         }
     }

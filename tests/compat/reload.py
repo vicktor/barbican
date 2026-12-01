@@ -1,6 +1,6 @@
 """Reconfigure a live foreground process and prove failed preparation preserves service."""
 from contextlib import closing
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPResponse
 from pathlib import Path
 import signal
 import socket
@@ -76,12 +76,20 @@ def compare(nginx, barbican, running):
                 def reload_cli():
                     subprocess.run(args + ["-s", "reload"], check=True, capture_output=True, timeout=3)
 
-                sock, response = download(port)
-                with sock, closing(response):
-                    write("new", port)
-                    reload_cli()
-                    wait_for_root(port, b"new", name)
-                    assert response.read() == BODY[1:]
+                # Accept the first socket before the download confirms admission on the same listener.
+                with socket.create_connection(("127.0.0.1", port), timeout=3) as fresh:
+                    sock, response = download(port)
+                    with sock, closing(response):
+                        write("new", port)
+                        reload_cli()
+                        wait_for_root(port, b"new", name)
+                        assert response.read() == BODY[1:]
+                        if name == "barbican":
+                            fresh.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                            with HTTPResponse(fresh) as first:
+                                first.begin()
+                                assert first.status == 200 and first.read() == b"old"
+                            assert fresh.recv(1) == b""
                 for invalid in ("parse", "log"):
                     marker = "bad_reload_directive" if invalid == "parse" else "unavailable-dir"
                     if invalid == "parse":

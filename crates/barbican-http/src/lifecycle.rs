@@ -352,7 +352,7 @@ impl Live {
         }
         self.listeners = listeners;
         self.generation = next;
-        self.drain = watch::channel(()).0;
+        self.drain.send_replace(());
         Ok(())
     }
 }

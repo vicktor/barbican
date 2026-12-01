@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from reload import fetch, until
+from reload import fetch, wait_for_root
 
 
 def compare(nginx, barbican, running):
@@ -47,7 +47,9 @@ def compare(nginx, barbican, running):
                     if root != "first":
                         write(root, flags)
                         process.send_signal(signal.SIGHUP)
-                    until(lambda: fetch(port) == root.encode(), f"{name} serving {root}")
+                        wait_for_root(port, root.encode(), name)
+                    else:
+                        assert fetch(port) == root.encode()
                     if sys.platform.startswith("linux"):
                         table = subprocess.check_output(["ss", "-H", "-ltn", f"sport = :{port}"], text=True)
                         row, = table.splitlines()
