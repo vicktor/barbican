@@ -455,6 +455,13 @@ renewal or a renewal timer. On Linux with systemd the command queries
 `barbican-renew.timer` when the daemon does not own renewal. An unavailable
 scheduler or approaching expiry produces a warning.
 
+The `content_directory_mode` check reports each configured document root
+and alias base once. A missing path, a final symlink or a world-write bit
+produces an error. A group-write bit produces a warning for review against the
+deployment group's membership. The result describes Unix mode bits on the
+directory itself. ACLs, child files and the service user's ownership require
+separate review.
+
 Errors produce exit status 1. JSON always includes the checks and the
 `healthy` result for a completed diagnostic run. A stopped service is reported
 as an error. The command leaves the daemon, state and configuration unchanged.

@@ -17,10 +17,12 @@ def run(binary):
         base = Path(tmp).resolve()
         (base / "logs").mkdir()
         (base / "public").mkdir()
+        assets = base / "alias-assets"
+        assets.mkdir(mode=0o755)
         conf = base / "main.conf"
         (http,) = ports(1)
         conf.write_text(
-            f"pid logs/server.pid; error_log stderr; events {{}} http {{ access_log off; server {{ listen 127.0.0.1:{http}; root public; }} }}"
+            f"pid logs/server.pid; error_log stderr; events {{}} http {{ access_log off; server {{ listen 127.0.0.1:{http}; root public; location /assets/ {{ alias alias-assets/; }} }} }}"
         )
         config = ["-p", str(base) + "/", "-c", conf]
         state = base / "state"
@@ -45,6 +47,26 @@ def run(binary):
             healthy = doctor(True)
             assert healthy["control"]["status"] == "ok" and healthy["listener"]["status"] == "ok"
             assert healthy["certificate"]["status"] == "info"
+            def directory_rows(ok):
+                result = subprocess.run([binary, "doctor", *config, "--json"], env=env, capture_output=True, timeout=10)
+                assert result.returncode == (0 if ok else 1)
+                return {r["detail"].split(": ", 1)[0]: r["status"] for r in json.loads(result.stdout)["checks"]
+                        if r["check"] == "content_directory_mode"}
+            public = base / "public"
+            public.chmod(0o755)
+            assert directory_rows(True) == {str(public): "ok", str(assets): "ok"}
+            assets.chmod(0o775)
+            assert directory_rows(True)[str(assets)] == "warning"
+            assets.chmod(0o777)
+            assert directory_rows(False)[str(assets)] == "error" and assets.stat().st_mode & 0o777 == 0o777
+            assets.rename(base / "moved")
+            assets.symlink_to(base / "moved", target_is_directory=True)
+            assert directory_rows(False)[str(assets)] == "error" and assets.is_symlink()
+            assets.unlink()
+            assert directory_rows(False)[str(assets)] == "error"
+            (base / "moved").rename(assets)
+            assets.chmod(0o755)
+            assert directory_rows(True)[str(assets)] == "ok"
             state.mkdir(mode=0o700)
             state.chmod(0o755)
             assert doctor(False)["state_permissions"]["status"] == "error"
@@ -61,7 +83,7 @@ def run(binary):
         assert not (base / "logs/server.pid").exists()
         conf.write_bytes(before)
         print(
-            "Doctor distinguished active, stopped, invalid config, unsafe state permissions and pending recovery."
+            "Doctor verified content and alias directory modes, service health, state permissions and pending recovery."
         )
 
 

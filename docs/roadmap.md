@@ -326,6 +326,11 @@ disabled sites and operator-owned files. The HSTS differential independently
 passed on Debian 13 ARM64 with nginx 1.28.0.
 [Full undo and rollback](../tests/admin/secure_hsts.py) · [Batch undo](../tests/admin/secure_headers.py)
 
+The read-only filesystem diagnostic checks Unix mode bits on each distinct
+document root and alias base. It reports world-writable or missing directories
+as errors, flags group writes for review and detects replacement with a
+symlink. [Filesystem diagnostic test](../tests/admin/doctor.py)
+
 Phase 6 remains open for connection limits, authentication, service isolation
 and the administration commands. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

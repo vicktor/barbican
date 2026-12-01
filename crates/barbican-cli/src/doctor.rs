@@ -81,6 +81,49 @@ fn protected_file(path: &Path, keys: bool) -> Check {
     )
 }
 
+fn content_directories(config: &StaticConfig, checks: &mut Vec<Check>) {
+    // Match the serving path's handling of trailing separators on alias directories.
+    let roots: BTreeSet<PathBuf> = config
+        .files()
+        .iter()
+        .filter_map(|f| f.root.as_deref())
+        .map(|path| path.components().collect())
+        .collect();
+    for root in roots {
+        let (level, detail) = match fs::symlink_metadata(&root) {
+            Ok(m) if !m.is_dir() => (
+                "error",
+                "expected a directory at the configured path".to_owned(),
+            ),
+            Ok(m) => {
+                let mode = m.mode() & 0o7777;
+                if mode & 0o002 != 0 {
+                    (
+                        "error",
+                        format!("mode {mode:04o} allows writes by other users"),
+                    )
+                } else if mode & 0o020 != 0 {
+                    (
+                        "warning",
+                        format!("mode {mode:04o} allows group writes; review the deployment group"),
+                    )
+                } else {
+                    (
+                        "ok",
+                        format!("mode {mode:04o} has group and other write bits clear"),
+                    )
+                }
+            }
+            Err(error) => ("error", error.to_string()),
+        };
+        checks.push(Check::new(
+            "content_directory_mode",
+            level,
+            format!("{}: {detail}", root.display()),
+        ));
+    }
+}
+
 fn certificates(
     config: &StaticConfig,
     prefix: &Path,
@@ -207,6 +250,7 @@ fn configuration(opts: &Options, req: &Request, checks: &mut Vec<Check>) -> Resu
             checks.push(protected_file(&source.path, false));
         }
     }
+    content_directories(&config, checks);
     let keys: BTreeSet<_> = config
         .listeners()
         .iter()
