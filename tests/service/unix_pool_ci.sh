@@ -29,6 +29,8 @@ suffix=${release}_7.1.1-070101.202606191302_amd64.deb
 b9327f6f5a563613586dc771aef60bef14b22a0bf8d861c99b07ed6ef92a027b  linux-modules-$suffix
 SUMS
     for package in ./*.deb; do dpkg-deb -x "$package" .; done
+    # Ubuntu mainline packages use a merged /usr. Reproduce the distro layout for depmod and virtme.
+    if [[ -d usr/lib/modules && ! -e lib ]]; then ln -s usr/lib lib; fi
     depmod -b "$kernel_dir" "$release"
 )
 printf -v kernel_command '%q ' "${guest_args[@]}"

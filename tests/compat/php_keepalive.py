@@ -51,7 +51,9 @@ def relay(address, pool, unix):
 def exercise(args, base, html, listen, tcp, pool_socket):
     (html / "counter.php").write_text(
         "<?php echo $_SERVER['QUERY_STRING'].'|'.file_get_contents('php://input');")
-    config = base / "keepalive.conf"
+    config_dir = base / "keepalive-conf"
+    config_dir.mkdir()
+    config = config_dir / "keepalive.conf"
     for unix in (True, False):
         address = str(base / "relay.sock") if unix else ("127.0.0.1", tcp)
         endpoint = "unix:" + address if unix else f"127.0.0.1:{tcp}"
@@ -75,6 +77,8 @@ def exercise(args, base, html, listen, tcp, pool_socket):
                 (html / script).write_bytes((html / "counter.php").read_bytes())
             for binary in (args.nginx, args.barbican):
                 cmd = [binary, "-p", str(base) + "/", "-c", config]
+                if unix and args.sandbox_unix and binary == args.barbican:
+                    cmd += ["-g", "barbican_sandbox on;"]
                 subprocess.run([*cmd, "-t"], check=True, capture_output=True)
                 with running(cmd + (["-g", "daemon off;"] if binary == args.nginx else []), listen):
                     conn = HTTPConnection("127.0.0.1", listen, timeout=4)

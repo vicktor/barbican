@@ -2,7 +2,7 @@
 
 A sandboxed frontend grants Landlock's `RESOLVE_UNIX` on each configured
 PHP-FPM socket inode. Opening the rule checks the device and inode collected
-from the configuration. The pool must be listening before service startup.
+from the configuration. The socket file must exist before service startup.
 Unsupported kernels fail strict validation and startup.
 
 Seccomp admits Unix stream sockets and connect for this profile. Landlock
