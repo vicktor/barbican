@@ -24,6 +24,7 @@ pub(super) struct New {
     pool: Option<String>,
     upstream: Option<String>,
     listen: SocketAddr,
+    https_port: Option<u16>,
     socket: PathBuf,
     state: PathBuf,
     dry: bool,
@@ -63,6 +64,24 @@ pub(super) fn parse(
     Ok(Action::SiteInventory { name, json })
 }
 
+fn parse_kind(value: Option<&str>) -> std::result::Result<sites::Kind, String> {
+    Ok(match value {
+        Some("static") => sites::Kind::Static,
+        Some("wordpress") => sites::Kind::Wordpress,
+        Some("php") => sites::Kind::Php,
+        Some("laravel") => sites::Kind::Laravel,
+        Some("proxy") => sites::Kind::Proxy,
+        Some("python") => sites::Kind::Python,
+        Some("redirect") => sites::Kind::Redirect,
+        _ => {
+            return Err(
+                "supported site types: static, php, wordpress, laravel, python, proxy, redirect"
+                    .into(),
+            );
+        }
+    })
+}
+
 impl New {
     fn validate_backend(&self) -> std::result::Result<(), String> {
         let valid = match self.app {
@@ -76,6 +95,20 @@ impl New {
         };
         if !valid {
             return Err("select backend options for the requested application type".into());
+        }
+        Ok(())
+    }
+
+    fn configure_https(&mut self, automatic: bool) -> std::result::Result<(), String> {
+        if automatic {
+            if !self.dry {
+                return Err("automatic HTTPS deployment is pending; preview with --dry-run or create an HTTP site with --https off and run cert issue".into());
+            }
+            if *self.https_port.get_or_insert(443) == self.listen.port() {
+                return Err("HTTP and HTTPS require distinct ports".into());
+            }
+        } else if self.https_port.is_some() {
+            return Err("--https-port requires automatic HTTPS".into());
         }
         Ok(())
     }
@@ -97,13 +130,14 @@ impl New {
             pool: None,
             upstream: None,
             listen: SocketAddr::from(([127, 0, 0, 1], 80)),
+            https_port: None,
             socket,
             state,
             dry: false,
             json: false,
         };
         let mut typed = false;
-        let mut plaintext = false;
+        let mut automatic = true;
         while let Some(flag) = args.next() {
             let mut value = || {
                 args.next()
@@ -112,28 +146,24 @@ impl New {
             };
             match flag.to_str() {
                 Some("--type") => {
-                    current.app = match value()?.to_str() {
-                        Some("static") => sites::Kind::Static,
-                        Some("wordpress") => sites::Kind::Wordpress,
-                        Some("php") => sites::Kind::Php,
-                        Some("laravel") => sites::Kind::Laravel,
-                        Some("proxy") => sites::Kind::Proxy,
-                        Some("python") => sites::Kind::Python,
-                        Some("redirect") => sites::Kind::Redirect,
-                        _ => {
-                            return Err(
-                                "supported site types: static, php, wordpress, laravel, python, proxy, redirect"
-                                    .into(),
-                            );
-                        }
-                    };
+                    current.app = parse_kind(value()?.to_str())?;
                     typed = true;
                 }
                 Some("--https") => {
-                    if value()? != "off" {
-                        return Err("automatic HTTPS for site new is pending; use --https off for an HTTP site".into());
-                    }
-                    plaintext = true;
+                    automatic = match value()?.to_str() {
+                        Some("auto") => true,
+                        Some("off") => false,
+                        _ => return Err("use --https auto or off".into()),
+                    };
+                }
+                Some("--https-port") => {
+                    current.https_port = Some(
+                        value()?
+                            .to_str()
+                            .and_then(|s| s.parse::<u16>().ok())
+                            .filter(|&p| p != 0)
+                            .ok_or("expected a nonzero HTTPS port")?,
+                    );
                 }
                 Some("--aliases") => {
                     let aliases = value()?.into_string().map_err(|_| "invalid site aliases")?;
@@ -168,11 +198,12 @@ impl New {
                 _ => return Err("unsupported site new option".into()),
             }
         }
-        if !typed || !plaintext {
+        if !typed {
             return Err(
-                "use site new DOMAIN --type static|php|wordpress|laravel|python|proxy|redirect --https off [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
+                "use site new DOMAIN --type static|php|wordpress|laravel|python|proxy|redirect [--https off | --https auto --dry-run] [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
             );
         }
+        current.configure_https(automatic)?;
         current.validate_backend()?;
         if matches!(current.app, sites::Kind::Laravel) {
             current.root.push("public");
@@ -417,13 +448,40 @@ fn protect_document(
     Ok(config)
 }
 
+impl New {
+    fn virtual_host(&self, prefix: &Path) -> Result<String> {
+        let destination = self
+            .upstream
+            .as_deref()
+            .or(self.pool.as_deref())
+            .unwrap_or("/run/php/php8.4-fpm.sock");
+        let text = sites::render(self.app, &self.names, &self.root, self.listen, destination)?;
+        let Some(port) = self.https_port else {
+            return Ok(text);
+        };
+        let primary = &self.names[0];
+        let tls = SocketAddr::new(self.listen.ip(), port);
+        let certificate = crate::managed::new_site_certificate(prefix, primary, tls)?;
+        // All embedded application templates share this header. Preserve outer directives
+        // such as WordPress's rate-limit zone and the entire application body.
+        let header = format!("server {{\n    listen {};\n", self.listen);
+        let (outer, app) = text
+            .split_once(&header)
+            .ok_or("missing embedded site listener")?;
+        let authority = if port == 443 {
+            primary.clone()
+        } else {
+            format!("{primary}:{port}")
+        };
+        let names = self.names.join(" ");
+        Ok(format!(
+            "{outer}{header}    server_name {names};\n    return 308 https://{authority}$request_uri;\n}}\nserver {{{certificate}    http2 on;\n{app}"
+        ))
+    }
+}
+
 pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
-    let destination = req
-        .upstream
-        .as_deref()
-        .or(req.pool.as_deref())
-        .unwrap_or("/run/php/php8.4-fpm.sock");
-    let text = sites::render(req.app, &req.names, &req.root, req.listen, destination)?;
+    let text = req.virtual_host(&opts.prefix)?;
     let name = &req.names[0];
     let filename = format!("{name}.conf");
     let available = Path::new("sites-available").join(&filename);
@@ -464,10 +522,19 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
         && config
             .listeners()
             .iter()
-            .filter(|l| l.listen == req.listen)
+            .filter(|l| l.listen == req.listen || endpoint.tls.contains(&l.listen))
             .any(|l| req.names.iter().any(|name| l.named_server(name).is_some()))
     {
         return Err("site name already matches a configured host on the requested listener".into());
+    }
+    if req.https_port.is_some() {
+        let doc = edit::candidate_document(
+            opts,
+            &opts.prefix.join(&available),
+            text.as_bytes(),
+            &opts.prefix.join(&enabled),
+        )?;
+        barbican_config::compile_static(&doc.directives, &opts.prefix)?;
     }
     let mut id = None;
     let status = if !pending {
@@ -489,6 +556,8 @@ pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
         })?;
         id = record.map(|r| r.id);
         "created"
+    } else if req.https_port.is_some() {
+        "would_configure_https"
     } else {
         "would_create"
     };

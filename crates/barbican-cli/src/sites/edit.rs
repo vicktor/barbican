@@ -98,14 +98,12 @@ fn preview(path: &Path, before: &[u8], after: &[u8], preceding: usize) -> Result
     Ok(diff)
 }
 
-fn validate_candidate(
+pub(super) fn candidate_document(
     opts: &Options,
     path: &Path,
     candidate: &[u8],
     link: &Path,
-    state: &Path,
-) -> Result<()> {
-    Endpoint::snapshot(path, candidate)?;
+) -> Result<barbican_config::LoadedConfig> {
     let mut doc = crate::load_config(opts)?;
     let nodes = barbican_config::expand_fragment(path, candidate, &opts.prefix.join(&opts.config))?;
     let children = doc
@@ -121,6 +119,18 @@ fn validate_candidate(
         children.extend(nodes.directives);
     }
     doc.sources.extend(nodes.sources);
+    Ok(doc)
+}
+
+fn validate_candidate(
+    opts: &Options,
+    path: &Path,
+    candidate: &[u8],
+    link: &Path,
+    state: &Path,
+) -> Result<()> {
+    Endpoint::snapshot(path, candidate)?;
+    let doc = candidate_document(opts, path, candidate, link)?;
     let config = super::protect_document(&doc, opts, state, None)?;
     barbican_http::check_tls(&config)?;
     Ok(())

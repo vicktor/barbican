@@ -163,20 +163,7 @@ def run(args):
                     ), (name, metadata, payload[:100])
 
         editor = base / "edit-https"
-        editor.write_text(r"""#!/usr/bin/env python3
-import os, sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-lines = path.read_text().splitlines(keepends=True)
-listen = next(line for line in lines if line.startswith('    listen ') and ' ssl;' not in line)
-names = next(line for line in lines if line.startswith('    server_name '))
-lines.remove(listen)
-lines.insert(lines.index('    # barbican:end certificate\n') + 1, '    http2 on;\n')
-redirect = '    return 308 https://' + os.environ['TEST_HTTPS_AUTHORITY'] + '$request_uri;\n'
-lines.insert(lines.index('server {\n'), 'server {\n' + listen + names + redirect + '}\n')
-path.write_text(''.join(lines))
-""")
+        editor.write_text('#!/bin/sh\nexec cp "$TEST_HTTPS_PREVIEW" "$1"\n')
         editor.chmod(0o700)
         with process([args.barbican, *conf], http, base / "barbican.log", env):
             for kind in KINDS:
@@ -198,14 +185,12 @@ path.write_text(''.join(lines))
                         else f"127.0.0.1:{origin.server_port}",
                     ]
                 alias = "www." + name
-                new = cli(
+                new_args = [
                     "site",
                     "new",
                     name,
                     "--type",
                     kind,
-                    "--https",
-                    "off",
                     "--root",
                     root,
                     "--listen",
@@ -213,7 +198,41 @@ path.write_text(''.join(lines))
                     "--aliases",
                     alias,
                     *options,
+                ]
+                if kind == "static":
+                    default = cli(*new_args, "--https", "auto", "--dry-run")
+                    assert "    listen 127.0.0.1:443 ssl;" in default["diff"]
+                    assert f"https://{name}$request_uri;" in default["diff"]
+                    for flags in (
+                        ["--https-port", str(http), "--dry-run"],
+                        ["--https-port", "0", "--dry-run"],
+                        ["--https", "off", "--https-port", str(https), "--dry-run"],
+                        ["--https", "auto"],
+                    ):
+                        rejected = subprocess.run(
+                            [args.barbican, *new_args, *flags, *conf], capture_output=True
+                        )
+                        assert rejected.returncode != 0, flags
+                    assert (
+                        not (base / "state").exists()
+                        and not (base / "managed-certificates").exists()
+                    )
+                preview = cli(*new_args, "--https-port", str(https), "--dry-run")
+                assert preview["action"] == "would_configure_https" and preview["id"] is None
+                assert not (base / "sites-available" / (name + ".conf")).exists()
+                assert not (base / "sites-enabled" / (name + ".conf")).is_symlink()
+                assert not (base / "managed-certificates" / (name + ".fullchain.pem")).exists()
+                change = preview["diff"].split("--- /dev/null", 2)[1]
+                site = "".join(
+                    line[1:]
+                    for line in change.splitlines(keepends=True)
+                    if line.startswith("+") and not line.startswith("+++ ")
                 )
+                begin = "# barbican:begin site v1\n"
+                end = "# barbican:end site\n"
+                assert site.startswith(begin) and site.endswith(end)
+                (base / (name + ".preview")).write_text(site[len(begin) : -len(end)])
+                new = cli(*new_args, "--https", "off")
                 assert new["action"] == "created"
                 cert = cli(
                     "cert",
@@ -233,10 +252,16 @@ path.write_text(''.join(lines))
                 verify(kind)
                 name = kind + ".example.test"
                 with patch.dict(
-                    os.environ, EDITOR=str(editor), TEST_HTTPS_AUTHORITY=f"{name}:{https}"
+                    os.environ,
+                    EDITOR=str(editor),
+                    TEST_HTTPS_PREVIEW=str(base / (name + ".preview")),
                 ):
                     edit = cli("site", "edit", name)
                 assert edit["action"] == "edited"
+                expected = (base / (name + ".preview")).read_text()
+                assert (
+                    base / "sites-available" / (name + ".conf")
+                ).read_text() == begin + expected + end
                 verify_redirect_and_h2(kind)
             old_leaf = fetch("static.example.test")[0]
             renewed = cli("cert", "renew", "static.example.test", "--force")

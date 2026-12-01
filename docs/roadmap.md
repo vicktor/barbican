@@ -247,7 +247,8 @@ All seven templates passed HTTP and HTTPS checks. Creating the HTTP site and iss
 its certificate in separate commands served fourteen primary and alias names on a
 shared TLS port. Editing each site to separate the HTTP redirect and HTTP/2 application
 preserved paths and queries and allowed a fresh Pebble HTTP-01 renewal. nginx validated
-and served the same configuration. Phase 5 still requires single-command automatic
+and served the same configuration. The offline HTTPS creation preview produced byte-for-byte
+identical site files for all seven deployments. Phase 5 still requires single-command automatic
 HTTPS with recovery across issuance and deployment. [HTTPS differential](../tests/acme/site_templates.py)
 
 ## Release requirements

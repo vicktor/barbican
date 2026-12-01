@@ -138,6 +138,15 @@ A later `cert issue` on this layout journals the configuration in
 
 ### Redirect HTTP to the managed HTTP/2 application
 
+Preview the final virtual hosts with `site new NAME --type TYPE --dry-run` and
+the usual root or upstream arguments. HTTPS is the default in a preview.
+`--https-port PORT` selects a port other than 443. The diff shows the canonical
+HTTP redirect, the dedicated HTTP/2 application, certificate paths and enable
+link. The command checks the proposed directives against the current HTTP
+configuration. It runs offline and leaves the configuration and history intact.
+JSON reports `would_configure_https` for a new configuration. Requesting the
+certificate and activating the site still require separate commands.
+
 After `cert issue`, use `site edit NAME` to move the plaintext listener into a
 second server block within the managed site. That block takes exactly the HTTP
 listener, the same ordered `server_name` list, and a 301 or 308 return to the

@@ -54,8 +54,19 @@ fn block(children: &[Directive], profile: &Profile, files: &Stored) -> Result<St
     if addresses.is_empty() {
         return Err("certificate installation requires a plaintext listener".into());
     }
+    certificate_block(addresses, files)
+}
+
+pub(crate) fn new_site_certificate(prefix: &Path, name: &str, tls: SocketAddr) -> Result<String> {
+    certificate_block([tls], &Stored::for_name(prefix, name)?)
+}
+
+fn certificate_block(
+    addresses: impl IntoIterator<Item = SocketAddr>,
+    files: &Stored,
+) -> Result<String> {
     let mut text = String::from("\n    # barbican:begin certificate v1\n");
-    for addr in &addresses {
+    for addr in addresses {
         writeln!(text, "    listen {addr} ssl;")?;
     }
     write!(

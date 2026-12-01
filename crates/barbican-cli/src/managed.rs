@@ -3,6 +3,7 @@ mod args;
 pub(crate) mod rollback;
 pub(super) mod schedule;
 mod site;
+pub(crate) use site::new_site_certificate;
 mod store;
 pub(crate) mod verify;
 use crate::options::Options;
