@@ -107,7 +107,7 @@ def exercise(args):
         base = Path(tmp).resolve()
         html = base / "html"
         html.mkdir()
-        (base / "logs").mkdir()
+        (base / "logs").mkdir(mode=0o700)
         (html / "index.php").write_text(SCRIPT)
         (html / "large.php").write_text("<?php echo str_repeat('x', 160000);")
         indexed = html / "indexed"
