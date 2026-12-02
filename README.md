@@ -42,7 +42,7 @@ For a managed site, `barbican secure DOMAIN --only headers --dry-run` previews m
 
 Use `barbican secure DOMAIN --undo --dry-run` to preview removing all managed security measures together. Applying with `--yes` creates one reversible history entry. [Undo managed measures](docs/administration.md#undo-all-managed-security-measures)
 
-Preview HSTS with `barbican secure DOMAIN --only hsts --dry-run`. The first stage advertises five minutes on HTTPS. Later stages and preload require explicit selection. HSTS and browser headers can be removed independently while preserving inherited fields. [Stage HSTS](docs/administration.md#stage-http-strict-transport-security)
+Preview HSTS with `barbican secure DOMAIN --only hsts --dry-run`. The first stage advertises five minutes on HTTPS. Later stages and preload require explicit selection. HSTS and browser headers can be removed independently while preserving inherited fields. [Stage HSTS](docs/administration.md#stage-http-strict-transport-security) · [Test your hostname on loopback](docs/validation.md#reproduce-a-public-hostname-on-loopback)
 
 The local TLS comparison uses a private CA and separate TLS 1.2 and 1.3 handshakes. It checks all five managed fields on the HTTPS application and its alias, including a 404, and compares the HTTP redirect and a second tenant with nginx. [Local TLS and header verification](docs/validation.md#phase-6-local-tls-and-header-verification)
 

@@ -4,6 +4,7 @@ import argparse
 from http.client import HTTPResponse
 import json
 import os
+import re
 from pathlib import Path
 import socket
 import ssl
@@ -15,27 +16,64 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "acme"))
 from certbot_webroot import ports, process
 
 
+def hostname(value):
+    alias = "www." + value
+    if len(alias) > 253 or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                                    for label in alias.split(".")):
+        raise argparse.ArgumentTypeError("use a lowercase DNS hostname with room for a www alias")
+    return value
+
+
+def issue_local_certificate(base, domain):
+    ca, ca_key = base / "ca.pem", base / "ca.key"
+    cert, key, csr = base / "site.pem", base / "site.key", base / "site.csr"
+    extensions = base / "server.ext"
+    extensions.write_text(f"subjectAltName=DNS:{domain},DNS:www.{domain}\n"
+                          "basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
+                          "extendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n")
+    for args in (
+        ["req", "-x509", "-nodes", "-newkey", "rsa:2048", "-days", "1", "-subj", "/CN=Barbican local test CA",
+         "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+         "-addext", "subjectKeyIdentifier=hash", "-keyout", ca_key, "-out", ca],
+        ["req", "-new", "-nodes", "-newkey", "rsa:2048", "-subj", "/CN=Barbican test endpoint",
+         "-keyout", key, "-out", csr],
+        ["x509", "-req", "-in", csr, "-CA", ca, "-CAkey", ca_key, "-set_serial", "1", "-days", "1",
+         "-extfile", extensions, "-out", cert],
+    ):
+        subprocess.run(["openssl", *args], check=True, capture_output=True, timeout=15)
+    return ca, cert, key
+
+
+def verify_resolved(domain, port, ca, transport):
+    result = subprocess.run(
+        ["curl", "-q", "--silent", "--show-error", "--noproxy", "*", "--proto", "=https",
+         "--resolve", f"{domain}:{port}:127.0.0.1", "--cacert", ca, "--max-time", "5",
+         "--http1.1", "--head", "--output", "-",
+         "--write-out", "%{remote_ip} %{response_code} %{ssl_verify_result}", f"https://{domain}:{port}/"],
+        capture_output=True, text=True, timeout=8,
+    )
+    assert result.returncode == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert lines[-1] == "127.0.0.1 200 0", lines
+    fields = [line.partition(":")[2].strip() for line in lines if line.lower().startswith("strict-transport-security:")]
+    assert fields == [transport], (domain, fields)
+
+
 def run(args):
     with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
         base = Path(tmp).resolve()
         for folder in ("logs", "sites-enabled", "sites-available", "public"):
             (base / folder).mkdir()
         http, tls = ports(2)
-        cert = base / "site.pem"
-        key = base / "site.key"
-        subprocess.run(
-            ["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-days", "1",
-             "-subj", "/CN=app.test", "-addext", "subjectAltName=DNS:app.test,DNS:www.app.test",
-             "-addext", "basicConstraints=critical,CA:FALSE", "-keyout", key, "-out", cert],
-            check=True, capture_output=True,
-        )
+        domain = args.domain
+        ca, cert, key = issue_local_certificate(base, domain)
         key.chmod(0o640)
         def external_key():
             st = key.stat()
             return st.st_ino, st.st_uid, st.st_gid, st.st_mode, key.read_bytes()
 
         external = external_key()
-        trust = ssl.create_default_context(cafile=str(cert))
+        trust = ssl.create_default_context(cafile=str(ca))
         conf = base / "main.conf"
         conf.write_text(f"""events {{}} pid logs/daemon.pid; error_log stderr; http {{
             access_log off; root "{base}/public";
@@ -43,9 +81,9 @@ def run(args):
             add_header Content-Security-Policy-Report-Only second;
             include sites-enabled/*.conf;
         }}""")
-        site = base / "sites-available/app.test.conf"
-        names = "server_name app.test www.app.test;"
-        plain = f"server {{ listen 127.0.0.1:{http}; {names} return 308 https://app.test:{tls}$request_uri; }}"
+        site = base / f"sites-available/{domain}.conf"
+        names = f"server_name {domain} www.{domain};"
+        plain = f"server {{ listen 127.0.0.1:{http}; {names} return 308 https://{domain}:{tls}$request_uri; }}"
         app = f"""server {{ listen 127.0.0.1:{tls} ssl; {names}
             ssl_certificate "{cert}"; ssl_certificate_key "{key}";
             location / {{ return 200 original; }}
@@ -54,7 +92,7 @@ def run(args):
         }}"""
         before = f"# barbican:begin site v1\n{plain}\n{app}\n# barbican:end site\n".encode()
         site.write_bytes(before)
-        (base / "sites-enabled/app.test.conf").symlink_to("../sites-available/app.test.conf")
+        (base / "sites-enabled" / site.name).symlink_to(f"../sites-available/{site.name}")
         config = ["-p", str(base) + "/", "-c", conf]
         state = base / "state"
         env = dict(os.environ, BARBICAN_STATE_DIR=str(state), BARBICAN_CONTROL_SOCKET=str(base / "ctl"))
@@ -62,7 +100,7 @@ def run(args):
 
         def secure(*flags, ok=True):
             result = subprocess.run(
-                [args.barbican, "secure", "app.test", *flags, *config, "--json"],
+                [args.barbican, "secure", domain, *flags, *config, "--json"],
                 env=env, capture_output=True, timeout=10,
             )
             assert (result.returncode == 0) == ok, (flags, result.stderr)
@@ -70,9 +108,14 @@ def run(args):
                 return json.loads(result.stdout)
 
         def verify(browser, transport):
+            for version in (ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3):
+                trust.minimum_version = trust.maximum_version = version
+                verify_responses(browser, transport)
+
+        def verify_responses(browser, transport):
             for host, path, status, encrypted in (
-                ("app.test", "/", 308, False), ("app.test", "/", 200, True),
-                ("www.app.test", "/missing", 404, True), ("app.test", "/own", 404, True),
+                (domain, "/", 308, False), (domain, "/", 200, True),
+                (f"www.{domain}", "/missing", 404, True), (domain, "/own", 404, True),
             ):
                 with socket.create_connection(("127.0.0.1", tls if encrypted else http), timeout=5) as raw:
                     with (trust.wrap_socket(raw, server_hostname=host) if encrypted else raw) as conn:
@@ -80,6 +123,8 @@ def run(args):
                         with HTTPResponse(conn, method="HEAD") as reply:
                             reply.begin()
                             assert reply.status == status
+                            if not encrypted:
+                                assert reply.headers["Location"] == f"https://{host}:{tls}{path}"
                             get = lambda name: reply.headers.get_all(name, [])
                             assert get("Strict-Transport-Security") == ([transport] if transport and encrypted else [])
                             assert get("X-Content-Type-Options") == (["nosniff"] if encrypted and browser else [])
@@ -92,6 +137,8 @@ def run(args):
         def snapshot(browser, transport):
             verify(browser, transport)
             snapshots.append((site.read_bytes(), browser, transport))
+            if transport:
+                verify_resolved(domain, tls, ca, transport)
 
         hsts = ["--only", "hsts"]
         headers = ["--only", "headers"]
@@ -121,7 +168,7 @@ def run(args):
             for stage, seconds in (("week", 604800), ("month", 2592000), ("year", 31536000)):
                 secure(*hsts, "--hsts-stage", stage, "--yes")
                 assert secure(*hsts, "--yes")["action"] == "unchanged"
-                verify(True, f"max-age={seconds}")
+                snapshot(True, f"max-age={seconds}")
             secure(*hsts, "--hsts-preload", ok=False)
             secure(*hsts, "--hsts-preload", "--yes")
             preload = "max-age=31536000; includeSubDomains; preload"
@@ -179,12 +226,16 @@ def run(args):
             site.write_bytes(data)
             with process([args.nginx, *config, "-g", "daemon off;"], http, base / "nginx.log"):
                 verify(browser, transport)
+                if transport:
+                    verify_resolved(domain, tls, ca, transport)
         assert external_key() == external
+        print(f"{domain} on loopback: verified TLS 1.2/1.3 with a private CA at each HSTS stage.")
         print(f"Matched nginx on {len(snapshots)} HSTS/browser policies, including both undo orders and v1 migration.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--domain", type=hostname, default="app.test", help="hostname resolved only on loopback")
     for tool in ("barbican", "nginx"):
         parser.add_argument("--" + tool, type=Path, required=True)
     run(parser.parse_args())

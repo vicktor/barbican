@@ -269,8 +269,7 @@ key or state permissions and certificate expiry. [Doctor checks](../tests/admin/
 
 TLS 1.2 and TLS 1.3 handshakes against both servers verified the five managed
 browser fields, the alias's error response, a neighbouring tenant and the HTTP
-redirect. The public TLS and header gate awaits the owner's isolated test host
-and domain. [Local TLS evidence](validation.md#phase-6-local-tls-and-header-verification)
+redirect. The public TLS and header grade awaits an isolated public endpoint. [Local TLS evidence](validation.md#phase-6-local-tls-and-header-verification)
 
 `migrate --from DIRECTORY` now inventories nginx configuration files and
 reports the strict compiler's first blocker alongside per-directive matrix
@@ -396,7 +395,10 @@ The release owner approved separate HSTS checks for phase 6. A newly secured
 site must send `max-age=300`. On the isolated public test host, advance through
 the week, month and year stages before recording the SSL Labs grade. Record the
 actual grade and date. The [SSL Labs rating guide](https://github.com/ssllabs/research/wiki/SSL-Server-Rating-Guide)
-requires at least six months of HSTS for A+.
+requires at least six months of HSTS for A+. A macOS run mapped the designated
+public hostname to loopback for each client and matched nginx on all four HSTS
+stages at TLS 1.2 and 1.3. The public grade remains pending because nginx owns
+the shared server’s port 443. [Loopback verification](validation.md#reproduce-a-public-hostname-on-loopback)
 
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)

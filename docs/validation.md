@@ -1194,6 +1194,27 @@ fields from the live response. The existing HTTP/2, certificate renewal and
 crash-recovery checks also passed. Public TLS and header grades require separate
 evidence from the designated isolated endpoint. [Reproducible test](../tests/acme/site_templates.py)
 
+### Reproduce a public hostname on loopback
+
+The following macOS run used nginx 1.28.0 and the same site files for both servers.
+Supply the nginx reference binary that was built with the HTTP SSL module.
+
+```sh
+cargo build --locked --bin barbican
+python3 tests/admin/secure_hsts.py --domain barbican.bauber.xyz \
+  --barbican "$PWD/target/debug/barbican" --nginx /path/to/nginx
+```
+
+The test binds ephemeral loopback ports, issues a leaf for the requested host and
+its www alias from a temporary CA, and passes the CA directly to each client.
+At each HSTS stage, curl uses `--resolve` and verifies the peer IP is 127.0.0.1.
+Python independently pins TLS 1.2 and 1.3, verifies the hostname and checks the
+HTTP redirect, the HTTPS success response and the alias's 404. Both servers sent
+`max-age=300`, `604800`, `2592000` and `31536000` in sequence. The run matched
+ten policy snapshots including selective undo. DNS, the system trust store and
+the host's shared nginx configuration need no changes. The public SSL Labs grade
+remains unmeasured.
+
 ### Debian 13 ARM64 cross-check
 
 Source commit `2d0859b` also built from the locked, vendored dependencies in
