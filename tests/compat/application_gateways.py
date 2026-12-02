@@ -3,8 +3,10 @@ import argparse
 from contextlib import ExitStack
 from http.client import HTTPConnection
 import json
+import re
 from pathlib import Path
 import shutil
+import socket
 import socketserver
 import struct
 import subprocess
@@ -56,16 +58,57 @@ def start_server(stack, server):
     stack.callback(server.shutdown)
 
 
+def check_reload_refuses_new_port(binary, options, conf, base, listen):
+    original = conf.read_text()
+    with socket.socket() as other:
+        other.bind(('127.0.0.1', 0))
+        other.listen()
+        other.settimeout(.1)
+        candidate, count = re.subn(r'scgi_pass 127[.]0[.]0[.]1:\d+;', f'scgi_pass 127.0.0.1:{other.getsockname()[1]};', original, count=1)
+        assert count == 1
+        conf.write_text(candidate)
+        log = base / 'logs/error.log'
+        offset = log.stat().st_size
+        try:
+            subprocess.run([binary,*options,'-s','reload'],check=True,capture_output=True,timeout=5)
+            for _ in range(150):
+                if b'changing sandbox permissions requires a restart' in log.read_bytes()[offset:]:
+                    break
+                time.sleep(.025)
+            else:
+                raise AssertionError('missing refusal of a new SCGI destination port')
+            conn = HTTPConnection('127.0.0.1',listen,timeout=3)
+            try:
+                conn.request('GET','/scgi/tcp/after-reload',headers={'Host':'gateway.test'})
+                reply = conn.getresponse()
+                assert reply.status == 202
+                reply.read()
+            finally:
+                conn.close()
+            try:
+                unexpected, _ = other.accept()
+            except TimeoutError:
+                pass
+            else:
+                unexpected.close()
+                raise AssertionError('the replacement application received a connection')
+        finally:
+            conf.write_text(original)
+
+
 def run(args):
     with ExitStack() as stack:
         base=Path(stack.enter_context(tempfile.TemporaryDirectory(dir='/tmp',prefix='bc-gw-'))).resolve()
         for sub in ('logs','html'):
             (base/sub).mkdir()
+        conf_dir = base / 'conf'
+        conf_dir.mkdir()
+        transports = ('tcp',) if args.sandbox_tcp else ('tcp','unix')
         addr=port()
         routes=[]
         for protocol in ('uwsgi','scgi'):
-            shutil.copyfile(Path(__file__).resolve().parents[1]/'configs/shared'/f'{protocol}_params',base/f'{protocol}_params')
-            for transport in ('tcp','unix'):
+            shutil.copyfile(Path(__file__).resolve().parents[1]/'configs/shared'/f'{protocol}_params',conf_dir/f'{protocol}_params')
+            for transport in transports:
                 if transport=='unix':
                     path=str(base/f'{protocol}.sock')
                     server=socketserver.ThreadingUnixStreamServer(path,Gateway)
@@ -76,7 +119,10 @@ def run(args):
                 server.protocol=protocol
                 start_server(stack,server)
                 routes.append(f'location /{protocol}/{transport}/ {{ include {protocol}_params; {protocol}_pass {target}; }}')
-            routes.append(f'location /offline/{protocol} {{ {protocol}_pass unix:{base}/missing; }}')
+            inactive = stack.enter_context(socket.socket())
+            inactive.bind(('127.0.0.1',0))
+            target = f'127.0.0.1:{inactive.getsockname()[1]}' if args.sandbox_tcp else f'unix:{base}/missing'
+            routes.append(f'location /offline/{protocol} {{ {protocol}_pass {target}; }}')
         if args.uwsgi:
             path=base/'wsgi.sock'
             app=base/'app.py'
@@ -85,7 +131,8 @@ def run(args):
                            '    start_response("201 Created",[("Content-Type","text/plain"),("Content-Length",str(len(data)))])\n'
                            '    return [data]\n')
             extra=['--plugin','python3'] if args.uwsgi_plugin else []
-            proc=subprocess.Popen([args.uwsgi,*extra,'--master','--die-on-term','--need-app','--socket',path,
+            endpoint = f'127.0.0.1:{port()}' if args.sandbox_tcp else str(path)
+            proc=subprocess.Popen([args.uwsgi,*extra,'--master','--die-on-term','--need-app','--socket',endpoint,
                                    '--wsgi-file',app],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             def stop():
                 if proc.poll() is None:
@@ -93,22 +140,29 @@ def run(args):
                     proc.wait(timeout=10)
             stack.callback(stop)
             for _ in range(150):
-                if path.exists(): break
+                if args.sandbox_tcp:
+                    with socket.socket() as check:
+                        if check.connect_ex(('127.0.0.1',int(endpoint.rsplit(':',1)[1]))) == 0:
+                            break
+                elif path.exists():
+                    break
                 assert proc.poll() is None, 'uWSGI failed to start'
                 time.sleep(.04)
-            routes.append(f'location /real/ {{ include uwsgi_params; uwsgi_pass unix:{path}; }}')
-        main=base/'main.conf'
-        main.write_text(f'pid logs/server.pid; error_log stderr; events {{}} http {{ access_log off; server {{ '
+            target = endpoint if args.sandbox_tcp else f'unix:{path}'
+            routes.append(f'location /real/ {{ include uwsgi_params; uwsgi_pass {target}; }}')
+        main=conf_dir/'main.conf'
+        main.write_text(f'pid logs/server.pid; error_log logs/error.log info; events {{}} http {{ access_log off; server {{ '
                         f'listen 127.0.0.1:{addr}; server_name gateway.test; root html; ' + '\n'.join(routes)+' } }')
-        options=['-p',str(base)+'/', '-c','main.conf']
+        options=['-p',str(base)+'/', '-c',str(main)]
         def exercise(binary,is_nginx):
-            subprocess.run([binary,*options,'-t'],check=True,capture_output=True)
+            extra = ['-g', 'daemon off;'] if is_nginx else (['-g','barbican_sandbox on;'] if args.sandbox_tcp else [])
+            subprocess.run([binary,*options,*extra,'-t'],check=True,capture_output=True)
             out=[]
-            with running([binary,*options,*(['-g','daemon off;'] if is_nginx else [])],addr):
+            with running([binary,*options,*extra],addr):
                 conn=HTTPConnection('127.0.0.1',addr,timeout=5)
                 try:
                     for proto in ('uwsgi','scgi'):
-                        for t in ('unix','tcp'):
+                        for t in transports:
                             target=f'/{proto}/{t}/data?q=a%20b'
                             for method in ('GET','POST','HEAD'):
                                 payload=b'\x00\xffxyz' if method=='POST' else None
@@ -133,12 +187,14 @@ def run(args):
                         assert (res.status,data)==(201,b'/real/test|\x00wsgi'),(res.status,data)
                 finally:
                     conn.close()
+                if args.sandbox_tcp and not is_nginx:
+                    check_reload_refuses_new_port(binary, options, main, base, addr)
             return out
         reference=exercise(args.nginx,True)
         actual=exercise(args.barbican,False)
         for a,b in zip(reference,actual,strict=True):
             assert a==b,(a,b)
-        print('SCGI and uwsgi matched nginx over Unix and TCP for GET, binary POST, HEAD, repeated cookies and unavailable applications.')
+        print(f'SCGI and uwsgi matched nginx over {transports} for GET, binary POST, HEAD, repeated cookies and unavailable applications. Sandbox active: {args.sandbox_tcp}.')
         if args.uwsgi:
             print('The real uWSGI application served the same WSGI environment and binary POST response through both frontends.')
 
@@ -147,5 +203,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     for tool in ('nginx','barbican','uwsgi'):
         parser.add_argument('--'+tool,type=Path,required=tool!='uwsgi')
+    parser.add_argument('--sandbox-tcp', action='store_true', help='compare TCP endpoints with the Linux frontend confined')
     parser.add_argument('--uwsgi-plugin',action='store_true',help='load the packaged Python 3 plugin')
     run(parser.parse_args())

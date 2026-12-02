@@ -95,6 +95,8 @@ the HTTP response. [Exchange limits](configuration.md#serve-php-directly-with-ph
 
 ## Linux static sandbox
 
+Local uwsgi and SCGI applications over TCP use the same Landlock port grants as PHP-FPM. A reload that needs a new application port requires a supervised restart. [Application isolation](adr/045-sandbox-application-gateways.md)
+
 Place `barbican_sandbox on;` in the main configuration or supply
 `-g 'barbican_sandbox on;'` when sharing site configuration with nginx. Run
 `barbican -t` with the same options and service identity as the daemon. Both

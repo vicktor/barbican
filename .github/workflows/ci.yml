@@ -176,6 +176,8 @@ jobs:
         run: python3 tests/service/sandbox.py --barbican "$PWD/target/debug/barbican" --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx"
       - name: Compare SCGI and a real uWSGI application against nginx
         run: python3 tests/compat/application_gateways.py --uwsgi /usr/bin/uwsgi --uwsgi-plugin --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
+      - name: Compare confined TCP uwsgi and SCGI applications
+        run: python3 tests/compat/application_gateways.py --sandbox-tcp --uwsgi /usr/bin/uwsgi --uwsgi-plugin --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Compare direct PHP-FPM over Unix sockets and TCP with nginx
         run: python3 tests/compat/php_fpm.py --sandbox-tcp --php-fpm /usr/sbin/php-fpm8.3 --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - name: Verify Unix PHP-FPM and HTTP proxy socket isolation against nginx with Landlock ABI 9

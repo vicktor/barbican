@@ -35,9 +35,9 @@ impl Policy {
         let Some(dir) = &config.sandbox_dir else {
             return Ok(None);
         };
-        if config.acme.enabled || config.files().iter().any(|f| f.gateway.is_some()) {
+        if config.acme.enabled {
             return Err(io::Error::other(
-                "use external renewal and HTTP or PHP-FPM upstreams with barbican_sandbox",
+                "use external certificate renewal with barbican_sandbox",
             ));
         }
         if std::env::var_os("BARBICAN_UPGRADE_PID_PATH").is_some() {
@@ -73,22 +73,8 @@ impl Policy {
         if let Some(zone) = log_time_zone()? {
             policy.add(&zone, Access::ReadFile)?;
         }
-        for f in config.files() {
-            if let Some(root) = &f.root {
-                policy.add(root, Access::ReadTree)?;
-            }
-            if let Some(pass) = &f.fastcgi {
-                match &pass.endpoint {
-                    FastcgiEndpoint::Tcp(address) => policy.endpoint(*address),
-                    FastcgiEndpoint::Unix(path) => policy.add(path, Access::UnixSocket)?,
-                }
-            }
-            if let Some(proxy) = &f.proxy_pass {
-                policy.proxy(proxy)?;
-            }
-            if let Some(auth) = &f.basic_auth {
-                policy.add(&auth.file, Access::ReadFile)?;
-            }
+        for files in config.files() {
+            policy.file_policy(files)?;
         }
         for id in config.listeners().iter().flat_map(|l| &l.tls) {
             let stapling = &id.policy.stapling;
@@ -131,6 +117,35 @@ impl Policy {
             *access != Access::ReadFile || !trees.iter().any(|dir| path.starts_with(dir))
         });
         Ok(Some(policy))
+    }
+
+    fn file_policy(&mut self, f: &barbican_config::StaticFiles) -> io::Result<()> {
+        if let Some(root) = &f.root {
+            self.add(root, Access::ReadTree)?;
+        }
+        if let Some(pass) = &f.fastcgi {
+            match &pass.endpoint {
+                FastcgiEndpoint::Tcp(address) => self.endpoint(*address),
+                FastcgiEndpoint::Unix(path) => self.add(path, Access::UnixSocket)?,
+            }
+        }
+        if let Some(gateway) = &f.gateway {
+            match &gateway.address {
+                FastcgiEndpoint::Tcp(address) => self.endpoint(*address),
+                FastcgiEndpoint::Unix(_) => {
+                    return Err(io::Error::other(
+                        "use a loopback TCP uwsgi or SCGI endpoint with barbican_sandbox",
+                    ));
+                }
+            }
+        }
+        if let Some(proxy) = &f.proxy_pass {
+            self.proxy(proxy)?;
+        }
+        if let Some(auth) = &f.basic_auth {
+            self.add(&auth.file, Access::ReadFile)?;
+        }
+        Ok(())
     }
 
     fn endpoint(&mut self, address: std::net::SocketAddr) {

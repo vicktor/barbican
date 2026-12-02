@@ -446,6 +446,8 @@ Local and authenticated HTTPS audits now check framing, referrer policy, permiss
 
 A harmless metrics fixture appeared and disappeared twice under the same configuration. The offline audit matched the HTTP 200 and 404 results from Barbican and nginx. An unguarded proxied telemetry route also produced a finding without an upstream request. [Telemetry fixture](../tests/admin/audit_routes.py)
 
+Debian ARM64 with Landlock ABI 8 served confined TCP uwsgi and SCGI requests. Both frontends matched on GET, binary POST, HEAD, duplicate cookies and unavailable applications. A reload requesting a new SCGI port left the original application serving and the replacement saw zero connections. [Application gateway differential](../tests/compat/application_gateways.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 
