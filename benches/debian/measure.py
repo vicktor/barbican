@@ -32,10 +32,10 @@ def measure_small(url, active, seconds):
             "-s", str(Path(__file__).with_name("wrk.lua")), url + "/small.bin"]
     text = subprocess.check_output(args, timeout=seconds + 12, text=True)
     row, = (line.split()[1:] for line in text.splitlines() if line.startswith("RESULT "))
-    count, duration_us, p95_us, checked, invalid, *errors = map(int, row)
+    count, duration_us, p95_us, p99_us, checked, invalid, *errors = map(int, row)
     if count <= 0 or checked != count or invalid or any(errors):
         raise RuntimeError(f"unusable 1 KiB trial at {active} connections: {text}")
-    return {"requests": count, "seconds": duration_us / 1e6, "p95_ms": p95_us / 1000,
+    return {"requests": count, "seconds": duration_us / 1e6, "p95_ms": p95_us / 1000, "p99_ms": p99_us / 1000,
             "per_second": count * 1e6 / duration_us, "checked": checked, "invalid": invalid, "errors": dict(zip(("connect", "read", "write", "status", "timeout"), errors, strict=True))}
 
 

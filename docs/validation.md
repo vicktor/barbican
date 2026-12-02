@@ -1224,3 +1224,18 @@ rollback, method and private-path guards, 19 conditional requests per server
 and 11 response-header sets per server. The nginx reference was 1.28.0.
 These functional checks complement the macOS and GitHub runs. The production
 benchmark and package gates are tracked separately.
+
+
+### Phase 8 native Debian static comparison
+
+The phase 7 binary at `02cfc24` completed six alternating rounds on each native Debian 13 runner. The table shows each median as a percentage of nginx 1.28 throughput. The release gate requires 90% on the 1 KiB workload at every concurrency. Both architectures missed that gate. [Workflow, per-runner logs and trial artifacts](https://github.com/vicktor/barbican/actions/runs/46908813437)
+
+| Architecture and workload | 32 active | 128 active | 256 active |
+| --- | ---: | ---: | ---: |
+| amd64 gallery | 96.7% | 100.0% | 99.0% |
+| arm64 gallery | 105.0% | 101.2% | 94.7% |
+| amd64 1 KiB | 74.3% | 77.0% | 76.2% |
+| arm64 1 KiB | 51.9% | 56.7% | 55.8% |
+
+
+For the separately built arm64 development package at `02cfc24`, a local Debian VM measured 8,337,552 executable bytes, 6,982 KiB median idle RSS and 1.76 ms to the first verified response. Median proxy p99 was 1.92 ms against nginx's 2.42 ms at 32 clients. Incremental RSS per established idle HTTP connection measured 7.95 KiB against nginx's 1.58 KiB, above the 20% allowance. All 1,005,856 timed responses matched the reference body. These four-round VM measurements are distinct from the native CI throughput comparison. [Raw resource trials](../benches/results/2026-12-02-debian13-package-arm64-resources.json)

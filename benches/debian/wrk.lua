@@ -22,7 +22,7 @@ function done(summary, latency, requests)
         checked = checked + thread:get("seen")
     end
     local e = summary.errors
-    print(string.format("RESULT %d %d %d %d %d %d %d %d %d %d", summary.requests,
-        summary.duration, latency:percentile(95), checked, bad, e.connect, e.read,
+    print(string.format("RESULT %d %d %d %d %d %d %d %d %d %d %d", summary.requests,
+        summary.duration, latency:percentile(95), latency:percentile(99), checked, bad, e.connect, e.read,
         e.write, e.status, e.timeout))
 end

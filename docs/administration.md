@@ -583,6 +583,16 @@ rerun to find the next compiler error. Deployment checks for certificates,
 filesystem permissions, active listeners and application responses follow
 separately. [Migration test](../tests/admin/migrate.py)
 
+### Rehearse a migration alongside nginx
+
+1. Run `barbican migrate --from /etc/nginx --dry-run --json` on the source host. Record the service ports, PHP-FPM pools, upstreams, certificate owner and renewal method. Resolve every strict compiler diagnostic in a separate candidate tree.
+2. Install the development package in a disposable Debian 13 instance. Copy the candidate configuration and its includes there. Provision readable document roots, private credentials and dedicated PID, socket, log and state paths. Use distinct loopback ports for the candidate. Keep one renewal owner for each certificate.
+3. Validate each candidate with its own prefix and configuration, for example `barbican -p /etc/barbican -c barbican.conf -t`. Start the instance under its service account. Compare a static file, a missing path and an actual application response on both listeners, using the same Host header. For TLS, use the expected hostname, CA and SNI. Verify the served certificate and renewal ownership before cutover.
+4. Rehearse reload, access-log rotation, graceful shutdown, and any PHP or transport traffic the site depends on. Compare response bytes, statuses and logs. Verify a rollback by directing the test traffic back to the original listener. The read-only migration report and a successful syntax check cover different parts of this rehearsal.
+5. For a shared nginx host, arrange the change on the selected virtual host or at the existing frontend after rehearsal. Keep the known-good listener and configuration available for rollback. The current development package binds loopback and its release performance gates are recorded in the roadmap.
+
+[Debian installation](../packaging/README.md#build-and-test-a-debian-package) · [Release measurements](validation.md#phase-8-native-debian-static-comparison)
+
 ### Check the local installation
 
 Run `barbican doctor` or `barbican doctor --json` using the same `-p`, `-c`,

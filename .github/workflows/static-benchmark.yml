@@ -54,11 +54,18 @@ jobs:
           else
             docker run --rm --network none barbican-debian-bench > results.json
           fi
+      - name: Measure startup, idle memory and reverse proxy latency
+        run: |
+          docker run --rm --network none --entrypoint python3 barbican-debian-bench -B benches/debian/release_metrics.py \
+            --barbican /src/target/release/barbican --nginx /opt/reference/nginx-1.28.0/objs/nginx > release-metrics.json
+          python3 -c 'import json; d=json.load(open("release-metrics.json")); print(d["summary"])'
       - name: Retain every trial
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: static-debian-${{ matrix.arch }}
-          path: results.json
+          path: |
+            results.json
+            release-metrics.json
           if-no-files-found: error
       - name: Check the 1 KiB throughput target
         run: |

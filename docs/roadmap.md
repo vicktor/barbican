@@ -486,6 +486,10 @@ TCP and UDP connection zones matched nginx. A live TCP reservation survived relo
 
 Two clean, network-isolated Debian 13 arm64 builds of the same transport revision (`02cfc24`) and packaging inputs produced identical .deb and CycloneDX 1.6 files. The executable was 8,337,552 bytes. The install comparison served the packaged page under the service account, rotated a live access log, and shut down gracefully. The package is named `barbican-web` and declares a conflict with Debian OpenStack's `barbican-common`, which uses the same service identity and configuration namespace. The native amd64 package comparison and release performance thresholds are tracked separately. [Build and install](../packaging/README.md) · [Native CI](../.github/workflows/debian-package.yml)
 
+The first phase 8 native static runs completed on both architectures. Gallery medians ranged from 94.7% to 105.0% of nginx; the 1 KiB medians ranged from 51.9% to 77.0%, below the required 90%. [Native results](validation.md#phase-8-native-debian-static-comparison)
+
+The arm64 package passed the local size, idle RSS, startup and reverse proxy p99 thresholds. Incremental idle connection memory exceeded the target. [Method and measurements](../benches/README.md#release-resources-and-reverse-proxy-latency)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

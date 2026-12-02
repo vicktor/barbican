@@ -142,3 +142,7 @@ This profile runs 32 PHP-FPM children and permits up to 16 idle sockets in each
 frontend (one per nginx worker). The optional previous Barbican uses fresh
 connections to the same pool. Between trials the runner waits longer than the
 100 ms idle timeout. [FastCGI keepalive measurements](results/2026-12-01-m4-max-php-keepalive.md)
+
+## Release resources and reverse proxy latency
+
+The Debian benchmark also starts fresh frontends in four alternating rounds and measures spawn to the first verified 1 KiB HTTP response. It records the binary size, idle RSS and the change in summed master/worker RSS after 256 established HTTP/1.1 connections have served one request each. Each connection is reused to verify it was still open. The reverse proxy comparison uses the same local nginx origin, 32 clients and two workers for each frontend. The wrk callback validates the status and full payload on every response. Results retain per-round values and medians. RSS growth includes allocator and page accounting effects. [Harness](debian/release_metrics.py)
