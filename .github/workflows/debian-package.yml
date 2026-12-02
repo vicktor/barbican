@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       control_package_run:
-        description: Optional successful Debian package run ID for a paired nginx benchmark
+        description: Optional run ID containing a verified Debian control package
         type: string
         required: false
 permissions:
@@ -57,7 +57,11 @@ jobs:
         run: |
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/control-run.json"
-          jq -e '.path == ".github/workflows/debian-package.yml" and .event == "workflow_dispatch" and .conclusion == "success"' "$RUNNER_TEMP/control-run.json"
+          jq -e '.path == ".github/workflows/debian-package.yml" and .event == "workflow_dispatch" and .status == "completed" and (.conclusion == "success" or .conclusion == "failure")' "$RUNNER_TEMP/control-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" | jq -e --arg arch "$ARCH" '
+            any(.jobs[]; (.name | endswith(", " + $arch + ")")) and
+              ([.steps[] | select(.conclusion == "success") | .name] |
+                contains(["Compare two independent offline builds", "Install, serve, rotate and stop in Debian"])))'
           gh run download "$RUN_ID" -n "barbican-debian-$ARCH" -D "$RUNNER_TEMP/control"
       - name: Measure both package executables and nginx
         if: inputs.control_package_run != ''
