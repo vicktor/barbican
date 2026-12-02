@@ -39,7 +39,10 @@ def exercise(binary, name):
         (base / "site.conf").write_text(f"""
 events {{}}
 http {{
+    root html;
     geo $peer_class {{ default outside; 127.0.0.0/8 local; }}
+    geo $realip_remote_addr $from_edge {{ default 0; 127.0.0.1/32 1; }}
+    geo $realip_remote_addr $from_other_edge {{ default 0; 192.0.2.0/24 1; }}
     map $http_x_address $source {{ default $http_x_address; alias 192.0.2.1; }}
     geo $source $class {{
         default other; include ranges.inc;
@@ -50,7 +53,7 @@ http {{
     geo $http_x_address $optional {{ 192.0.2.135 present; }}
     map $class $group {{ default "class:$class"; }}
     server {{
-        listen 127.0.0.1:{port}; root html;
+        listen 127.0.0.1:{port};
         location /observe {{
             proxy_pass http://127.0.0.1:{ports[0]};
             proxy_set_header X-Peer-Class $peer_class;
@@ -58,6 +61,18 @@ http {{
             proxy_set_header X-Optional $optional;
             proxy_set_header X-Group $group;
         }}
+    }}
+    server {{
+        listen 127.0.0.1:{port}; server_name edge.test;
+        set_real_ip_from 127.0.0.1/32; real_ip_header CF-Connecting-IP;
+        if ($from_edge = 0) {{ return 403; }}
+        location / {{ return 200 "$remote_addr|$realip_remote_addr"; }}
+    }}
+    server {{
+        listen 127.0.0.1:{port}; server_name direct.test;
+        set_real_ip_from 192.0.2.0/24; real_ip_header CF-Connecting-IP;
+        if ($from_other_edge = 0) {{ return 403; }}
+        location / {{ return 200 ready; }}
     }}
 }}
 """)
@@ -78,7 +93,20 @@ http {{
                 optional = "present" if expected == "narrow" else None
                 assert (response.status, observed) == (200, ["local", expected, optional, "class:" + expected]), (
                     name, address, observed)
-        print(f"{name}: verified {len(cases)} CIDR selections with geo and map at the origin.")
+            for host, claimed, status, body in (
+                ("edge.test", "198.51.100.10", 200, b"198.51.100.10|127.0.0.1"),
+                ("direct.test", "192.0.2.1", 403, None),
+                ("direct.test", None, 403, None),
+                ("other.test", "192.0.2.1", 200, b"ready"),
+            ):
+                fields = {"Host": host}
+                if claimed:
+                    fields["CF-Connecting-IP"] = claimed
+                client.request("GET", "/", headers=fields)
+                response = client.getresponse()
+                data = response.read()
+                assert response.status == status and (body is None or data == body), (name, host, response.status, data)
+        print(f"{name}: verified {len(cases)} CIDR selections and 4 origin access cases.")
 
 
 if __name__ == "__main__":

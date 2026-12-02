@@ -418,6 +418,8 @@ A repeat was unchanged. Trusted and untrusted forwarding headers matched nginx
 on the selected site and a neighbour after replacing the cached ranges.
 [Trust differential](../tests/admin/secure_realip.py) · [Cache decision](adr/044-cloudflare-edge-cache.md)
 
+A hand-written origin guard using `geo $realip_remote_addr` matched nginx on a shared listener. Both servers accepted the trusted peer, returned 403 to a direct client with or without a claimed edge address, and served the neighbouring site. [Peer address comparison](../tests/compat/http_geo.py)
+
 The HTTPS observation command authenticated the site name at TLS 1.2 and 1.3
 with a temporary CA on loopback. It identified HSTS and nosniff changes in ten
 policy snapshots on both servers and failed for an untrusted CA and a wrong SNI
