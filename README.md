@@ -60,6 +60,8 @@ Preview per-client request and connection limits with `barbican secure DOMAIN --
 
 Create a protected static site with `barbican site new DOMAIN --type static --secure intermediate --dry-run`. Review the generated policy and replace `--dry-run` with `--yes` to issue the certificate and activate the site in one recoverable transaction. [Site security profiles](docs/administration.md#apply-a-named-site-profile)
 
+Check the TLS handshake and root response seen by a client with `barbican audit --external https://example.org --json`. [Observe the HTTPS endpoint](docs/administration.md#observe-the-https-endpoint)
+
 Run `barbican audit --all --json --fail-on high` to check the active local configuration, including TLS, certificate names and dates, header inheritance, file permissions and plaintext upstream addresses. [Audit the local configuration](docs/administration.md#audit-the-local-configuration)
 
 Before migrating an nginx installation, run `barbican migrate --from /etc/nginx --json` to see each directive's matrix entry and the first strict compilation blocker with its source location. [Assess an nginx configuration](docs/administration.md#assess-an-nginx-configuration)

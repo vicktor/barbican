@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 pub mod inventory;
+pub mod observation;
 mod ocsp;
 pub mod probe;
 mod sessions;

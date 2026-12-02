@@ -529,8 +529,19 @@ sets the exit threshold, including for findings hidden from the display.
 The initial rules cover HTTPS availability, TLS 1.3, a positive HSTS max-age and
 nosniff on success and error responses, certificate validity dates, leaf hostname
 coverage, key and site file permissions and non-loopback plaintext upstreams.
-The certificate check uses the configured chain and local clock. Public trust,
-live external responses and the remaining phase 6 rules require separate checks.
+The certificate check uses the configured chain and local clock. Public trust and live responses are checked separately.
+
+### Observe the HTTPS endpoint
+
+`barbican audit --external https://example.org --json` verifies TLS 1.2 and 1.3
+independently and sends HEAD / on each established connection. It reports the
+peer address, negotiated cipher, root status and observed HSTS and nosniff
+policies. A TLS-1.3-only site can pass. Neither connection verifying produces
+a failing exit status. The command accepts the local audit severity flags.
+Responses are bounded and redirects are reported at the selected origin.
+For a private rehearsal, add `--resolve 127.0.0.1 --ca-bundle /path/to/ca.pem`.
+This retains SNI and hostname checks. If a CDN terminates TLS, this command
+observes the CDN. Public grading remains deferred.
 
 ### Assess an nginx configuration
 

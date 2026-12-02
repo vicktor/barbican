@@ -33,6 +33,9 @@ impl Severity {
 
 pub(crate) struct Request {
     domain: Option<String>,
+    external: Option<String>,
+    resolve: Option<std::net::IpAddr>,
+    ca: Option<std::path::PathBuf>,
     json: bool,
     min: Severity,
     fail: Option<Severity>,
@@ -45,6 +48,9 @@ impl Request {
     ) -> Result<Self, String> {
         let mut req = Self {
             domain: None,
+            external: None,
+            resolve: None,
+            ca: None,
             json: false,
             min: Severity::Low,
             fail: None,
@@ -57,16 +63,39 @@ impl Request {
                     .ok_or("expected an option value")
             };
             match arg.to_str().ok_or("expected a UTF-8 argument")? {
-                "-c" => opts.config=value()?.into(), "-p" => opts.prefix=value()?.into(),
-                "--json" => req.json=true,
-                "--min-severity" => req.min=Severity::parse(value()?.to_str().unwrap_or_default())?,
-                "--fail-on" => req.fail=Some(Severity::parse(value()?.to_str().unwrap_or_default())?),
-                "--all" if !selected => selected=true,
-                name if !selected && !name.starts_with('-') => {
-                    req.domain=Some(barbican_admin::sites::name(name).map_err(|e|e.to_string())?); selected=true;
+                "-c" => opts.config = value()?.into(),
+                "-p" => opts.prefix = value()?.into(),
+                "--json" => req.json = true,
+                "--min-severity" => {
+                    req.min = Severity::parse(value()?.to_str().unwrap_or_default())?;
                 }
-                _ => return Err("use audit [DOMAIN|--all] [--json] [--min-severity LEVEL] [--fail-on LEVEL] [-p PREFIX] [-c FILE]".into()),
+                "--fail-on" => {
+                    req.fail = Some(Severity::parse(value()?.to_str().unwrap_or_default())?);
+                }
+                "--external" if !selected => {
+                    req.external = Some(value()?.into_string().map_err(|_| "invalid HTTPS URL")?);
+                    selected = true;
+                }
+                "--resolve" if req.resolve.is_none() => {
+                    req.resolve = Some(
+                        value()?
+                            .to_str()
+                            .and_then(|v| v.parse().ok())
+                            .ok_or("expected loopback IP address")?,
+                    );
+                }
+                "--ca-bundle" if req.ca.is_none() => req.ca = Some(value()?.into()),
+                "--all" if !selected => selected = true,
+                name if !selected && !name.starts_with('-') => {
+                    req.domain =
+                        Some(barbican_admin::sites::name(name).map_err(|e| e.to_string())?);
+                    selected = true;
+                }
+                _ => return Err("unsupported audit option or multiple site selectors".into()),
             }
+        }
+        if req.external.is_none() && (req.ca.is_some() || req.resolve.is_some()) {
+            return Err("--ca-bundle and --resolve require --external".into());
         }
         Ok(req)
     }
@@ -244,7 +273,7 @@ fn report(domain: &str, site: &Site, req: &Request) -> (Value, bool) {
     let total = site.checks.len();
     let score = 100 * passed / total;
     if !req.json {
-        println!("{domain}: {passed}/{total} applicable local checks passed ({score}%)");
+        println!("{domain}: {passed}/{total} applicable checks passed ({score}%)");
     }
     for (rule, passes) in site.checks.values() {
         if *passes {
@@ -284,7 +313,101 @@ fn report(domain: &str, site: &Site, req: &Request) -> (Value, bool) {
     )
 }
 
+const LIVE_HTTPS: Rule = Rule {
+    id: "verified_https",
+    level: Severity::High,
+    description: "At least one TLS handshake and root HEAD request must succeed with hostname and chain verification.",
+    remedy: "Check the endpoint certificate, trust chain, listener and HTTP configuration.",
+};
+const LIVE_TLS13: Rule = Rule {
+    id: "verified_tls13",
+    level: Severity::Medium,
+    description: "The endpoint must complete TLS 1.3 and answer a root HEAD request.",
+    remedy: "Check TLS 1.3 support on the observed TLS terminator.",
+};
+const LIVE_HSTS: Rule = Rule {
+    id: "root_hsts",
+    level: Severity::Medium,
+    description: "The observed root response must carry one HSTS field with a positive max-age.",
+    remedy: "Review HSTS on the observed HTTPS endpoint.",
+};
+const LIVE_NOSNIFF: Rule = Rule {
+    id: "root_nosniff",
+    level: Severity::Low,
+    description: "The observed root response must carry one X-Content-Type-Options: nosniff field.",
+    remedy: "Review the response headers on the observed HTTPS endpoint.",
+};
+
+fn external(url: &str, req: &Request) -> Result<(), String> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let result = rt
+        .block_on(barbican_tls::observation::observe(
+            url,
+            req.resolve,
+            req.ca.as_deref(),
+        ))
+        .map_err(|e| e.to_string())?;
+    let mut versions = Vec::new();
+    let mut site = Site::default();
+    let connected = result.tls12.is_ok() || result.tls13.is_ok();
+    site.check(&LIVE_HTTPS, connected);
+    site.check(&LIVE_TLS13, result.tls13.is_ok());
+    for (name, result) in [("TLSv1.2", result.tls12), ("TLSv1.3", result.tls13)] {
+        match result {
+            Ok(observed) => {
+                let field = |key: &str| {
+                    let mut values = observed.headers.get_all(key).iter();
+                    let value = values.next()?.to_str().ok()?;
+                    values.next().is_none().then_some(value)
+                };
+                site.check(
+                    &LIVE_HSTS,
+                    field("strict-transport-security").is_some_and(positive_hsts),
+                );
+                site.check(
+                    &LIVE_NOSNIFF,
+                    field("x-content-type-options")
+                        .is_some_and(|v| v.eq_ignore_ascii_case("nosniff")),
+                );
+                if !req.json {
+                    println!(
+                        "{name} {} {} HTTP {}",
+                        observed.peer, observed.cipher, observed.status
+                    );
+                }
+                versions.push(json!({"version":name,"verified":true,"peer":observed.peer,"cipher":observed.cipher,"status":observed.status}));
+            }
+            Err(error) => {
+                if !req.json {
+                    println!("{name}: {error}");
+                }
+                versions.push(json!({"version":name,"verified":false,"error":error.to_string()}));
+            }
+        }
+    }
+    let (row, failed) = report(url, &site, req);
+    if req.json {
+        println!(
+            "{}",
+            json!({"scope":"live HTTPS root response","endpoint":url,"versions":versions,"observation":row})
+        );
+    }
+    if !connected {
+        return Err("no verified HTTPS root response".into());
+    }
+    if failed {
+        return Err("audit findings reached the failure threshold".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn run(opts: &Options, req: &Request) -> Result<(), String> {
+    if let Some(url) = &req.external {
+        return external(url, req);
+    }
     let config = crate::load_static(opts)?;
     let now = i64::try_from(
         SystemTime::now()

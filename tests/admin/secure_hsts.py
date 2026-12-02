@@ -134,9 +134,25 @@ def run(args):
                                 expected = ["first"] if status == 404 else ["first", "second"]
                                 assert get("Content-Security-Policy-Report-Only") == expected
 
+        def live_audit(browser, transport):
+            cmd = [args.barbican, "audit", "--external", f"https://{domain}:{tls}", "--resolve", "127.0.0.1", "--json"]
+            result = subprocess.run([*cmd, "--ca-bundle", ca], check=True, capture_output=True, timeout=10)
+            evidence = json.loads(result.stdout)
+            assert all(v["verified"] and v["peer"] == f"127.0.0.1:{tls}" and v["status"] == 200
+                       for v in evidence["versions"])
+            findings = {f["rule"] for f in evidence["observation"]["findings"]}
+            assert ("root_hsts" in findings) == (not transport)
+            assert ("root_nosniff" in findings) == (not browser)
+            if browser and transport == "max-age=31536000":
+                for negative in (cmd, [arg.replace(f"https://{domain}:", "https://wrong.test:") if isinstance(arg,str) else arg
+                                       for arg in [*cmd, "--ca-bundle", ca]]):
+                    bad = subprocess.run(negative, capture_output=True, timeout=10)
+                    assert bad.returncode and not any(v["verified"] for v in json.loads(bad.stdout)["versions"])
+
         def snapshot(browser, transport):
             verify(browser, transport)
             snapshots.append((site.read_bytes(), browser, transport))
+            live_audit(browser, transport)
             if transport:
                 verify_resolved(domain, tls, ca, transport)
 
@@ -226,6 +242,7 @@ def run(args):
             site.write_bytes(data)
             with process([args.nginx, *config, "-g", "daemon off;"], http, base / "nginx.log"):
                 verify(browser, transport)
+                live_audit(browser, transport)
                 if transport:
                     verify_resolved(domain, tls, ca, transport)
         assert external_key() == external

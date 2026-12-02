@@ -418,6 +418,11 @@ A repeat was unchanged. Trusted and untrusted forwarding headers matched nginx
 on the selected site and a neighbour after replacing the cached ranges.
 [Trust differential](../tests/admin/secure_realip.py) · [Cache decision](adr/044-cloudflare-edge-cache.md)
 
+The HTTPS observation command authenticated the site name at TLS 1.2 and 1.3
+with a temporary CA on loopback. It identified HSTS and nosniff changes in ten
+policy snapshots on both servers and failed for an untrusted CA and a wrong SNI
+name. [Observation differential](../tests/admin/secure_hsts.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 
