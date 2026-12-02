@@ -89,6 +89,19 @@ def run(args):
             ) == ["strict-origin-when-cross-origin"]
             assert headers("other.test", "/").get("X-Content-Type-Options") is None
 
+        def verify_csp(enforced):
+            for path in ("/", "/child"):
+                observed = headers("app.test", path)
+                field = "Content-Security-Policy"
+                report = field + "-Report-Only"
+                assert observed.get(report if enforced else field) is None
+                policy, = observed.get_all(field if enforced else report)
+                assert policy.endswith("; report-uri /csp-reports")
+                assert observed.get_all("Cross-Origin-Opener-Policy") == ["same-origin"]
+                assert observed.get_all("Cross-Origin-Resource-Policy") == ["same-origin"]
+                assert observed.get_all("Cross-Origin-Embedder-Policy") == ["require-corp"]
+            assert headers("other.test", "/").get("Cross-Origin-Opener-Policy") is None
+
         apply = ["--only", "headers"]
         undo = ["--undo", "headers"]
         preview = secure(*apply, "--dry-run")
@@ -105,6 +118,10 @@ def run(args):
             site.write_bytes(before.replace(content, content + damaged))
             secure(*undo, "--dry-run", ok=False)
         site.write_bytes(before)
+        secure(*apply, "--csp-enforce", "--dry-run", ok=False)
+        secure(*apply, "--csp-report-path", "//another.test/reports", "--dry-run", ok=False)
+        assert site.read_bytes() == before
+        csp_snapshots = []
         with process([args.barbican, *config], http, base / "server.log", env):
             result = secure(*apply, "--yes")
             assert result["action"] == "secured"
@@ -116,6 +133,12 @@ def run(args):
             )
             verify()
             assert secure(*apply, "--yes")["action"] == "unchanged"
+            for enforce in (False, True):
+                flags = ["--csp-enforce"] if enforce else ["--csp-report-path", "/csp-reports", "--cross-origin", "same-origin"]
+                secure(*apply, *flags, "--yes")
+                verify_csp(enforce)
+                csp_snapshots.append((site.read_bytes(), enforce))
+                assert secure(*apply, "--yes")["action"] == "unchanged"
             # Preserve a subsequent unrelated edit to the application.
             site.write_bytes(site.read_bytes().replace(b"200 original", b"200 modified"))
             protected = site.read_bytes()
@@ -211,6 +234,10 @@ def run(args):
             assert all(p.read_bytes() == data for p, data in originals.items())
             assert not (base / "sites-enabled/disabled.test.conf").exists()
             assert secure("--undo", "--yes", target="--all")["action"] == "unchanged"
+        for snapshot, enforce in csp_snapshots:
+            site.write_bytes(snapshot)
+            with process([args.nginx, *config, "-g", "daemon off;"], http, base / "csp.log"):
+                verify_csp(enforce)
         print(
             "Security headers matched nginx, preserved custom and inherited fields, and undid only the feature's bytes."
         )

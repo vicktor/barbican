@@ -492,6 +492,22 @@ metadata and preserve the operator's profile.
 
 `barbican secure --update-cloudflare-ips --dry-run --json` fetches the public Cloudflare edge ranges over HTTPS. Omit `--dry-run` to replace the private cache. A failed refresh preserves the last published bytes. Apply to a Cloudflare-proxied site with `barbican secure DOMAIN --only realip --yes`. Preview changes with `--dry-run`. Reapply the measure after refreshing to deploy new ranges, or use `--undo realip` to restore the previous policy. Existing operator-owned real-IP directives require review before installation. The forwarding header is accepted only from listed peers. Direct clients continue to use their transport address. [Cache format and verification](adr/044-cloudflare-edge-cache.md)
 
+### Select browser policy options
+
+Preview `barbican secure DOMAIN --only headers --csp-report-path /csp-reports --dry-run`.
+The site must provide the same-origin handler for incoming reports. Apply with
+`--yes` and review reports from the application before choosing
+`barbican secure DOMAIN --only headers --csp-enforce --yes`. Promotion requires
+an existing managed report-only CSP. The report path survives promotion.
+
+For an application whose popups, embeds and subresources can operate under
+same-origin isolation, preview `--cross-origin same-origin`. It sets COOP and
+CORP to `same-origin` and COEP to `require-corp`. Third-party resources may
+need CORS or CORP headers. Reapplying headers preserves these choices.
+`secure DOMAIN --undo headers --yes` removes the measure and restores prior
+operator fields. An operator-owned CSP or isolation header requires review
+before applying a custom policy.
+
 ### Apply site admission limits
 
 `barbican secure DOMAIN --only limits --dry-run` previews per-address zones for the selected site. The initial limits are 100 requests per second, with a burst of 50 admitted immediately, and 32 concurrent requests. Existing explicit or inherited limits keep their configuration. Literal login locations at `/login` or `/wp-login.php` receive a separate five-requests-per-minute bucket with a burst of two when the application has no prior request policy. Generated zone declarations and uses are removed by `secure DOMAIN --undo limits --yes`. The measure also sets a 1 MiB body ceiling when no operator ceiling is inherited. A site or location may lower it with `client_max_body_size`. The measure also sets a ten-second idle timeout between gateway upload reads when there is no inherited `client_body_timeout`. The frontend still enforces a separate overall request deadline.

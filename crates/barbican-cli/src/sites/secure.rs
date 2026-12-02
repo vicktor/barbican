@@ -1,4 +1,5 @@
 //! Plan changes inside per-measure ownership markers.
+pub(super) mod browser;
 pub(super) mod fs;
 pub(super) mod headers;
 mod limits;
@@ -38,6 +39,7 @@ pub(super) const PROFILE: &[Measure] = &[
 #[derive(Default)]
 pub(super) struct Settings {
     pub(super) cloudflare: Vec<String>,
+    pub(super) browser: browser::Options,
     pub(super) tls_profile: Option<tls::Profile>,
     pub(super) methods: Option<String>,
     pub(super) hsts_stage: Option<headers::Stage>,
@@ -371,8 +373,7 @@ pub(super) fn apply(
         return headers::undo(path, original, measure);
     }
     let (mut bytes, policy) = if matches!(measure, Measure::Headers | Measure::Hsts) {
-        let (bytes, policy) =
-            headers::prepare(path, original, measure, req.hsts_stage, req.preload)?;
+        let (bytes, policy) = headers::prepare(path, original, measure, req)?;
         (bytes, Some(policy))
     } else {
         let clean = strip_blocks(path, original, measure.name(), |v| {

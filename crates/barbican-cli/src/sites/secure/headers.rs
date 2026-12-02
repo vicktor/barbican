@@ -11,10 +11,6 @@ const HEADERS: &[(&str, &str)] = &[
         "Permissions-Policy",
         "camera=(), microphone=(), geolocation=()",
     ),
-    (
-        "Content-Security-Policy-Report-Only",
-        "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'",
-    ),
 ];
 
 const SHARED: &str = "header-inheritance";
@@ -89,10 +85,11 @@ impl Stage {
 
 pub(super) struct Policy {
     browser: bool,
+    settings: super::browser::State,
     hsts: Option<Stage>,
 }
 
-fn header_lines(path: &Path, content: &[u8]) -> Result<()> {
+fn header_lines(path: &Path, content: &[u8]) -> Result<Vec<Directive>> {
     let block = barbican_config::parse(path, content)?;
     if block.directives.is_empty()
         || block
@@ -102,7 +99,7 @@ fn header_lines(path: &Path, content: &[u8]) -> Result<()> {
     {
         return Err("managed header block contains unrelated configuration".into());
     }
-    Ok(())
+    Ok(block.directives)
 }
 
 // A copied declaration is needed only while this very scope still owns a header.
@@ -118,9 +115,11 @@ fn scope_start(nodes: &[Directive], offset: usize) -> Option<usize> {
 
 pub(super) fn ranges(path: &Path, original: &[u8]) -> Result<[Vec<Range<usize>>; 3]> {
     Ok([
-        block_ranges(path, original, "headers", |v| header_lines(path, v))?,
+        block_ranges(path, original, "headers", |v| {
+            header_lines(path, v).map(drop)
+        })?,
         block_ranges(path, original, "hsts", |v| Stage::read(v).map(drop))?,
-        block_ranges(path, original, SHARED, |v| header_lines(path, v))?,
+        block_ranges(path, original, SHARED, |v| header_lines(path, v).map(drop))?,
     ])
 }
 
@@ -159,13 +158,13 @@ pub(super) fn prepare(
     path: &Path,
     original: &[u8],
     measure: Measure,
-    stage: Option<Stage>,
-    preload: bool,
+    req: &super::Settings,
 ) -> Result<(Zeroizing<Vec<u8>>, Policy)> {
     let mut browser = false;
+    let mut settings = super::browser::State::default();
     let mut hsts = None;
     let bytes = strip_blocks(path, original, "headers", |v| {
-        header_lines(path, v)?;
+        settings.observe(&header_lines(path, v)?)?;
         browser = true;
         Ok(())
     })?;
@@ -176,13 +175,23 @@ pub(super) fn prepare(
         }
         Ok(())
     })?;
-    let bytes = strip_blocks(path, &bytes, SHARED, |v| header_lines(path, v))?;
+    let bytes = strip_blocks(path, &bytes, SHARED, |v| header_lines(path, v).map(drop))?;
     match measure {
-        Measure::Headers => browser = true,
-        Measure::Hsts => hsts = Some(Stage::select(hsts, stage, preload)?),
+        Measure::Headers => {
+            settings.select(&req.browser)?;
+            browser = true;
+        }
+        Measure::Hsts => hsts = Some(Stage::select(hsts, req.hsts_stage, req.preload)?),
         _ => return Err("expected a response header measure".into()),
     }
-    Ok((bytes, Policy { browser, hsts }))
+    Ok((
+        bytes,
+        Policy {
+            browser,
+            settings,
+            hsts,
+        },
+    ))
 }
 
 pub(super) fn fields(children: &[Directive]) -> Vec<&Directive> {
@@ -258,7 +267,12 @@ impl Policy {
             }
             let mut browser = Vec::new();
             if self.browser {
-                for (name, value) in HEADERS {
+                self.settings.check_operator_fields(active)?;
+                for (name, value) in HEADERS
+                    .iter()
+                    .map(|&(k, v)| (k, v.to_owned()))
+                    .chain(self.settings.fields())
+                {
                     if has(name).is_none() {
                         browser
                             .extend(format!("    add_header {name} \"{value}\" always;\n").bytes());

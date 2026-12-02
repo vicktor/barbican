@@ -56,6 +56,8 @@ Preview `barbican secure DOMAIN --only fs --dry-run` to see which document roots
 
 For a site behind Cloudflare, refresh the private range cache with `barbican secure --update-cloudflare-ips`, then preview `barbican secure DOMAIN --only realip --dry-run`. [Cloudflare client addresses](docs/administration.md#trust-cloudflare-client-addresses)
 
+Browser security profiles start with report-only CSP. Use `--csp-report-path /csp-reports` to send reports to an application endpoint and `--csp-enforce` to promote the reviewed policy. [Browser policy options](docs/administration.md#select-browser-policy-options)
+
 Use `client_header_timeout` in `http` or `server` to bound the time to receive initial request headers. Virtual hosts sharing a listener must agree on this value.
 
 Preview upload size, read timeout, rate and connection limits with `barbican secure DOMAIN --only limits --dry-run`. [Site admission limits](docs/administration.md#apply-site-admission-limits)

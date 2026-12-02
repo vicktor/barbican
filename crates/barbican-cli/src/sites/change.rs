@@ -103,6 +103,20 @@ impl ChangeSite {
                     req.settings.hsts_stage =
                         Some(super::secure::headers::Stage::parse(value()?.to_str())?);
                 }
+                Some("--csp-enforce") if op == "secure" => req.settings.browser.enforce = true,
+                Some("--csp-report-path")
+                    if op == "secure" && req.settings.browser.report.is_none() =>
+                {
+                    req.settings.browser.report = Some(super::secure::browser::report_path(
+                        value()?.to_str().ok_or("expected reporting path")?,
+                    )?);
+                }
+                Some("--cross-origin") if op == "secure" => {
+                    if value()?.to_str() != Some("same-origin") {
+                        return Err("select --cross-origin same-origin".into());
+                    }
+                    req.settings.browser.isolate = true;
+                }
                 Some("--hsts-preload") if op == "secure" => req.settings.preload = true,
                 Some("--yes") if op == "secure" => yes = true,
                 Some("-p") => opts.prefix = value()?.into(),
@@ -114,24 +128,33 @@ impl ChangeSite {
                 _ => return Err("unsupported site operation flag".into()),
             }
         }
-        if op == "secure" && !feature && req.settings.tls_profile.is_some() {
-            req.measures = super::secure::PROFILE.to_vec();
-            if req.settings.methods.is_some() {
-                req.measures.push(Measure::Methods);
+        req.finish(op, feature, yes)
+    }
+
+    fn finish(
+        mut self,
+        op: &str,
+        mut feature: bool,
+        yes: bool,
+    ) -> std::result::Result<Self, String> {
+        if op == "secure" && !feature && self.settings.tls_profile.is_some() {
+            self.measures = super::secure::PROFILE.to_vec();
+            if self.settings.methods.is_some() {
+                self.measures.push(Measure::Methods);
             }
             feature = true;
         }
-        if op == "secure" && (!feature || (!req.dry && !yes)) {
+        if op == "secure" && (!feature || (!self.dry && !yes)) {
             return Err("select --only MEASURE or --undo [MEASURE]; preview with --dry-run or acknowledge the policy change with --yes".into());
         }
-        req.check_measure_options()?;
-        if req.measures.contains(&Measure::RealIp) {
-            req.settings.cloudflare = barbican_acme::cloudflare::ranges::cached(&req.state)
+        self.check_measure_options()?;
+        if self.measures.contains(&Measure::RealIp) {
+            self.settings.cloudflare = barbican_acme::cloudflare::ranges::cached(&self.state)
                 .map_err(|e| {
                     format!("Cloudflare cache: {e}; run secure --update-cloudflare-ips first")
                 })?;
         }
-        Ok(req)
+        Ok(self)
     }
 
     fn check_measure_options(&self) -> std::result::Result<(), String> {
@@ -145,6 +168,18 @@ impl ChangeSite {
             && !self.measures.contains(&Measure::Hsts)
         {
             return Err("select --only hsts to set the stage or preload flag".into());
+        }
+        if self.settings.browser != super::secure::browser::Options::default()
+            && !self.measures.contains(&Measure::Headers)
+        {
+            return Err(
+                "select --only headers or a named profile for browser policy options".into(),
+            );
+        }
+        if self.settings.browser.enforce || self.settings.browser.isolate {
+            eprintln!(
+                "barbican: enforcing browser policies can block application resources or cross-origin embeds; review the preview before applying"
+            );
         }
         if self.settings.preload {
             eprintln!(
