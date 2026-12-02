@@ -117,8 +117,9 @@ pub(super) async fn prepare(
     response: Response<Transfer>,
     peer: Option<Lease>,
     pass: &barbican_config::ProxyPass,
-    spool: Option<spool::Spool>,
-    clock: Option<watch::Sender<bool>>,
+    site: &crate::Site,
+    scope: usize,
+    extensions: &hyper::http::Extensions,
 ) -> Result<StaticResponse, ProxyError> {
     let (parts, transfer) = response.into_parts();
     if parts.status == hyper::StatusCode::SWITCHING_PROTOCOLS {
@@ -150,11 +151,15 @@ pub(super) async fn prepare(
     let stream = Stream {
         first: (!first.is_empty()).then_some(first),
         source: if buffered {
-            Source::Buffered(Buffered::new(reader, pass.buffers, spool))
+            Source::Buffered(Buffered::new(
+                reader,
+                pass.buffers,
+                spool::Spool::for_request(site, scope, pass, extensions.get())?,
+            ))
         } else {
             Source::Pull(Some(Box::pin(reader.next())))
         },
-        clock,
+        clock: extensions.get().cloned(),
     };
     let mut response = Response::from_parts(parts, Full::default());
     response

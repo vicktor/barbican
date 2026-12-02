@@ -46,12 +46,16 @@ const CONDITIONAL_FIELDS: [hyper::header::HeaderName; 5] = [
 ];
 
 pub(super) fn repeated_condition(headers: &HeaderMap) -> bool {
-    CONDITIONAL_FIELDS
-        .iter()
-        .any(|name| headers.get_all(name).iter().nth(1).is_some())
+    headers.len() > 1
+        && CONDITIONAL_FIELDS
+            .iter()
+            .any(|name| headers.get_all(name).iter().nth(1).is_some())
 }
 
 pub(super) fn has_range_or_condition(headers: &HeaderMap) -> bool {
+    if headers.len() == 1 && headers.contains_key(hyper::header::HOST) {
+        return false;
+    }
     headers.contains_key(RANGE)
         || CONDITIONAL_FIELDS
             .iter()
@@ -119,6 +123,45 @@ fn failure(status: StatusCode, method: &Method) -> Response<Full<Bytes>> {
 #[derive(Clone)]
 pub(super) struct RangeTag(pub(super) HeaderValue);
 
+#[derive(Clone)]
+struct Validators {
+    modified: i64,
+    length: usize,
+    tag: HeaderValue,
+    date: Option<HeaderValue>,
+}
+
+impl Validators {
+    fn for_metadata(modified: i64, length: usize) -> Result<Self, InvalidHeaderValue> {
+        thread_local! {
+            static LAST: std::cell::RefCell<Option<Validators>> = const { std::cell::RefCell::new(None) };
+        }
+        LAST.with_borrow_mut(|last| {
+            if let Some(value) = last
+                && (value.modified, value.length) == (modified, length)
+            {
+                return Ok(value.clone());
+            }
+            // httpdate formats the four-digit years 1970 through 9999.
+            let date = if modified == -1 {
+                None
+            } else {
+                let seconds = modified.clamp(0, 253_402_300_799).unsigned_abs();
+                let timestamp = UNIX_EPOCH + Duration::from_secs(seconds);
+                Some(HeaderValue::try_from(httpdate::fmt_http_date(timestamp))?)
+            };
+            let value = Self {
+                modified,
+                length,
+                date,
+                tag: HeaderValue::try_from(format!("\"{modified:x}-{length:x}\""))?,
+            };
+            *last = Some(value.clone());
+            Ok(value)
+        })
+    }
+}
+
 pub(super) fn respond(
     headers: &HeaderMap,
     method: &Method,
@@ -128,7 +171,7 @@ pub(super) fn respond(
 ) -> Result<Response<Full<Bytes>>, ResponseError> {
     let modified = file.modified_seconds;
     let length = file.content_length();
-    let tag = HeaderValue::try_from(format!("\"{modified:x}-{length:x}\""))?;
+    let Validators { tag, date, .. } = Validators::for_metadata(modified, length)?;
     let status = forced
         .filter(|s| *s != StatusCode::OK)
         .unwrap_or_else(|| precondition(headers, modified, tag.as_bytes()));
@@ -136,14 +179,10 @@ pub(super) fn respond(
         return Ok(failure(status, method));
     }
     let mut response = empty(status);
-    // httpdate formats the four-digit years 1970 through 9999.
-    if modified != -1 && matches!(status.as_u16(), 200 | 206 | 304) {
-        let printable = Duration::from_secs(modified.clamp(0, 253_402_300_799).unsigned_abs());
-        let timestamp = UNIX_EPOCH + printable;
-        response.headers_mut().insert(
-            LAST_MODIFIED,
-            HeaderValue::try_from(httpdate::fmt_http_date(timestamp))?,
-        );
+    if let Some(date) = date
+        && matches!(status.as_u16(), 200 | 206 | 304)
+    {
+        response.headers_mut().insert(LAST_MODIFIED, date);
     }
     let use_range = headers
         .get(IF_RANGE)

@@ -185,7 +185,7 @@ impl Routes {
     pub(super) fn response(
         &self,
         host: &str,
-        mut parts: Parts,
+        parts: Parts,
         scope: &mut usize,
         issues: &mut crate::diagnostics::Issues,
     ) -> Result<StaticResponse, Work> {
@@ -193,6 +193,18 @@ impl Routes {
             Ok(value) => value,
             Err(status) => return Ok(empty(status)),
         };
+        self.resolved_response(host, parts, (server, path), scope, issues)
+    }
+
+    pub(super) fn resolved_response(
+        &self,
+        host: &str,
+        mut parts: Parts,
+        resolved: (&barbican_config::StaticServer, RequestPath),
+        scope: &mut usize,
+        issues: &mut crate::diagnostics::Issues,
+    ) -> Result<StaticResponse, Work> {
+        let (server, path) = resolved;
         if self.client.real_ip {
             super::real_ip::Identity::apply(&self.config.files()[server.files].real_ip, &mut parts);
         }

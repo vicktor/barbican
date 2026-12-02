@@ -261,41 +261,50 @@ async fn serve_connection(
     peer: std::net::SocketAddr,
     draining: watch::Receiver<()>,
 ) {
-    let mut pending = Vec::with_capacity(256);
-    let metadata = if site.routes.listener().proxy_protocol {
-        // Allocate the preamble buffer only for listeners that consume it.
+    let mut connection = HttpConnection {
+        client: Http1Peer {
+            address: peer,
+            metadata: None,
+            tls: None,
+            scope: AtomicUsize::new(site.routes.listener().default_files()),
+        },
+        site,
+        pending: Vec::with_capacity(256),
+        draining,
+    };
+    if connection.site.routes.listener().proxy_protocol {
         let Ok(value) = Box::pin(proxy_protocol::receive(
             &mut stream,
-            &mut pending,
-            &draining,
+            &mut connection.pending,
+            &connection.draining,
         ))
         .await
         else {
             return;
         };
-        value
+        connection.client.metadata = value;
+    }
+    if connection.site.tls.is_some() {
+        Box::pin(serve_tls(stream, &mut connection)).await;
     } else {
-        None
-    };
-    if site.tls.is_some() {
-        Box::pin(serve_tls(stream, site, peer, draining, pending, metadata)).await;
-    } else {
-        serve_requests(&mut stream, site, peer, draining, pending, metadata, None).await;
+        serve_requests(&mut stream, &mut connection).await;
     }
 }
 
-async fn serve_tls(
-    stream: TcpStream,
+struct HttpConnection {
     site: Arc<Site>,
-    peer: std::net::SocketAddr,
-    draining: watch::Receiver<()>,
+    client: Http1Peer,
     pending: Vec<u8>,
-    metadata: Option<Arc<proxy_protocol::Addresses>>,
-) {
-    let Some(acceptor) = &site.tls else { return };
+    draining: watch::Receiver<()>,
+}
+
+async fn serve_tls(stream: TcpStream, connection: &mut HttpConnection) {
+    let Some(acceptor) = &connection.site.tls else {
+        return;
+    };
     let session = tokio::select! {
         biased;
-        () = process_shutdown(&draining) => return,
+        () = process_shutdown(&connection.draining) => return,
         result = timeout(HEAD_TIMEOUT, acceptor.accept(stream)) => result,
     };
     if let Ok(Ok(mut session)) = session {
@@ -309,18 +318,17 @@ async fn serve_tls(
                 .is_some_and(|chain| !chain.is_empty()),
         };
         if conn.alpn_protocol() == Some(b"h2") {
-            http2::serve(&mut session, site, peer, draining, tls_peer).await;
-        } else {
-            serve_requests(
+            http2::serve(
                 &mut session,
-                site,
-                peer,
-                draining,
-                pending,
-                metadata,
-                Some(tls_peer),
+                Arc::clone(&connection.site),
+                connection.client.address,
+                connection.draining.clone(),
+                tls_peer,
             )
             .await;
+        } else {
+            connection.client.tls = Some(tls_peer);
+            serve_requests(&mut session, connection).await;
         }
         let _ = timeout(HEAD_TIMEOUT, session.shutdown()).await;
     }
@@ -353,21 +361,13 @@ fn attach_connection(
     }
 }
 
-async fn serve_requests(
-    stream: &mut impl Transport,
-    site: Arc<Site>,
-    transport_peer: std::net::SocketAddr,
-    mut draining: watch::Receiver<()>,
-    mut pending: Vec<u8>,
-    metadata: Option<Arc<proxy_protocol::Addresses>>,
-    tls_peer: Option<TlsPeer>,
-) {
-    let client = Http1Peer {
-        address: transport_peer,
-        metadata,
-        tls: tls_peer,
-        scope: AtomicUsize::new(site.routes.listener().default_files()),
-    };
+async fn serve_requests(stream: &mut impl Transport, connection: &mut HttpConnection) {
+    let HttpConnection {
+        site,
+        client,
+        pending,
+        draining,
+    } = connection;
     for number in 1..=MAX_REQUESTS {
         if number > 1 {
             if draining.has_changed().unwrap_or(true) {
@@ -375,11 +375,11 @@ async fn serve_requests(
             }
             if pending.is_empty() {
                 // A quiet socket only needs its readiness and deadline registrations.
-                pending = Vec::new();
+                *pending = Vec::new();
                 let read = tokio::select! {
                     biased;
                     _ = draining.changed() => return,
-                    read = timeout(IDLE_TIMEOUT, read_ready(stream, &mut pending)) => read,
+                    read = timeout(IDLE_TIMEOUT, read_ready(stream, pending)) => read,
                 };
                 match read {
                     Ok(Ok(0)) => {
@@ -399,12 +399,7 @@ async fn serve_requests(
         }
         // Keep active response state out of the allocation retained by an idle socket.
         if !Box::pin(http_exchange(
-            stream,
-            &site,
-            &client,
-            &mut pending,
-            &mut draining,
-            number,
+            stream, site, client, pending, draining, number,
         ))
         .await
         {
@@ -1154,14 +1149,26 @@ async fn initial_lookup(
     } else {
         None
     };
-    let mut selected = site.routes.listener().default_files();
-    let direct = site.routes.has_gateway
-        && site.routes.rewrites == routing::RewriteMode::None
-        && site
-            .routes
-            .resolve(&host, parts.uri.path(), &mut selected)
-            .is_ok()
-        && site.routes.config.files()[selected].proxy_pass.is_some();
+    if site.routes.has_gateway && site.routes.rewrites == routing::RewriteMode::None {
+        let mut scope = site.routes.listener().default_files();
+        if let Ok(resolved) = site.routes.resolve(&host, parts.uri.path(), &mut scope)
+            && site.routes.config.files()[scope].proxy_pass.is_some()
+        {
+            // This route cannot redirect into a file lookup. Authentication and
+            // upload processing still pass through the usual deferred work.
+            let mut issues = diagnostics::Issues::default();
+            let outcome =
+                site.routes
+                    .resolved_response(&host, parts, resolved, &mut scope, &mut issues);
+            return Ok(Lookup {
+                outcome,
+                site,
+                host,
+                scope,
+                issues,
+            });
+        }
+    }
     let file_reads = Arc::clone(&site.file_reads);
     let lookup = move || {
         if let Some((group, key)) = group {
@@ -1182,26 +1189,20 @@ async fn initial_lookup(
             issues,
         }
     };
-    if direct {
-        // With no rewrites or error redirects, this selected HTTP origin can be
-        // prepared without file I/O. Authentication and uploads return deferred work.
-        Ok(lookup())
-    } else {
-        let Ok(permit) = file_reads.acquire_owned().await else {
-            return Err(StatusCode::SERVICE_UNAVAILABLE);
-        };
-        let Ok(result) = tokio::task::spawn_blocking(move || {
-            let _read = permit;
-            #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-            let _turn = turn;
-            lookup()
-        })
-        .await
-        else {
-            return Err(StatusCode::INTERNAL_SERVER_ERROR);
-        };
-        Ok(result)
-    }
+    let Ok(permit) = file_reads.acquire_owned().await else {
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    let Ok(result) = tokio::task::spawn_blocking(move || {
+        let _read = permit;
+        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+        let _turn = turn;
+        lookup()
+    })
+    .await
+    else {
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    };
+    Ok(result)
 }
 
 async fn read_response(

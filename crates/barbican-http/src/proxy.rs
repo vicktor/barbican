@@ -107,17 +107,6 @@ impl Upstream {
         site: &crate::Site,
         scope: usize,
     ) -> Result<StaticResponse, ProxyError> {
-        let spool = crate::proxy_body::spool::Spool::for_request(
-            site,
-            scope,
-            &self.pass,
-            self.parts.extensions.get(),
-        )?;
-        let clock = self
-            .parts
-            .extensions
-            .get::<tokio::sync::watch::Sender<bool>>()
-            .cloned();
         if let Some(target) = self.direct_origin() {
             let mut origin = self.origin(target);
             origin.set_headers(std::mem::take(&mut self.overrides));
@@ -131,7 +120,15 @@ impl Upstream {
                     None,
                 )
                 .await?;
-            return crate::proxy_body::prepare(response, None, &self.pass, spool, clock).await;
+            return crate::proxy_body::prepare(
+                response,
+                None,
+                &self.pass,
+                site,
+                scope,
+                &self.parts.extensions,
+            )
+            .await;
         }
         let unavailable =
             || ProxyError::Socket(std::io::Error::other("no available upstream peer"));
@@ -174,8 +171,9 @@ impl Upstream {
                         response,
                         Some(peer),
                         &self.pass,
-                        spool,
-                        clock,
+                        site,
+                        scope,
+                        &self.parts.extensions,
                     )
                     .await;
                 }

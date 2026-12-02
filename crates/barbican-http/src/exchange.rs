@@ -86,16 +86,28 @@ pub(super) async fn frontend<F: Future>(
     };
     let mut origin = timing.origin.subscribe();
     let mut pressure = timing.pressure.subscribe();
-    tokio::pin!(work);
-    loop {
+    let timer = sleep(interval);
+    tokio::pin!(work, timer);
+    // HTTP/1 changes both signals while polling this exchange (origin reads
+    // and frontend writes). Polling their receivers separately wakes the same
+    // task again for transitions it already observed.
+    std::future::poll_fn(|cx| {
+        if let Poll::Ready(value) = work.as_mut().poll(cx) {
+            return Poll::Ready(Ok(value));
+        }
+        let changed =
+            origin.has_changed().unwrap_or(false) || pressure.has_changed().unwrap_or(false);
         let in_origin = *origin.borrow_and_update();
         let blocked = *pressure.borrow_and_update();
-        tokio::select! {
-            biased;
-            result = &mut work => return Ok(result),
-            Ok(()) = origin.changed() => {}
-            Ok(()) = pressure.changed() => {}
-            () = sleep(interval), if blocked || !in_origin => return Err(()),
+        if blocked || !in_origin {
+            if changed {
+                timer.as_mut().reset(tokio::time::Instant::now() + interval);
+            }
+            if timer.as_mut().poll(cx).is_ready() {
+                return Poll::Ready(Err(()));
+            }
         }
-    }
+        Poll::Pending
+    })
+    .await
 }
