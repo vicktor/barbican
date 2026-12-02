@@ -2,7 +2,8 @@
 
 The CLI binds its private control listener after the privilege drop and connects
 the systemd notification datagram before installing Landlock and seccomp. Tokio
-adopts the listener after confinement. The daemon publishes its primary symlink
+adopts the listener after confinement. The unit permits the three Landlock
+setup calls and seccomp so the daemon can install its additional policy. The daemon publishes its primary symlink
 after HTTP admission and before READY. The configuration checker derives and
 installs the policy without creating or publishing either socket.
 

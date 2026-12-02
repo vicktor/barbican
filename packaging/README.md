@@ -28,7 +28,7 @@ barbican` for the outcome of a reload, including continued service under the
 old configuration. The service runs with no capabilities or privilege escalation.
 
 Both the daemon and renewal timer's service use a native-architecture
-`@system-service` syscall filter. They restrict namespace creation,
+`@system-service` syscall filter. The daemon unit also permits installing its own Landlock and seccomp filters. Both units restrict namespace creation,
 set-ID file creation and real-time scheduling, and protect the kernel log,
 clock, modules and tunables. The renewal service uses the same
 write-or-execute memory restriction as the daemon. The service test inspects

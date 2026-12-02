@@ -81,6 +81,7 @@ def exercise(binary):
             print("Confined packaged service: authenticated status, RPC reload, rejected new grants and systemctl reload passed.")
         except BaseException:
             subprocess.run(["journalctl", "--no-pager", "-n", "60", "-u", service], check=False)
+            subprocess.run(["journalctl", "--no-pager", "-k", "-n", "5", "-g", "SECCOMP|type=1326"], check=False)
             raise
         finally:
             systemctl("stop", service, check=False)
