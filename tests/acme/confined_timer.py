@@ -34,7 +34,7 @@ def exercise(args):
         shutil.copy2(args.barbican, exe)
         prefix, html, ca = base / "conf", base / "html", base / "ca"
         for path in (prefix, prefix/"sites-available", prefix/"sites-enabled", html, ca):
-            path.mkdir()
+            path.mkdir(mode=0o755)
         (html / "index.html").write_bytes(b"timer fixture")
         site = prefix / "sites-available" / (domain + ".conf")
         site.write_text(f"server {{ listen 127.0.0.1:{http}; server_name {domain}; root {html}; }}\n")
@@ -45,6 +45,8 @@ pid /run/{name}/barbican.pid;
 error_log stderr notice;
 events {{}}
 http {{ access_log /var/log/{name}/access.log combined; include sites-enabled/*.conf; }}""")
+        site.chmod(0o644)
+        main.chmod(0o644)
         for path in [prefix, site.parent, site]:
             os.chown(path, account.pw_uid, account.pw_gid)
 
