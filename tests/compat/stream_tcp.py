@@ -98,9 +98,16 @@ def exercise(binary, nginx):
             original.sendall(b"old")
             assert receive(original, 3) == b"old"
             assert fetch(web, "GET", "/")[2] == b"web"
-            with connect(tcp) as idle:
-                assert receive(idle, 1) == b"B"
-                assert idle.recv(1) == b""
+            # nginx workers overlap during reload. Measure idle expiry on a
+            # connection whose greeting identifies the new generation.
+            for _ in range(75):
+                with connect(tcp) as idle:
+                    if receive(idle, 1) == b"B":
+                        assert idle.recv(1) == b""
+                        break
+                time.sleep(.02)
+            else:
+                raise AssertionError("no new-generation stream for idle timeout")
         print(f"{binary.name}: stream-only and mixed HTTP, binary echo, access, idle timeout and live reload passed")
 
 

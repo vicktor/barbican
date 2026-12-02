@@ -51,7 +51,7 @@ http {{ access_log /var/log/{name}/access.log combined; include sites-enabled/*.
             os.chown(path, account.pw_uid, account.pw_gid)
 
         def unit(source, target):
-            text = (UNITS / source).read_text().replace("/usr/local/bin/barbican", str(exe))
+            text = (UNITS / source).read_text().replace("/usr/sbin/barbican", str(exe))
             text = text.replace("/etc/barbican", str(prefix)).replace("%S/barbican/", f"%S/{name}/")
             text = text.replace("/run/barbican", f"/run/{name}").replace("/var/log/barbican", f"/var/log/{name}")
             for setting in ("StateDirectory", "RuntimeDirectory", "LogsDirectory"):
