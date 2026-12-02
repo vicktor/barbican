@@ -58,6 +58,16 @@ def start_server(stack, server):
     stack.callback(server.shutdown)
 
 
+def refused_reload(binary, options, log):
+    offset = log.stat().st_size
+    subprocess.run([binary,*options,'-s','reload'],check=True,capture_output=True,timeout=5)
+    for _ in range(150):
+        if b'changing sandbox permissions requires a restart' in log.read_bytes()[offset:]:
+            return
+        time.sleep(.025)
+    raise AssertionError('missing refusal of a new application socket grant')
+
+
 def check_reload_refuses_new_port(binary, options, conf, base, listen):
     original = conf.read_text()
     with socket.socket() as other:
@@ -67,16 +77,8 @@ def check_reload_refuses_new_port(binary, options, conf, base, listen):
         candidate, count = re.subn(r'scgi_pass 127[.]0[.]0[.]1:\d+;', f'scgi_pass 127.0.0.1:{other.getsockname()[1]};', original, count=1)
         assert count == 1
         conf.write_text(candidate)
-        log = base / 'logs/error.log'
-        offset = log.stat().st_size
         try:
-            subprocess.run([binary,*options,'-s','reload'],check=True,capture_output=True,timeout=5)
-            for _ in range(150):
-                if b'changing sandbox permissions requires a restart' in log.read_bytes()[offset:]:
-                    break
-                time.sleep(.025)
-            else:
-                raise AssertionError('missing refusal of a new SCGI destination port')
+            refused_reload(binary, options, base / 'logs/error.log')
             conn = HTTPConnection('127.0.0.1',listen,timeout=3)
             try:
                 conn.request('GET','/scgi/tcp/after-reload',headers={'Host':'gateway.test'})
@@ -96,6 +98,47 @@ def check_reload_refuses_new_port(binary, options, conf, base, listen):
             conf.write_text(original)
 
 
+def check_rotated_socket(binary, options, base, listen, protocol, sandboxed):
+    active = base / f'{protocol}.sock'
+    saved = base / f'{protocol}-old.sock'
+    other = base / f'{protocol}-next.sock'
+    requests = []
+
+    class Replacement(Gateway):
+        def handle(self):
+            requests.append(1)
+            super().handle()
+
+    def status():
+        conn = HTTPConnection('127.0.0.1', listen, timeout=3)
+        try:
+            conn.request('GET', f'/{protocol}/unix/rotate', headers={'Host': 'gateway.test'})
+            reply = conn.getresponse()
+            reply.read()
+            return reply.status
+        finally:
+            conn.close()
+
+    with ExitStack() as stack:
+        backend = socketserver.ThreadingUnixStreamServer(str(other), Replacement)
+        backend.protocol = protocol
+        start_server(stack, backend)
+        active.rename(saved)
+        try:
+            other.rename(active)
+            try:
+                assert status() == (502 if sandboxed else 202)
+                assert len(requests) == (0 if sandboxed else 1)
+                if sandboxed:
+                    refused_reload(binary, options, base / 'logs/error.log')
+            finally:
+                active.rename(other)
+        finally:
+            saved.rename(active)
+        assert status() == 202
+    other.unlink()
+
+
 def run(args):
     with ExitStack() as stack:
         base=Path(stack.enter_context(tempfile.TemporaryDirectory(dir='/tmp',prefix='bc-gw-'))).resolve()
@@ -103,7 +146,7 @@ def run(args):
             (base/sub).mkdir()
         conf_dir = base / 'conf'
         conf_dir.mkdir()
-        transports = ('tcp',) if args.sandbox_tcp else ('tcp','unix')
+        transports = ('tcp',) if args.sandbox_tcp else ('unix',) if args.sandbox_unix else ('tcp','unix')
         addr=port()
         routes=[]
         for protocol in ('uwsgi','scgi'):
@@ -119,9 +162,16 @@ def run(args):
                 server.protocol=protocol
                 start_server(stack,server)
                 routes.append(f'location /{protocol}/{transport}/ {{ include {protocol}_params; {protocol}_pass {target}; }}')
-            inactive = stack.enter_context(socket.socket())
-            inactive.bind(('127.0.0.1',0))
-            target = f'127.0.0.1:{inactive.getsockname()[1]}' if args.sandbox_tcp else f'unix:{base}/missing'
+            if args.sandbox_tcp:
+                inactive = stack.enter_context(socket.socket())
+                inactive.bind(('127.0.0.1',0))
+                target = f'127.0.0.1:{inactive.getsockname()[1]}'
+            else:
+                unavailable = str(base / f'{protocol}-offline.sock')
+                if args.sandbox_unix:
+                    inactive = stack.enter_context(socket.socket(socket.AF_UNIX))
+                    inactive.bind(unavailable)
+                target = 'unix:' + unavailable
             routes.append(f'location /offline/{protocol} {{ {protocol}_pass {target}; }}')
         if args.uwsgi:
             path=base/'wsgi.sock'
@@ -155,7 +205,7 @@ def run(args):
                         f'listen 127.0.0.1:{addr}; server_name gateway.test; root html; ' + '\n'.join(routes)+' } }')
         options=['-p',str(base)+'/', '-c',str(main)]
         def exercise(binary,is_nginx):
-            extra = ['-g', 'daemon off;'] if is_nginx else (['-g','barbican_sandbox on;'] if args.sandbox_tcp else [])
+            extra = ['-g', 'daemon off;'] if is_nginx else (['-g','barbican_sandbox on;'] if args.sandbox_tcp or args.sandbox_unix else [])
             subprocess.run([binary,*options,*extra,'-t'],check=True,capture_output=True)
             out=[]
             with running([binary,*options,*extra],addr):
@@ -187,6 +237,9 @@ def run(args):
                         assert (res.status,data)==(201,b'/real/test|\x00wsgi'),(res.status,data)
                 finally:
                     conn.close()
+                if args.sandbox_unix:
+                    for protocol in ('uwsgi','scgi'):
+                        check_rotated_socket(binary, options, base, addr, protocol, not is_nginx)
                 if args.sandbox_tcp and not is_nginx:
                     check_reload_refuses_new_port(binary, options, main, base, addr)
             return out
@@ -194,7 +247,7 @@ def run(args):
         actual=exercise(args.barbican,False)
         for a,b in zip(reference,actual,strict=True):
             assert a==b,(a,b)
-        print(f'SCGI and uwsgi matched nginx over {transports} for GET, binary POST, HEAD, repeated cookies and unavailable applications. Sandbox active: {args.sandbox_tcp}.')
+        print(f'SCGI and uwsgi matched nginx over {transports} for GET, binary POST, HEAD, repeated cookies and unavailable applications. Sandbox active: {args.sandbox_tcp or args.sandbox_unix}.')
         if args.uwsgi:
             print('The real uWSGI application served the same WSGI environment and binary POST response through both frontends.')
 
@@ -203,6 +256,8 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     for tool in ('nginx','barbican','uwsgi'):
         parser.add_argument('--'+tool,type=Path,required=tool!='uwsgi')
-    parser.add_argument('--sandbox-tcp', action='store_true', help='compare TCP endpoints with the Linux frontend confined')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--sandbox-unix', action='store_true', help='compare pathname sockets with Landlock ABI 9 active')
+    mode.add_argument('--sandbox-tcp', action='store_true', help='compare TCP endpoints with the Linux frontend confined')
     parser.add_argument('--uwsgi-plugin',action='store_true',help='load the packaged Python 3 plugin')
     run(parser.parse_args())

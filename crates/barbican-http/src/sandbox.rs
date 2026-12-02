@@ -123,20 +123,15 @@ impl Policy {
         if let Some(root) = &f.root {
             self.add(root, Access::ReadTree)?;
         }
-        if let Some(pass) = &f.fastcgi {
-            match &pass.endpoint {
+        for endpoint in f
+            .fastcgi
+            .iter()
+            .map(|pass| &pass.endpoint)
+            .chain(f.gateway.iter().map(|pass| &pass.address))
+        {
+            match endpoint {
                 FastcgiEndpoint::Tcp(address) => self.endpoint(*address),
                 FastcgiEndpoint::Unix(path) => self.add(path, Access::UnixSocket)?,
-            }
-        }
-        if let Some(gateway) = &f.gateway {
-            match &gateway.address {
-                FastcgiEndpoint::Tcp(address) => self.endpoint(*address),
-                FastcgiEndpoint::Unix(_) => {
-                    return Err(io::Error::other(
-                        "use a loopback TCP uwsgi or SCGI endpoint with barbican_sandbox",
-                    ));
-                }
             }
         }
         if let Some(proxy) = &f.proxy_pass {

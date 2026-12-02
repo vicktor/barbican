@@ -448,6 +448,8 @@ A harmless metrics fixture appeared and disappeared twice under the same configu
 
 Debian ARM64 with Landlock ABI 8 served confined TCP uwsgi and SCGI requests. Both frontends matched on GET, binary POST, HEAD, duplicate cookies and unavailable applications. A reload requesting a new SCGI port left the original application serving and the replacement saw zero connections. [Application gateway differential](../tests/compat/application_gateways.py)
 
+A Debian 7.3.6 ARM64 kernel emulated on the Mac verified pathname uwsgi and SCGI sockets under Landlock and seccomp. Both servers served the real uWSGI application. After socket replacement, nginx reached the new inode and Barbican returned 502. A sandboxed reload refused the replacement, which received zero connections. Restoring the original socket restored service. [Unix gateway isolation](adr/046-sandbox-unix-application-gateways.md)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

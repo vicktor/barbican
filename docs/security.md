@@ -95,7 +95,7 @@ the HTTP response. [Exchange limits](configuration.md#serve-php-directly-with-ph
 
 ## Linux static sandbox
 
-Local uwsgi and SCGI applications over TCP use the same Landlock port grants as PHP-FPM. A reload that needs a new application port requires a supervised restart. [Application isolation](adr/045-sandbox-application-gateways.md)
+Local uwsgi and SCGI applications over TCP use the same Landlock port grants as PHP-FPM. A reload that needs a new application port requires a supervised restart. Pathname Unix application sockets require ABI 9 or later and retain the startup inode grant through reload. [TCP application isolation](adr/045-sandbox-application-gateways.md) [Unix application isolation](adr/046-sandbox-unix-application-gateways.md)
 
 Place `barbican_sandbox on;` in the main configuration or supply
 `-g 'barbican_sandbox on;'` when sharing site configuration with nginx. Run

@@ -10,11 +10,13 @@ guest_args=("$test_binary" --ignored sandbox::linux::tests::)
 php_args=(python3 tests/compat/php_fpm.py --sandbox-unix --barbican "$PWD/target/debug/barbican"
           --nginx "$nginx" --php-fpm "$php_fpm")
 proxy_args=(python3 tests/compat/proxy_unix_sandbox.py --sandbox --barbican "$PWD/target/debug/barbican" --nginx "$nginx")
+app_args=(python3 tests/compat/application_gateways.py --sandbox-unix --barbican "$PWD/target/debug/barbican" --nginx "$nginx" --uwsgi /usr/bin/uwsgi --uwsgi-plugin)
 # The x86-64 runner's landlock_create_ruleset(NULL, 0, VERSION) returns its supported ABI.
 if python3 -c 'import ctypes, sys; sys.exit(ctypes.CDLL(None).syscall(444, None, 0, 1) < 9)'; then
     "${guest_args[@]}"
     "${php_args[@]}"
-    exec "${proxy_args[@]}"
+    "${proxy_args[@]}"
+    exec "${app_args[@]}"
 fi
 
 sudo apt-get install -y --no-install-recommends virtme-ng qemu-system-x86 busybox-static
@@ -38,4 +40,5 @@ SUMS
 printf -v kernel_command '%q ' "${guest_args[@]}"
 printf -v php_command '%q ' "${php_args[@]}"
 printf -v proxy_command '%q ' "${proxy_args[@]}"
-timeout --kill-after=10s 6m vng -r "$kernel_dir/boot/vmlinuz-$release" --cpus 2 --memory 2G --user "$(id -un)" -e "set -e; uname -r; $kernel_command && $php_command && $proxy_command"
+printf -v app_command '%q ' "${app_args[@]}"
+timeout --kill-after=10s 6m vng -r "$kernel_dir/boot/vmlinuz-$release" --cpus 2 --memory 2G --user "$(id -un)" -e "set -e; uname -r; $kernel_command && $php_command && $proxy_command && $app_command"
