@@ -104,10 +104,6 @@ pub fn inventory(
     name: Option<&str>,
     now: i64,
 ) -> Result<Vec<Chain>, Error> {
-    let name = name
-        .map(ServerName::try_from)
-        .transpose()
-        .map_err(|_| Error::Name)?;
     let paths: BTreeSet<_> = config
         .listeners()
         .iter()
@@ -115,32 +111,48 @@ pub fn inventory(
         .collect();
     let mut result = Vec::new();
     for path in paths {
-        let bytes = pem(path)?;
-        let mut chain = Vec::new();
-        let mut matched = name.is_none();
-        for cert in CertificateDer::pem_slice_iter(&bytes) {
-            let der = cert.map_err(|_| Error::Invalid(path.clone()))?;
-            if chain.is_empty()
-                && let Some(filter) = name.as_ref()
-            {
-                let leaf =
-                    ParsedCertificate::try_from(&der).map_err(|_| Error::Invalid(path.clone()))?;
-                matched = verify_server_name(&leaf, filter).is_ok();
-            }
-            chain.push(entry(path, &der)?);
-        }
-        let expiry = chain
-            .first()
-            .ok_or_else(|| Error::Invalid(path.clone()))?
-            .not_after;
+        let (chain, matched) = inspect(path, name, now)?;
         if matched {
-            result.push(Chain {
-                path: path.clone(),
-                chain,
-                remaining_days: expiry.saturating_sub(now).max(0) / 86400,
-                expiry_renewal_threshold: expiry.saturating_sub(30 * 86400),
-            });
+            result.push(chain);
         }
     }
     Ok(result)
+}
+
+/// Inspect one configured public PEM chain and check the optional DNS or IP identity.
+///
+/// # Errors
+/// Returns an error on an unreadable or malformed chain or an invalid name.
+pub fn inspect(path: &Path, name: Option<&str>, now: i64) -> Result<(Chain, bool), Error> {
+    let name = name
+        .map(ServerName::try_from)
+        .transpose()
+        .map_err(|_| Error::Name)?;
+    let bytes = pem(path)?;
+    let mut chain = Vec::new();
+    let mut matched = name.is_none();
+    for cert in CertificateDer::pem_slice_iter(&bytes) {
+        let der = cert.map_err(|_| Error::Invalid(path.to_owned()))?;
+        if chain.is_empty()
+            && let Some(filter) = name.as_ref()
+        {
+            let leaf =
+                ParsedCertificate::try_from(&der).map_err(|_| Error::Invalid(path.to_owned()))?;
+            matched = verify_server_name(&leaf, filter).is_ok();
+        }
+        chain.push(entry(path, &der)?);
+    }
+    let expiry = chain
+        .first()
+        .ok_or_else(|| Error::Invalid(path.to_owned()))?
+        .not_after;
+    Ok((
+        Chain {
+            path: path.to_owned(),
+            chain,
+            remaining_days: expiry.saturating_sub(now).max(0) / 86400,
+            expiry_renewal_threshold: expiry.saturating_sub(30 * 86400),
+        },
+        matched,
+    ))
 }

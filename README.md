@@ -54,6 +54,8 @@ Use `barbican secure DOMAIN --only redirect --dry-run` to preview a permanent HT
 
 Preview `barbican secure DOMAIN --only fs --dry-run` to see which document roots and alias directories allow group or other writes, and which managed ACME keys need service ownership or mode `0600`. On Linux, the supplied sysusers rule provisions a stable UID for the daemon and renewal timer. A private per-site PHP-FPM profile can also protect nested code directories while preserving explicitly listed upload or cache subtrees. External TLS keys stay under their existing custodian. The v3 journal checks filesystem identity before restoring permissions. [Directory permissions and recovery](docs/administration.md#manage-content-directory-permissions)
 
+Run `barbican audit --all --json --fail-on high` to check the active local configuration, including TLS, certificate names and dates, header inheritance, file permissions and plaintext upstream addresses. [Audit the local configuration](docs/administration.md#audit-the-local-configuration)
+
 Before migrating an nginx installation, run `barbican migrate --from /etc/nginx --json` to see each directive's matrix entry and the first strict compilation blocker with its source location. [Assess an nginx configuration](docs/administration.md#assess-an-nginx-configuration)
 
 The Linux daemon and scheduled renewal service share systemd restrictions on system calls, kernel settings, clock changes and namespace creation. [Packaged units](packaging/README.md)

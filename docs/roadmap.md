@@ -13,7 +13,7 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 | 3 | HTTP proxy, upstream algorithms, WebSockets, real IP, PROXY protocol, rewrite/if/set/map/geo | Differential coverage for claimed support |
 | 4 — complete | TLS, control socket, admin transactions/history, shared ACME, Cloudflare DNS-01, cert CLI and renewal timer | Issue/renew/revoke against staging and offline Pebble; import real Certbot renewal state |
 | 5 — complete | FastCGI, uwsgi, SCGI and site CLI with all seven templates and automatic HTTPS | Applications end to end; each site type works with HTTPS in one command; generated configs pass nginx -t |
-| 6 | Limits, auth, sandbox, migration, secure/audit/doctor | Maximum local audit score; external A+ checks where available; undo restores original bytes |
+| 6 | Limits, auth, sandbox, migration, secure/audit/doctor | Maximum local audit score; undo restores original bytes; public A+ deferred by owner |
 | 7 | TCP/UDP stream, ssl_preread, authenticated destination-restricted CONNECT | No open forward proxy; protocol tests |
 | 8 | Debian packaging, SBOM, reproducibility, migration docs, benchmarks | Measured release gates on both Linux architectures |
 | Later | HTTP/3, caching, proxy-wasm, reverse tunnel, active health checks, additional DNS providers and wizard | Separate ADRs and acceptance tests |
@@ -399,6 +399,8 @@ requires at least six months of HSTS for A+. A macOS run mapped the designated
 public hostname to loopback for each client and matched nginx on all four HSTS
 stages at TLS 1.2 and 1.3. The public grade remains pending because nginx owns
 the shared server’s port 443. [Loopback verification](validation.md#reproduce-a-public-hostname-on-loopback)
+
+The owner deferred the public A+ assessment for phase progression. No public grade has been recorded. The local auditor evaluates effective virtual-host policies, certificate identity and validity, file mode bits and HTTP upstream addresses. Its per-site score covers the rules listed in its output. [Local audit checks](../tests/admin/audit.py)
 
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)

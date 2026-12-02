@@ -149,6 +149,41 @@ impl StaticConfig {
         }
     }
 
+    /// Effective policies of each virtual server on every address where it serves traffic.
+    /// The optional hostname uses normal explicit name matching, without default-server fallback.
+    pub fn visit_servers(
+        &self,
+        hostname: Option<&str>,
+        mut visit: impl FnMut(
+            &StaticListener,
+            &StaticServer,
+            Option<&TlsIdentity>,
+            &Path,
+            &[StaticFiles],
+        ),
+    ) {
+        for listener in self.listeners() {
+            let selected = hostname.and_then(|name| listener.named_server(name));
+            for (index, server) in listener.servers.iter().enumerate() {
+                if hostname.is_some() && selected.is_none_or(|target| target.files != server.files)
+                {
+                    continue;
+                }
+                let index_of_source = self
+                    .server_sources
+                    .partition_point(|(range, _)| range.end <= server.files);
+                let (range, source) = &self.server_sources[index_of_source];
+                visit(
+                    listener,
+                    server,
+                    listener.tls.get(index),
+                    source,
+                    &self.files[range.clone()],
+                );
+            }
+        }
+    }
+
     /// Visit each configured chain and key with its server's configuration source.
     pub fn visit_tls_identities(&self, mut visit: impl FnMut(&Path, &TlsIdentity)) {
         for listener in self.listeners() {

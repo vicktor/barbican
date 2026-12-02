@@ -506,13 +506,22 @@ for named profiles (`modern`, `intermediate` and `strict`) and additional measur
 Show changes and risks before applying. Measures that may make a site inaccessible
 require --yes or interactive confirmation. Undo must restore original bytes.
 
-The planned `audit [domain|--all]` command includes --json, --min-severity low|medium|high and
---fail-on high. Local scoring must disclose rules, severity, explanations and
-exact remediation commands. Check TLS, certificates, headers, redirects, indexes,
-sensitive files, exposed status/metrics, open CONNECT, server identity, permissions,
-login limits, weak ciphers and remote plaintext upstreams. No local audit data is
-sent externally. `audit --external https://domain` performs actual TLS/version,
-header and known-sensitive-path probes, accounting for CDNs and intermediaries.
+### Audit the local configuration
+
+Run `barbican audit DOMAIN --json --fail-on high` or `barbican audit --all`.
+Use `-p PREFIX -c FILE` to select the configuration. The command compiles it,
+checks named virtual hosts on their configured listeners and reads public
+certificate chains and Unix mode bits locally. A missing domain returns an
+error. The score is the integer percentage of applicable rules that pass.
+Every location covered by a rule must pass. The JSON result names the evaluated
+rules. `--min-severity` filters displayed findings. `--fail-on` independently
+sets the exit threshold, including for findings hidden from the display.
+
+The initial rules cover HTTPS availability, TLS 1.3, a positive HSTS max-age and
+nosniff on success and error responses, certificate validity dates, leaf hostname
+coverage, key and site file permissions and non-loopback plaintext upstreams.
+The certificate check uses the configured chain and local clock. Public trust,
+live external responses and the remaining phase 6 rules require separate checks.
 
 ### Assess an nginx configuration
 
@@ -565,7 +574,7 @@ as an error. The command leaves the daemon, state and configuration unchanged.
 [Local operational checks](../tests/admin/doctor.py)
 
 The phase gate requires maximum local score for a new intermediate-profile site,
-byte-exact undo, and externally demonstrated A+ on appropriate public services. A new site starts HSTS at five minutes. Evaluate A+ after moving the isolated test site through the week, month and year HSTS stages.
+and byte-exact undo. The release owner deferred the public A+ assessment for phase progression. A new site starts HSTS at five minutes. Evaluate A+ after moving the isolated test site through the week, month and year HSTS stages.
 External service criteria must be recorded; local scores cannot substitute for
 live external evidence. A terminal wizard is optional after v1.0 and only composes
 the same commands.
