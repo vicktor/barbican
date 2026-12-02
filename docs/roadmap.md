@@ -450,6 +450,8 @@ Debian ARM64 with Landlock ABI 8 served confined TCP uwsgi and SCGI requests. Bo
 
 A Debian 7.3.6 ARM64 kernel emulated on the Mac verified pathname uwsgi and SCGI sockets under Landlock and seccomp. Both servers served the real uWSGI application. After socket replacement, nginx reached the new inode and Barbican returned 502. A sandboxed reload refused the replacement, which received zero connections. Restoring the original socket restored service. [Unix gateway isolation](adr/046-sandbox-unix-application-gateways.md)
 
+The Unix comparison also passed as an unprivileged user with umask 0000. Its dedicated PID and log directory is created with mode 0700.
+
 Report-only CSP, same-origin reporting and explicit enforcement matched nginx at the site root and in a child location. Opt-in COOP, CORP and COEP survived reapplication. The neighbouring site retained its original fields and selective undo preserved a later application edit. [Browser policy differential](../tests/admin/secure_headers.py)
 
 The audit lists the configured TLS versions and ordered suites for each listener. Eighteen RSA and ECDSA negotiation cases per server checked SNI overrides, offered suites and client/server preference. Local chain checks rejected an issuer with the same subject and a different signing key. [Cipher comparison](../tests/compat/tls_ciphers.py)

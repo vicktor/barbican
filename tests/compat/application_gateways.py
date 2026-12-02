@@ -142,8 +142,8 @@ def check_rotated_socket(binary, options, base, listen, protocol, sandboxed):
 def run(args):
     with ExitStack() as stack:
         base=Path(stack.enter_context(tempfile.TemporaryDirectory(dir='/tmp',prefix='bc-gw-'))).resolve()
-        for sub in ('logs','html'):
-            (base/sub).mkdir()
+        (base / 'logs').mkdir(mode=0o700)
+        (base / 'html').mkdir()
         conf_dir = base / 'conf'
         conf_dir.mkdir()
         transports = ('tcp',) if args.sandbox_tcp else ('unix',) if args.sandbox_unix else ('tcp','unix')
@@ -206,7 +206,8 @@ def run(args):
         options=['-p',str(base)+'/', '-c',str(main)]
         def exercise(binary,is_nginx):
             extra = ['-g', 'daemon off;'] if is_nginx else (['-g','barbican_sandbox on;'] if args.sandbox_tcp or args.sandbox_unix else [])
-            subprocess.run([binary,*options,*extra,'-t'],check=True,capture_output=True)
+            check = subprocess.run([binary,*options,*extra,'-t'],capture_output=True)
+            assert check.returncode == 0, (binary, check.stderr)
             out=[]
             with running([binary,*options,*extra],addr):
                 conn=HTTPConnection('127.0.0.1',addr,timeout=5)
