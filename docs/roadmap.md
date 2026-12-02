@@ -510,6 +510,8 @@ The arm64 static worker delivered grouped reads with 19.6% fewer futex calls per
 
 At `6cfe363`, the arm64 package improved 1 KiB throughput in all 18 same-host comparisons with its predecessor (+4.4%, +1.5% and +4.5% in the medians). The amd64 proxy p99 fell from 2.5695 to 2.5295 ms, with nginx at 2.0070 ms. Phase 8 remains open for arm64 1 KiB throughput, amd64 1 KiB at 32 clients on this runner, and amd64 proxy p99. Both architectures passed size, startup and memory. [Paired Debian package results](validation.md#same-host-comparison-of-debian-packages-at-6cfe363)
 
+At `1a1258e`, replacing the arm64 file reader’s multi-update channel with one publication reduced server CPU per 1 KiB GET at all three loads. Throughput rose by 0.5%, 1.7% and 1.8% against the previous package. The 90% throughput threshold remains open on arm64 at all three loads and on amd64 at 32 clients. Proxy p99 passed on both hosts in this run. Local timing puts the largest measured delay between publication and resumption of the HTTP task. [Package trials and local timings](validation.md#single-publication-static-reads-on-arm64)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

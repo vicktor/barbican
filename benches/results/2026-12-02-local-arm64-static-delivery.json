@@ -1,0 +1,296 @@
+{
+  "environment": "local four-CPU Debian 13 arm64 VM on Apple silicon, four Tokio workers, system page cache",
+  "request": "HTTP/1.1 GET, 1024 verified bytes, wrk two threads, six seconds per load",
+  "sampling": "Every 256th new batch on each submitting thread. In-memory atomic histograms use one-microsecond buckets capped at 2048. Each server wrote counts at shutdown. Group size is counted in receivers at the end of lookup. Every receiver of a sampled successful group reports its delay before cloning or taking the response.",
+  "stages": {
+    "queue": "group creation to the start of the worker lookup",
+    "lookup": "file lookup, representation and response policy through finish_response",
+    "resume": "immediately before publication to observation by a waiting HTTP task",
+    "size": "live receivers in the sampled group at publication"
+  },
+  "unit": "microseconds for queue, lookup and resume, count for size",
+  "trials": {
+    "control": {
+      "revision": "6cfe36398b3c12bf573fb78a201046115665185c",
+      "instrumented_elf_sha256": "ec960c86a2fc6f0effdb9efef8818a761e6e223c7ceab0aa7a34a0cc12f42692",
+      "loads": [
+        {
+          "active": 32,
+          "workload": {
+            "requests": 1382161,
+            "seconds": 6.100028,
+            "p95_ms": 0.242,
+            "p99_ms": 0.544,
+            "per_second": 226582.73043992586,
+            "checked": 1382161,
+            "invalid": 0,
+            "errors": {
+              "connect": 0,
+              "read": 0,
+              "write": 0,
+              "status": 0,
+              "timeout": 0
+            }
+          },
+          "histograms": {
+            "queue": {
+              "samples": 916,
+              "p50": 3,
+              "p95": 57,
+              "p99": 93
+            },
+            "lookup": {
+              "samples": 916,
+              "p50": 2,
+              "p95": 4,
+              "p99": 40
+            },
+            "resume": {
+              "samples": 5417,
+              "p50": 27,
+              "p95": 62,
+              "p99": 93
+            },
+            "size": {
+              "samples": 916,
+              "p50": 2,
+              "p95": 31,
+              "p99": 32
+            }
+          }
+        },
+        {
+          "active": 128,
+          "workload": {
+            "requests": 1413121,
+            "seconds": 6.0409,
+            "p95_ms": 1.293,
+            "p99_ms": 162.804,
+            "per_second": 233925.5740038736,
+            "checked": 1413121,
+            "invalid": 0,
+            "errors": {
+              "connect": 0,
+              "read": 0,
+              "write": 0,
+              "status": 0,
+              "timeout": 0
+            }
+          },
+          "histograms": {
+            "queue": {
+              "samples": 971,
+              "p50": 3,
+              "p95": 97,
+              "p99": 152
+            },
+            "lookup": {
+              "samples": 971,
+              "p50": 1,
+              "p95": 3,
+              "p99": 5
+            },
+            "resume": {
+              "samples": 4977,
+              "p50": 65,
+              "p95": 168,
+              "p99": 296
+            },
+            "size": {
+              "samples": 971,
+              "p50": 1,
+              "p95": 32,
+              "p99": 32
+            }
+          }
+        },
+        {
+          "active": 256,
+          "workload": {
+            "requests": 1374743,
+            "seconds": 6.088229,
+            "p95_ms": 2.193,
+            "p99_ms": 170.074,
+            "per_second": 225803.4315069292,
+            "checked": 1374743,
+            "invalid": 0,
+            "errors": {
+              "connect": 0,
+              "read": 0,
+              "write": 0,
+              "status": 0,
+              "timeout": 0
+            }
+          },
+          "histograms": {
+            "queue": {
+              "samples": 827,
+              "p50": 3,
+              "p95": 114,
+              "p99": 179
+            },
+            "lookup": {
+              "samples": 827,
+              "p50": 2,
+              "p95": 3,
+              "p99": 5
+            },
+            "resume": {
+              "samples": 5152,
+              "p50": 65,
+              "p95": 177,
+              "p99": 249
+            },
+            "size": {
+              "samples": 827,
+              "p50": 1,
+              "p95": 32,
+              "p99": 32
+            }
+          }
+        }
+      ]
+    },
+    "candidate": {
+      "revision": "1a1258eee4b7441e9716c43489ab1908002a11d9",
+      "instrumented_elf_sha256": "7727104668b13090ba92446eb17e40ff0c176dde87dd06a887ee8fa640efe0f0",
+      "loads": [
+        {
+          "active": 32,
+          "workload": {
+            "requests": 1410599,
+            "seconds": 6.100072,
+            "p95_ms": 0.232,
+            "p99_ms": 0.516,
+            "per_second": 231243.00827924654,
+            "checked": 1410599,
+            "invalid": 0,
+            "errors": {
+              "connect": 0,
+              "read": 0,
+              "write": 0,
+              "status": 0,
+              "timeout": 0
+            }
+          },
+          "histograms": {
+            "queue": {
+              "samples": 976,
+              "p50": 3,
+              "p95": 56,
+              "p99": 91
+            },
+            "lookup": {
+              "samples": 976,
+              "p50": 2,
+              "p95": 4,
+              "p99": 15
+            },
+            "resume": {
+              "samples": 5431,
+              "p50": 26,
+              "p95": 64,
+              "p99": 97
+            },
+            "size": {
+              "samples": 976,
+              "p50": 2,
+              "p95": 31,
+              "p99": 32
+            }
+          }
+        },
+        {
+          "active": 128,
+          "workload": {
+            "requests": 1490902,
+            "seconds": 6.114654,
+            "p95_ms": 0.714,
+            "p99_ms": 1.159,
+            "per_second": 243824.425715666,
+            "checked": 1490902,
+            "invalid": 0,
+            "errors": {
+              "connect": 0,
+              "read": 0,
+              "write": 0,
+              "status": 0,
+              "timeout": 0
+            }
+          },
+          "histograms": {
+            "queue": {
+              "samples": 849,
+              "p50": 3,
+              "p95": 122,
+              "p99": 166
+            },
+            "lookup": {
+              "samples": 849,
+              "p50": 2,
+              "p95": 4,
+              "p99": 5
+            },
+            "resume": {
+              "samples": 6256,
+              "p50": 59,
+              "p95": 157,
+              "p99": 214
+            },
+            "size": {
+              "samples": 849,
+              "p50": 1,
+              "p95": 32,
+              "p99": 32
+            }
+          }
+        },
+        {
+          "active": 256,
+          "workload": {
+            "requests": 1391587,
+            "seconds": 6.005181,
+            "p95_ms": 1.861,
+            "p99_ms": 132.709,
+            "per_second": 231731.0668904068,
+            "checked": 1391587,
+            "invalid": 0,
+            "errors": {
+              "connect": 0,
+              "read": 0,
+              "write": 0,
+              "status": 0,
+              "timeout": 0
+            }
+          },
+          "histograms": {
+            "queue": {
+              "samples": 781,
+              "p50": 3,
+              "p95": 130,
+              "p99": 228
+            },
+            "lookup": {
+              "samples": 781,
+              "p50": 2,
+              "p95": 4,
+              "p99": 6
+            },
+            "resume": {
+              "samples": 5632,
+              "p50": 58,
+              "p95": 156,
+              "p99": 257
+            },
+            "size": {
+              "samples": 781,
+              "p50": 1,
+              "p95": 32,
+              "p99": 32
+            }
+          }
+        }
+      ]
+    }
+  }
+}
