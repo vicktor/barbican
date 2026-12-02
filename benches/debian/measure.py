@@ -27,6 +27,11 @@ def sha256(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def source_revision():
+    return os.environ.get("BARBICAN_BENCH_REVISION") or subprocess.check_output(
+        ["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
+
+
 def measure_small(url, active, seconds):
     args = ["wrk", "-t2", f"-c{active}", f"-d{seconds}s", "--timeout", "4s",
             "-s", str(Path(__file__).with_name("wrk.lua")), url + "/small.bin"]
@@ -118,8 +123,6 @@ def main():
     binaries = {"barbican": opts.barbican.resolve(), "nginx": opts.nginx.resolve()}
     if opts.control:
         binaries["control"] = opts.control.resolve()
-    revision = os.environ.get("BARBICAN_BENCH_REVISION") or subprocess.check_output(
-        ["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
     names = tuple(binaries)
     if opts.smoke:
         orders = [names[i:] + names[:i] for i in range(len(names))]
@@ -128,7 +131,7 @@ def main():
         if len(names) == 2:
             orders *= 3
     seconds = 1 if opts.smoke else 5
-    meta = {"revision": revision, "debian": platform.freedesktop_os_release()["PRETTY_NAME"],
+    meta = {"revision": source_revision(), "debian": platform.freedesktop_os_release()["PRETTY_NAME"],
             "machine": platform.machine(), "kernel": platform.release(),
             "allowed_cpus": sorted(os.sched_getaffinity(0)), "cpu_models": cpu_models(), "rounds": len(orders),
             "cpu_quota": Path("/sys/fs/cgroup/cpu.max").read_text().strip(),

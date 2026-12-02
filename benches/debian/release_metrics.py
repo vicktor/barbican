@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import time
 
-from measure import measure_small, sha256
+from measure import measure_small, sha256, source_revision
 
 
 def free_port():
@@ -110,7 +110,7 @@ def main():
         summary = {k:{name:statistics.median(r[k] for r in results) for name,results in rows.items()}
                    for k in ("startup_ms","idle_rss_kib","incremental_kib_per_connection")}
         summary["proxy_p99_ms"] = {name:statistics.median(r["proxy"]["p99_ms"] for r in results) for name,results in rows.items()}
-        print(json.dumps({"arch":platform.machine(),"revision":os.getenv("BARBICAN_BENCH_REVISION"),
+        print(json.dumps({"arch":platform.machine(),"revision":source_revision(),
                           "bytes":args.barbican.stat().st_size,"binary_sha256":sha256(args.barbican),
                           "workers":2,"idle_connections":256,"proxy_concurrency":32,
                           "summary":summary,"trials":rows},indent=2))
