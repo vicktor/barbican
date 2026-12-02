@@ -75,3 +75,47 @@ async fn copy(
         }
     }
 }
+
+/// Forward one bounded client's UDP session through its own connected origin socket.
+///
+/// # Errors
+/// Returns an error if a socket operation fails or the session times out.
+pub async fn datagrams(
+    front: std::sync::Arc<tokio::net::UdpSocket>,
+    peer: std::net::SocketAddr,
+    origin: std::net::SocketAddr,
+    idle: std::time::Duration,
+    first: Vec<u8>,
+    mut input: tokio::sync::mpsc::Receiver<Vec<u8>>,
+) -> io::Result<()> {
+    let local = if origin.is_ipv4() {
+        "0.0.0.0:0"
+    } else {
+        "[::]:0"
+    };
+    let backend = tokio::net::UdpSocket::bind(local).await?;
+    backend.connect(origin).await?;
+    timeout(idle, backend.send(&first)).await??;
+    let mut buffer = vec![0; 65535];
+    drop(first);
+    let mut accepting = true;
+    loop {
+        timeout(idle, async {
+            tokio::select! {
+                packet = input.recv(), if accepting => {
+                    if let Some(data) = packet {
+                        backend.send(&data).await?;
+                    } else {
+                        accepting = false;
+                    }
+                }
+                received = backend.recv(&mut buffer) => {
+                    let size = received?;
+                    front.send_to(&buffer[..size], peer).await?;
+                }
+            }
+            Ok::<_, io::Error>(())
+        })
+        .await??;
+    }
+}

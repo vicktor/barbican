@@ -8,6 +8,8 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 /// A TCP relay with an operator-configured destination.
 #[derive(Clone, Debug)]
 pub struct StreamServer {
+    /// Use a datagram listener and preserve client session affinity.
+    pub udp: bool,
     /// Local listening socket.
     pub listen: SocketAddr,
     /// Fixed destination, independent of client bytes.
@@ -69,6 +71,18 @@ impl Settings {
     }
 }
 
+fn listen_address(node: &Directive) -> Result<(SocketAddr, bool), ConfigError> {
+    if let [value, flag] = node.arguments.as_slice()
+        && node.children.is_none()
+        && flag.value == b"udp"
+    {
+        return socket_address(&value.value)
+            .map(|a| (a, true))
+            .ok_or_else(|| error(node, "specify a numeric loopback UDP address"));
+    }
+    Ok((address(node)?, false))
+}
+
 pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError> {
     let children = block(node)?;
     let routes = crate::stream_routes::Routes::compile(children)?;
@@ -87,18 +101,23 @@ pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError
         let mut upstream = None;
         for d in block(server)? {
             match d.name.value.as_slice() {
-                b"listen" => set_once(&mut listen, address(d)?, d)?,
+                b"listen" => set_once(&mut listen, listen_address(d)?, d)?,
                 b"proxy_pass" => set_once(&mut upstream, routes.resolve(d)?, d)?,
                 _ => settings.apply(d)?,
             }
         }
-        let listen = listen.ok_or_else(|| error(server, "add a stream listen address"))?;
-        if !addresses.insert(listen) {
+        let (listen, udp) = listen.ok_or_else(|| error(server, "add a stream listen address"))?;
+        if !addresses.insert((listen, udp)) {
             return Err(error(server, "use a unique stream listener"));
         }
+        let preread = settings.preread.or(defaults.preread).unwrap_or(false);
+        if udp && (preread || matches!(upstream, Some(crate::StreamRoute::Sni(_)))) {
+            return Err(error(server, "use a fixed UDP origin without TLS preread"));
+        }
         servers.push(StreamServer {
+            udp,
             listen,
-            preread: settings.preread.or(defaults.preread).unwrap_or(false),
+            preread,
             upstream: upstream
                 .ok_or_else(|| error(server, "add a stream proxy_pass destination"))?,
             connect_timeout: settings

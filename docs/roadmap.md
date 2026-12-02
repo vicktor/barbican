@@ -474,6 +474,8 @@ Dedicated TCP stream listeners work alone or beside HTTP. Local comparisons with
 
 The stream SNI map selected between two independently keyed local TLS origins. Both servers passed six certificate-verified sessions (TLS 1.2/1.3, named, unknown and absent SNI) and relayed the initial plaintext bytes to the fallback. [SNI passthrough comparison](../tests/compat/stream_preread.py)
 
+UDP listeners preserve datagram boundaries and upstream socket affinity per client. Two simultaneous clients received multiple replies to each request, including an 8 KiB binary exchange. A local comparison checked idle expiry and inherited address denial. UDP binary handoff remains unsupported. [Datagram comparison](../tests/compat/stream_udp.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

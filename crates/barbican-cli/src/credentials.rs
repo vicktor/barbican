@@ -63,7 +63,7 @@ pub(crate) fn prepare(config: &StaticConfig, serving: bool) -> io::Result<Startu
                         .listeners()
                         .iter()
                         .map(|l| l.listen)
-                        .chain(config.streams.iter().map(|s| s.listen))
+                        .chain(config.streams.iter().filter(|s| !s.udp).map(|s| s.listen))
                     {
                         if Some(address) != inherited {
                             listeners.push(TcpListener::bind(address)?);

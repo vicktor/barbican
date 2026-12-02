@@ -603,7 +603,7 @@ pub(crate) fn compile_optional(
     }
     if streams
         .iter()
-        .any(|s| listeners.iter().any(|l| l.listen == s.listen))
+        .any(|s| !s.udp && listeners.iter().any(|l| l.listen == s.listen))
     {
         return Err(error(
             http,

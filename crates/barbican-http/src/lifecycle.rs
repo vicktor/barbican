@@ -22,6 +22,7 @@ struct Generation {
     pid_path: PathBuf,
     sites: Vec<Arc<Site>>,
     targets: Vec<super::listeners::Target>,
+    datagrams: Vec<barbican_config::StreamServer>,
     routes: Routes,
     reads: Arc<Semaphore>,
     responses: Arc<Semaphore>,
@@ -34,7 +35,8 @@ impl Generation {
             self.routes.root_count
                 + barbican_config::MAX_FASTCGI_IDLE
                 + self.logs.file_count()
-                + self.targets.len(),
+                + self.targets.len()
+                + self.datagrams.len(),
         )
     }
 
@@ -77,7 +79,8 @@ impl Generation {
             );
         }
         let mut zones = barbican_tls::SessionZones::default();
-        let streams = config.streams.clone();
+        let (datagrams, streams): (Vec<_>, Vec<_>) =
+            config.streams.iter().cloned().partition(|s| s.udp);
         let routes = Routes::open(config, previous)?;
         let sites = routes
             .clone()
@@ -107,6 +110,7 @@ impl Generation {
         Ok(Self {
             routes,
             targets,
+            datagrams,
             reads: Arc::clone(reads),
             responses: Arc::clone(responses),
             challenges: challenges.clone(),
@@ -326,6 +330,7 @@ struct ServiceChannels {
 struct Live {
     generation: Generation,
     listeners: Vec<super::listeners::Bound>,
+    udp: Vec<super::datagrams::Bound>,
     activated: Option<SocketAddr>,
     pid: PidFile,
     manager: Manager,
@@ -360,8 +365,10 @@ impl Live {
         }
         let listeners =
             super::listeners::prepare(&initial.targets, &[], prebound, activated).await?;
+        let udp = super::datagrams::prepare(&initial.datagrams, &[]).await?;
         Ok(Self {
             listeners,
+            udp,
             activated,
             manager,
             pid: initial.publish_pid()?,
@@ -464,6 +471,7 @@ impl Live {
             tracing::warn!(%error, "notifying graceful shutdown");
         }
         drop(self.listeners);
+        drop(self.udp);
         drop(self.drain);
         tokio::select! {
             _ = connections.acquire_many(u32::try_from(limit).map_err(io::Error::other)?) => {}
@@ -506,6 +514,9 @@ impl Live {
         if successor.is_some() || !transfer.is_empty() || reloading {
             return Err(io::Error::other("another process transition is active"));
         }
+        if !self.udp.is_empty() {
+            return Err(io::Error::other("UDP listener handoff requires a restart"));
+        }
         let binary =
             binary.ok_or_else(|| io::Error::other("binary replacement requires a CLI process"))?;
         *successor = Some(super::upgrade::Successor::start(
@@ -527,6 +538,7 @@ impl Live {
             self.activated,
         )
         .await?;
+        let udp = super::datagrams::prepare(&next.datagrams, &self.udp).await?;
         let pid = (next.pid_path != self.generation.pid_path)
             .then(|| next.publish_pid())
             .transpose()?;
@@ -535,6 +547,7 @@ impl Live {
             self.pid = pid;
         }
         self.listeners = listeners;
+        self.udp = udp;
         self.generation.routes.retire_fastcgi_caches();
         self.generation = next;
         self.drain.send_replace(());
@@ -638,7 +651,8 @@ async fn run(
             Some(result) = reopening.join_next() => {
                 if let Err(error) = result { tracing::error!(%error, "access log reopen task failed"); }
             }
-            result = accept_connections(&live.listeners, &connections, live.drain.subscribe()) => break Some(result),
+            result = super::datagrams::accept(&mut live.udp, &connections), if !live.udp.is_empty() => break Some(result.map_err(ServeError::from)),
+            result = accept_connections(&live.listeners, &connections, live.drain.subscribe()), if !live.listeners.is_empty() => break Some(result),
         }
     };
     if let Some(child) = successor.as_mut() {

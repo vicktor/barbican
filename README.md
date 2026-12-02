@@ -141,7 +141,7 @@ matched nginx, including paths received by proxied origins after `break` and
 `last`. [Rewrite comparison](docs/validation.md#uri-rewrite-flags)
 
 
-Dedicated TCP reverse proxies can use a numeric loopback listener and origin, alone or alongside HTTP. Use `ssl_preread on` with an exact `map $ssl_preread_server_name` to select a configured origin without terminating TLS. The serving generation retains active streams on reload. [Transport status](docs/roadmap.md#phase-7-transport-verification)
+Dedicated TCP and UDP reverse proxies can use a numeric loopback listener and origin, alone or alongside HTTP. Use `ssl_preread on` with an exact `map $ssl_preread_server_name` to select a configured origin without terminating TLS. The serving generation retains active streams on reload. [Transport status](docs/roadmap.md#phase-7-transport-verification)
 
 ## TLS and certificates
 

@@ -84,11 +84,11 @@ pub fn registry() -> Vec<Entry> {
         status: Status::Supported,
         note: "Barbican extension. Main context, once. Accepts one of strict or lenient.",
     });
-    entries.push(Entry {name:"stream", status:Status::Supported, note:"Dedicated numeric loopback TCP listeners with literal upstreams, access rules and timeouts. See the transport differential."});
+    entries.push(Entry {name:"stream", status:Status::Supported, note:"Dedicated numeric loopback TCP and UDP listeners with configured upstreams, access rules and timeouts. See the transport differential."});
     entries.push(Entry {
         name: "proxy_timeout",
         status: Status::Supported,
-        note: "Stream and stream server contexts: inactivity in both directions ends a TCP relay.",
+        note: "Stream and stream server contexts: inactivity in both directions ends a TCP relay or UDP session.",
     });
     entries.push(Entry {name:"ssl_preread",status:Status::Supported,note:"Stream and stream server contexts: extract SNI for an exact map with a configured fallback. TLS passes through to the origin."});
     entries.extend(STATIC_RULES.iter().map(|&(name, note)| Entry {

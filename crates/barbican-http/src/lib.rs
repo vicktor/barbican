@@ -6,6 +6,7 @@ mod acme_http;
 mod admin_control;
 mod basic_auth;
 mod cgi;
+mod datagrams;
 mod diagnostics;
 mod error_page;
 mod exchange;

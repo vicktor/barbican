@@ -94,7 +94,13 @@ pub(super) fn receive(
         .listeners()
         .iter()
         .map(|l| (l.listen, l.listen_backlog))
-        .chain(config.streams.iter().map(|s| (s.listen, None)))
+        .chain(
+            config
+                .streams
+                .iter()
+                .filter(|s| !s.udp)
+                .map(|s| (s.listen, None)),
+        )
         .collect();
     let mut activated = None;
     while let Some(inherited) = sockets::receive_listener(&input)? {
