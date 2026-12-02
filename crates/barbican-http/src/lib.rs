@@ -17,6 +17,7 @@ mod http2;
 mod lifecycle;
 mod listeners;
 mod pending;
+pub mod policy_check;
 mod pool;
 mod proxy;
 mod proxy_body;

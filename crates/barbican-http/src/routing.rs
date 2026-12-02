@@ -407,8 +407,8 @@ impl Routes {
         Ok((server, path))
     }
 
-    fn rewrite_phase(
-        &self,
+    pub(super) fn rewrite_phase(
+        config: &StaticConfig,
         route: &mut RouteState<'_>,
         parts: &mut hyper::http::request::Parts,
         forced: Option<StatusCode>,
@@ -417,8 +417,8 @@ impl Routes {
         let server_scope = route.server.files;
         if std::mem::take(&mut route.server_rewrite) {
             match from_scope(
-                &self.config.maps,
-                &self.config.files()[server_scope],
+                &config.maps,
+                &config.files()[server_scope],
                 route,
                 parts,
                 forced,
@@ -438,7 +438,7 @@ impl Routes {
             return Ok(Phase::Content);
         }
         parts.extensions.remove::<super::fastcgi::PathInfo>();
-        if self.config.files()[route.scope]
+        if config.files()[route.scope]
             .fastcgi
             .as_ref()
             .is_some_and(|p| p.split)
@@ -449,8 +449,8 @@ impl Routes {
             ));
         }
         from_scope(
-            &self.config.maps,
-            &self.config.files()[route.scope],
+            &config.maps,
+            &config.files()[route.scope],
             route,
             parts,
             forced,
@@ -617,7 +617,7 @@ impl Routes {
             if !std::mem::take(&mut authorized) {
                 route.remaining -= 1;
                 if self.rewrites != RewriteMode::None {
-                    match self.rewrite_phase(route, parts, forced)? {
+                    match Self::rewrite_phase(&self.config, route, parts, forced)? {
                         super::returned::Phase::Response(response) => {
                             return Ok(Target::Return(response));
                         }

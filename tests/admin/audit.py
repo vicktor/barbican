@@ -14,6 +14,7 @@ def run(binary):
         tls_site.write_text("""server { listen 127.0.0.1:19002 ssl;
             server_name safe.test alias.test;
             ssl_certificate test.pem; ssl_certificate_key test.key;
+            if ($uri ~ (?:^/\\.|~$|\\.(?:sql|bak)$)) { return 404; }
             add_header Strict-Transport-Security max-age=300 always;
             add_header X-Content-Type-Options nosniff always;
             location /backend { proxy_pass http://local; }
@@ -40,7 +41,7 @@ def run(binary):
 
         both = audit("--all", "--fail-on", "high", expected=1)
         assert [r["site"] for r in both] == ["plain.test", "safe.test"]
-        assert {f["rule"] for f in both[0]["findings"]} == {"https", "upstream_http"}
+        assert {f["rule"] for f in both[0]["findings"]} == {"https", "upstream_http", "private_path_guards"}
         assert both[1]["score"] == 100
         assert audit("alias.test")[0]["site"] == "alias.test"
         assert audit("unknown.test", expected=1) is None

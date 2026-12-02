@@ -234,6 +234,7 @@ jobs:
       - run: python3 tests/admin/secure_fs.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: sudo python3 tests/admin/php_writable.py --barbican "$PWD/target/debug/barbican" --php-fpm /usr/sbin/php-fpm8.3
       - run: python3 tests/admin/audit.py --barbican "$PWD/target/debug/barbican"
+      - run: python3 tests/admin/audit_routes.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/admin/secure_realip.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/admin/secure_limits.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"
       - run: python3 tests/admin/secure_tls.py --nginx "$RUNNER_TEMP/nginx-reference/nginx-1.28.0/objs/nginx" --barbican "$PWD/target/debug/barbican"

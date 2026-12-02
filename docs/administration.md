@@ -526,7 +526,9 @@ Every location covered by a rule must pass. The JSON result names the evaluated
 rules. `--min-severity` filters displayed findings. `--fail-on` independently
 sets the exit threshold, including for findings hidden from the display.
 
-The initial rules cover HTTPS availability, TLS 1.3, a positive HSTS max-age and
+The auditor evaluates in-memory rewrite and access decisions for six private file names with a synthetic unauthenticated GET. It also checks permanent HTTP redirection to the site’s HTTPS port with the original path and query. The routing evaluator opens no content files or upstream sockets.
+
+Other rules cover HTTPS availability, TLS 1.3, a positive HSTS max-age and
 nosniff on success and error responses, certificate validity dates, leaf hostname
 coverage, key and site file permissions and non-loopback plaintext upstreams.
 The certificate check uses the configured chain and local clock. Public trust and live responses are checked separately.

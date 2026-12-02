@@ -132,6 +132,18 @@ const NOSNIFF: Rule = Rule {
     description: "Each HTTPS scope must emit a single X-Content-Type-Options: nosniff field, including on errors.",
     remedy: "headers",
 };
+const PRIVATE_PATHS: Rule = Rule {
+    id: "private_path_guards",
+    level: Severity::Medium,
+    description: "Synthetic unauthenticated GETs for dotfiles and backup names must be rejected before content handling.",
+    remedy: "hide",
+};
+const REDIRECT: Rule = Rule {
+    id: "https_redirect",
+    level: Severity::Medium,
+    description: "The HTTP listener must redirect the test URI to a configured HTTPS port for this site and preserve its path and query.",
+    remedy: "redirect",
+};
 const LOGIN: Rule = Rule {
     id: "login_rate",
     level: Severity::Medium,
@@ -174,9 +186,65 @@ const CONFIG_MODE: Rule = Rule {
 struct Site {
     checks: BTreeMap<&'static str, (&'static Rule, bool)>,
     tls: bool,
+    tls_ports: std::collections::BTreeSet<u16>,
+    redirect_ports: std::collections::BTreeSet<Option<u16>>,
     sources: std::collections::BTreeSet<std::path::PathBuf>,
 }
 impl Site {
+    fn routing(
+        &mut self,
+        config: &barbican_config::StaticConfig,
+        server: &barbican_config::StaticServer,
+        domain: &str,
+        port: u16,
+        tls: bool,
+    ) {
+        use barbican_http::policy_check::{Decision, evaluate};
+        const SAMPLE: &str = "/barbican-audit/path?check=1";
+        if tls {
+            self.tls_ports.insert(port);
+        } else {
+            let redirect = evaluate(config, server, domain, SAMPLE, false)
+                .ok()
+                .and_then(|d| {
+                    let Decision::Response(301 | 308, Some(location)) = d else {
+                        return None;
+                    };
+                    let authority = location
+                        .to_str()
+                        .ok()?
+                        .strip_prefix("https://")?
+                        .strip_suffix(SAMPLE)?;
+                    let (name, port) = match authority.rsplit_once(':') {
+                        Some((name, port)) => (name, port.parse::<u16>().ok()?),
+                        None => (authority, 443),
+                    };
+                    (name.eq_ignore_ascii_case(domain)
+                        || name.as_bytes().eq_ignore_ascii_case(&server.primary_name))
+                    .then_some(port)
+                });
+            self.redirect_ports.insert(redirect);
+            if redirect.is_some() {
+                return;
+            }
+        }
+        let denied = [
+            "/.env",
+            "/.git/config",
+            "/.htaccess",
+            "/test.sql",
+            "/test.bak",
+            "/file~",
+        ]
+        .iter()
+        .all(|path| {
+            matches!(
+                evaluate(config, server, domain, path, tls),
+                Ok(Decision::Response(401 | 403 | 404 | 444, _))
+            )
+        });
+        self.check(&PRIVATE_PATHS, denied);
+    }
     fn certificate(&mut self, id: &barbican_config::TlsIdentity, name: &str, now: i64) {
         let literal = barbican_admin::sites::name(name).ok();
         let chain = barbican_tls::inventory::inspect(&id.certificate, literal.as_deref(), now);
@@ -284,12 +352,22 @@ fn report(domain: &str, site: &Site, req: &Request) -> (Value, bool) {
             continue;
         }
         let remediation = match rule.id {
-            "tls13" | "hsts" | "nosniff" | "login_rate"
+            "tls13"
+            | "hsts"
+            | "nosniff"
+            | "login_rate"
+            | "private_path_guards"
+            | "https_redirect"
                 if barbican_admin::sites::name(domain).is_ok() =>
             {
                 format!("barbican secure {domain} --only {} --dry-run", rule.remedy)
             }
-            "tls13" | "hsts" | "nosniff" | "login_rate" => format!(
+            "tls13"
+            | "hsts"
+            | "nosniff"
+            | "login_rate"
+            | "private_path_guards"
+            | "https_redirect" => format!(
                 "Review the {} policy in the listed source files.",
                 rule.remedy
             ),
@@ -429,6 +507,13 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<(), String> {
             };
             let site = sites.entry(label).or_default();
             site.sources.insert(source.into());
+            site.routing(
+                &config,
+                server,
+                domain,
+                listener.listen.port(),
+                identity.is_some(),
+            );
             site.check(&CONFIG_MODE, protected_file(source, 0o022));
             if let Some(id) = identity {
                 site.certificate(id, domain, now);
@@ -472,6 +557,14 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<(), String> {
     let mut rows = Vec::new();
     for (name, mut site) in sites {
         site.check(&HTTPS, site.tls);
+        if site.tls && !site.redirect_ports.is_empty() {
+            site.check(
+                &REDIRECT,
+                site.redirect_ports
+                    .iter()
+                    .all(|p| p.is_some_and(|p| site.tls_ports.contains(&p))),
+            );
+        }
         let (row, fail) = report(&name, &site, req);
         failed |= fail;
         rows.push(row);

@@ -423,6 +423,13 @@ with a temporary CA on loopback. It identified HSTS and nosniff changes in ten
 policy snapshots on both servers and failed for an untrusted CA and a wrong SNI
 name. [Observation differential](../tests/admin/secure_hsts.py)
 
+Local policy checks now evaluate the serving rewrite and access decisions for six
+synthetic private or backup paths and for a canonical HTTPS redirect carrying a
+query. A temporary site containing harmless files returned 404 for all six paths
+and 200 for its well-known fixture under both servers. The intermediate HTTPS
+creation test passed with the additional audit rules.
+[Local file fixtures](../tests/admin/audit_routes.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 
