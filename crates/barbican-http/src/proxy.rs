@@ -225,13 +225,29 @@ pub(super) fn target(
             .ok_or(StatusCode::BAD_REQUEST);
     }
     let path = route.path.normalized();
-    let (mut uri, skip) = if route.rewrite_uri == crate::routing::RewriteUri::InPlace {
-        (String::new(), 0)
+    let (prefix, skip) = if route.rewrite_uri == crate::routing::RewriteUri::InPlace {
+        ("", 0)
     } else {
-        pass.replacement.clone().unwrap_or_default()
+        pass.replacement
+            .as_ref()
+            .map_or(("", 0), |(prefix, skip)| (prefix.as_str(), *skip))
     };
     let suffix = path.get(skip..).ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
     let quoted = !original || parts.uri.path().contains('%');
+    if !quoted && suffix.is_ascii() {
+        // The normalized path already owns a byte buffer. Keep it through URI
+        // validation for ordinary prefix replacements, including query strings.
+        let mut uri = path;
+        uri.splice(..skip, prefix.bytes());
+        if !route.query.is_empty() {
+            uri.push(b'?');
+            uri.extend_from_slice(route.query.as_bytes());
+        }
+        return PathAndQuery::from_maybe_shared(Bytes::from(uri))
+            .map_err(|_| StatusCode::BAD_REQUEST);
+    }
+    let mut uri = String::with_capacity(prefix.len() + suffix.len() + route.query.len() + 1);
+    uri.push_str(prefix);
     for &byte in suffix {
         if quoted && (!(b'!'..=b'~').contains(&byte) || b"\"#%<>?\\^`{|}".contains(&byte)) {
             uri.push('%');
@@ -245,7 +261,7 @@ pub(super) fn target(
         uri.push('?');
         uri.push_str(&route.query);
     }
-    uri.parse().map_err(|_| StatusCode::BAD_REQUEST)
+    PathAndQuery::from_maybe_shared(Bytes::from(uri)).map_err(|_| StatusCode::BAD_REQUEST)
 }
 
 pub(super) fn request_options(

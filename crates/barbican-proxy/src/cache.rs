@@ -37,7 +37,9 @@ impl Driver {
             if result.is_ready() || self.finished {
                 return result;
             }
-            if std::pin::Pin::new(&mut self.connection).poll(cx).is_ready() {
+            // The exchange owns the transport. Dropping Live closes a retired
+            // socket; upgrades take it intact and cached connections stay open.
+            if self.connection.poll_without_shutdown(cx).is_ready() {
                 self.finished = true;
             }
             // Hyper can deliver the response to this operation during the
