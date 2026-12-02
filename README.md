@@ -237,7 +237,7 @@ To request only the first 32 bytes of the running example, use
 `curl -i -H 'Range: bytes=0-31' http://127.0.0.1:18081/`.
 The response carries status 206 and a Content-Range header.
 
-The Debian 13 release candidate meets the executable size and idle connection memory targets on amd64 and arm64. The packaged amd64 binary also met the 1 KiB throughput target at 32, 128 and 256 clients. The packaged arm64 binary met the reverse proxy p99 target. Arm64 static throughput and amd64 proxy p99 remain open. [Packaged binary measurements](docs/validation.md#release-gates-on-the-packaged-executables) The package workflow can compare two verified packages and nginx on the same runner. [Paired benchmark instructions](benches/README.md)
+The Debian 13 packages passed size, startup and memory targets on amd64 and arm64. Compared on the same runner with the previous package, arm64 1 KiB throughput improved by 1.5–4.5% and amd64 proxy p99 fell from 2.570 to 2.530 ms. The 90% nginx throughput target remains open on arm64 and at 32 clients on the tested amd64 runner. The proxy p99 target passed on arm64 and remains open on amd64. [Paired package measurements](docs/validation.md#same-host-comparison-of-debian-packages-at-6cfe363)
 
 ## Phase 2 progress
 

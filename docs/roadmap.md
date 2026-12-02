@@ -508,6 +508,8 @@ The final package comparison at `6c5808a` verified two of the four performance g
 
 The arm64 static worker delivered grouped reads with 19.6% fewer futex calls per GET in a local paired trace. The proxy also eliminated a redundant socket shutdown on ordinary origin responses. [Local traces](validation.md#paired-static-and-proxy-syscall-traces)
 
+At `6cfe363`, the arm64 package improved 1 KiB throughput in all 18 same-host comparisons with its predecessor (+4.4%, +1.5% and +4.5% in the medians). The amd64 proxy p99 fell from 2.5695 to 2.5295 ms, with nginx at 2.0070 ms. Phase 8 remains open for arm64 1 KiB throughput, amd64 1 KiB at 32 clients on this runner, and amd64 proxy p99. Both architectures passed size, startup and memory. [Paired Debian package results](validation.md#same-host-comparison-of-debian-packages-at-6cfe363)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

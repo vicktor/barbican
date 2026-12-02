@@ -1324,3 +1324,21 @@ The complete gallery reached 91.9%, 97.2% and 98.0% of nginx on amd64 and 109.4%
 A four-CPU Debian 13 arm64 VM ran a validated 1 KiB GET with 32 clients. Four-second traces alternated the previous package and the candidate in control, candidate, candidate, control order. Median futex calls per request fell from 0.794 to 0.639 (19.6%). File opens rose from 0.104 to 0.182 per request. A fresh lookup serves each sealed group. The Linux unit test also checks cancellation, file-worker saturation, an independent byte range and atomic file replacement.
 
 With a local nginx 1.28.0 HTTP origin, one four-second frontend trace per binary counted 31,558 socket shutdowns for 31,528 verified responses in the previous package and zero for 43,748 in the candidate. Total system calls per request fell from 11.41 to 10.46. The uninstrumented native package benchmark measures throughput and p99 separately. [Raw trace counts and binary hashes](../benches/results/2026-12-02-local-arm64-paired-syscalls.json)
+
+### Same-host comparison of Debian packages at 6cfe363
+
+Each native Debian 13 runner used the executables from packages built at `2ea7af8` (control) and `6cfe363` (candidate), and nginx 1.28.0. All six server orders ran on the same host. Each architecture recorded 108 timed static trials and 18 proxy trials. Every 1 KiB response passed the status and full-body checks. Both package builds reproduced byte for byte, passed installation and log rotation, and matched their executable hashes in both benchmark reports. The arm64 candidate also matches the binary from the paired syscall trace. [Package workflow and artifacts](https://github.com/vicktor/barbican/actions/runs/46933709331)
+
+| Native workload | Previous package | Candidate | nginx | Candidate change vs previous |
+| --- | ---: | ---: | ---: | ---: |
+| arm64 1 KiB, 32 clients, requests/s | 94,220 | 98,336 | 167,037 | +4.4% |
+| arm64 1 KiB, 128 clients, requests/s | 110,173 | 111,867 | 181,233 | +1.5% |
+| arm64 1 KiB, 256 clients, requests/s | 108,065 | 112,901 | 182,868 | +4.5% |
+| amd64 proxy, 32 clients, p99 ms | 2.5695 | 2.5295 | 2.0070 | −1.6% |
+| amd64 proxy, 32 clients, requests/s | 18,832 | 19,383 | 26,038 | +2.9% |
+
+The arm64 candidate beat the previous package in all 18 paired 1 KiB trials. On the AMD EPYC 9V74, proxy p99 improved in four of six pairs. The 0.040 ms median improvement is small relative to round-to-round variation. The candidate remained 26.0% above nginx against a 10% limit. Arm64 proxy p99 passed at 2.079 ms against 2.051 ms. [amd64 proxy and memory trials](../benches/results/2026-12-02-debian13-6cfe363-amd64-resources.json) · [arm64 proxy and memory trials](../benches/results/2026-12-02-debian13-6cfe363-arm64-resources.json)
+
+At 32, 128 and 256 clients the candidate reached 58.9%, 61.7% and 61.7% of nginx on arm64 for the 1 KiB workload, and 87.2%, 96.4% and 95.1% on amd64. At 32 clients both amd64 packages missed the 90% threshold on this runner. The gallery reached 104.9%, 102.4% and 101.7% of nginx on arm64 and 100.0%, 105.5% and 98.7% on amd64. Size, startup, idle RSS and incremental idle connection memory passed on both architectures. Both package jobs failed only in the final performance threshold check. [amd64 static trials](../benches/results/2026-12-02-debian13-6cfe363-amd64.json) · [arm64 static trials](../benches/results/2026-12-02-debian13-6cfe363-arm64.json)
+
+The extracted arm64 package matched nginx on 112 range and conditional responses, proxy forwarding, origin timeouts, upstream keepalive and WebSocket upgrade and shutdown. Workspace tests and Clippy passed on Linux amd64, Linux arm64 and macOS.
