@@ -105,6 +105,17 @@ def check_reuse(port):
         assert conn.sock is None
     finally:
         conn.close()
+    # Stalled headers and an early disconnect on sibling sockets must not
+    # delay another client, even while the generation is accepting connections.
+    with socket.create_connection(("127.0.0.1", port), timeout=3) as stalled:
+        stalled.sendall(b"GET / HTTP/1.1\r\nHost:")
+        with socket.create_connection(("127.0.0.1", port), timeout=3):
+            assert fetch(port, "GET", "/")[2] == INDEX
+        assert fetch(port, "GET", "/")[2] == INDEX
+        stalled.sendall(b" localhost\r\nConnection: close\r\n\r\n")
+        with stalled.makefile("rb") as wire:
+            head, body = wire.read().split(b"\r\n\r\n", 1)
+            assert head.startswith(b"HTTP/1.1 200 ") and body == INDEX
     # Two ordinary requests in one write exercise buffered next-request bytes.
     with socket.create_connection(("127.0.0.1", port), timeout=3) as stream:
         stream.sendall(b"HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n"

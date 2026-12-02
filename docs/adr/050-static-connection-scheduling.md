@@ -1,0 +1,5 @@
+# 050. Poll three Linux arm64 static connections per Tokio task
+
+The file worker publishes a completed representation to every connection waiting for that read. Polling up to three connections on the same task lets Tokio coalesce wakeups when several receive a response together. The accept loop starts a task with the first connection immediately and assigns the next two eligible accepts through one-shot channels. Tokio rotates the polling order. Each connection owns its socket, admission permit and drain receiver, so a disconnect releases its permit as soon as its own future completes. Restarting the accept loop closes unfilled slots in the previous generation.
+
+This scheduling applies to Linux arm64 plaintext HTTP listeners with static routes, no rewrites, application gateway, admission or real-IP policy, request body limits or PROXY protocol. It changes neither which requests share a file read nor the limit on concurrent file reads. The number of sockets per task bounds the cost of polling idle siblings. Measure file publication to observation separately from uninstrumented package throughput and idle memory.

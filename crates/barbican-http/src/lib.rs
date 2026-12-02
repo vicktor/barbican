@@ -34,6 +34,8 @@ mod sandbox;
 pub use sandbox::check_sandbox;
 #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
 mod static_batch;
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+mod static_connections;
 mod static_policy;
 mod systemd;
 mod transport;
@@ -149,6 +151,8 @@ async fn accept_connections(
     connections: &Arc<Semaphore>,
     draining: watch::Receiver<()>,
 ) -> Result<(), ServeError> {
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    let mut groups = static_connections::Groups::default();
     let mut start = 0;
     loop {
         let permit = Arc::clone(connections)
@@ -222,6 +226,11 @@ async fn accept_connections(
         }
         let site = Arc::clone(site);
         let draining = draining.clone();
+        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+        if static_connections::eligible(&site) {
+            groups.spawn(stream, site, peer, draining, permit);
+            continue;
+        }
         tokio::spawn(async move {
             let _connection = permit;
             serve_connection(stream, site, peer, draining).await;
