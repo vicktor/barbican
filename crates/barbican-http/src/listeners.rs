@@ -11,7 +11,31 @@ pub(super) struct Bound {
 #[derive(Clone)]
 pub(super) enum Target {
     Http(Arc<Site>),
-    Tcp(Arc<barbican_config::StreamServer>),
+    Tcp(Arc<StreamEndpoint>),
+}
+
+pub(super) struct StreamEndpoint {
+    pub(super) config: barbican_config::StreamServer,
+    pub(super) zones: Arc<[Arc<barbican_limits::ConnectionZone>]>,
+}
+impl std::ops::Deref for StreamEndpoint {
+    type Target = barbican_config::StreamServer;
+    fn deref(&self) -> &Self::Target {
+        &self.config
+    }
+}
+impl StreamEndpoint {
+    pub(super) fn admit(
+        &self,
+        ip: std::net::IpAddr,
+    ) -> Result<Option<super::routing::ConnectionPermits>, ()> {
+        if self.limits.is_empty() {
+            return Ok(None);
+        }
+        super::routing::ConnectionPermits::acquire(&self.limits, &self.zones, ip)
+            .map(Some)
+            .ok_or(())
+    }
 }
 
 impl Target {

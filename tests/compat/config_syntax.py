@@ -182,6 +182,9 @@ def main():
             message, filename, line = diagnostic(strict.stderr)
             if case == 'certbot/nginx.conf':
                 assert message.startswith(b'"ssl_ciphers": use an explicit colon-separated list of supported ECDHE'), message
+            elif case == 'stream/nginx.conf':
+                assert message.startswith(b'"listen": specify a numeric loopback IP and a nonzero port'), message
+                assert b'listen 8443;' in path.read_bytes().splitlines()[line - 1]
             elif case in port_only:
                 assert message.startswith(b'"listen": use a numeric loopback IP and an explicit port'), message
                 assert b'retain nginx for other configurations' in message, message

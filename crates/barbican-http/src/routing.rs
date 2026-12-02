@@ -38,7 +38,7 @@ pub(super) struct Routes {
     pub(super) client: ClientPolicy,
     pub(super) has_gateway: bool,
     pub(super) body_limits: bool,
-    connection_zones: Arc<[Arc<barbican_limits::ConnectionZone>]>,
+    pub(super) connection_zones: Arc<[Arc<barbican_limits::ConnectionZone>]>,
     pub(super) rate_zones: Arc<[Arc<barbican_limits::Zone>]>,
     pub(super) negotiates_gzip: bool,
     pub(super) root_count: usize,
@@ -226,7 +226,7 @@ pub(super) struct ConnectionPermits {
 }
 
 impl ConnectionPermits {
-    fn acquire(
+    pub(super) fn acquire(
         rules: &[barbican_config::LimitConn],
         zones: &[Arc<barbican_limits::ConnectionZone>],
         ip: std::net::IpAddr,

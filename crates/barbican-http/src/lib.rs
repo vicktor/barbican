@@ -186,10 +186,13 @@ async fn accept_connections(
             listeners::Target::Http(site) => site,
             listeners::Target::Tcp(server) => {
                 if server.access.as_ref().is_none_or(|a| a.permits(peer.ip())) {
+                    let Ok(limits) = server.admit(peer.ip()) else {
+                        continue;
+                    };
                     let server = Arc::clone(server);
                     let draining = draining.clone();
                     tokio::spawn(async move {
-                        let _connection = permit;
+                        let _connection = (permit, limits);
                         let mut stream = stream;
                         let mut prefix = Vec::new();
                         if server.receive_proxy

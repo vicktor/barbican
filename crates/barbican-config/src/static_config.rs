@@ -545,18 +545,11 @@ fn sandbox_directory(
     Ok(sandbox.unwrap_or(false).then(|| config_dir.to_owned()))
 }
 
-fn stream_servers(
-    nodes: &[Directive],
-    sandboxed: bool,
-) -> Result<(Option<&Directive>, Vec<crate::StreamServer>), ConfigError> {
+fn stream_servers(nodes: &[Directive], sandboxed: bool) -> Result<Option<&Directive>, ConfigError> {
     let mut stream = None;
     for node in nodes.iter().filter(|n| n.name.value == b"stream") {
         set_once(&mut stream, node, node)?;
     }
-    let streams = stream
-        .map(crate::stream::compile)
-        .transpose()?
-        .unwrap_or_default();
     if let Some(node) = stream {
         if sandboxed {
             return Err(error(
@@ -568,7 +561,7 @@ fn stream_servers(
             return Err(error(node, "add a top-level events {} block for stream"));
         }
     }
-    Ok((stream, streams))
+    Ok(stream)
 }
 
 pub(crate) fn compile_optional(
@@ -584,7 +577,7 @@ pub(crate) fn compile_optional(
     };
     let daemon_logs = state.daemon_logs(nodes, prefix)?;
     let http_node = http_block(nodes)?;
-    let (stream, streams) = stream_servers(nodes, sandbox_dir.is_some())?;
+    let stream = stream_servers(nodes, sandbox_dir.is_some())?;
     let Some(http) = http_node.or(stream) else {
         return Ok(None);
     };
@@ -643,6 +636,10 @@ pub(crate) fn compile_optional(
     if http_node.is_some() && listeners.is_empty() {
         return Err(error(http, "add a server block inside http"));
     }
+    let streams = stream
+        .map(|node| crate::stream::compile(node, &mut state.connection_zones, &state.rate_zones))
+        .transpose()?
+        .unwrap_or_default();
     if streams.iter().any(|s| {
         s.transport == crate::StreamTransport::Tcp && listeners.iter().any(|l| l.listen == s.listen)
     }) {

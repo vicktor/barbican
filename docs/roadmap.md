@@ -14,7 +14,7 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 | 4 — complete | TLS, control socket, admin transactions/history, shared ACME, Cloudflare DNS-01, cert CLI and renewal timer | Issue/renew/revoke against staging and offline Pebble; import real Certbot renewal state |
 | 5 — complete | FastCGI, uwsgi, SCGI and site CLI with all seven templates and automatic HTTPS | Applications end to end; each site type works with HTTPS in one command; generated configs pass nginx -t |
 | 6 | Limits, auth, sandbox, migration, secure/audit/doctor | Maximum local audit score; undo restores original bytes; public A+ deferred by owner |
-| 7 | TCP/UDP stream, ssl_preread, authenticated destination-restricted CONNECT | No open forward proxy; protocol tests |
+| 7 — locally verified | TCP/UDP stream, ssl_preread, authenticated destination-restricted CONNECT | No open forward proxy; protocol tests |
 | 8 | Debian packaging, SBOM, reproducibility, migration docs, benchmarks | Measured release gates on both Linux architectures |
 | Later | HTTP/3, caching, proxy-wasm, reverse tunnel, active health checks, additional DNS providers and wizard | Separate ADRs and acceptance tests |
 
@@ -466,7 +466,7 @@ Both TLS endpoints stapled the configured, issuer-signed OCSP response. Applying
 
 Default HTTP CONNECT handling matched nginx before static files, server returns and reverse proxy handling. Neither daemon contacted the local application. The local report describes this native policy separately from the site's score. [CONNECT default comparison](../tests/compat/connect_default.py)
 
-The local check for a newly created intermediate site and byte-exact undo has passed. The optional Cloudflare direct-origin rejection still needs a positive application health check when the administration probe itself is denied. Phase 7 and phase 8 have not passed their gates. The public A+ grade remains deferred by the owner. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
+The local check for a newly created intermediate site and byte-exact undo has passed. The optional Cloudflare direct-origin rejection still needs a positive application health check when the administration probe itself is denied. Phase 7 transport evidence and phase 8 release gates are recorded below. The public A+ grade remains deferred by the owner. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 
 ### Phase 7 transport verification
 
@@ -479,6 +479,8 @@ UDP listeners preserve datagram boundaries and upstream socket affinity per clie
 The explicitly enabled HTTP/1.1 CONNECT extension requires a dedicated TLS listener, bcrypt proxy credentials and a configured numeric loopback destination. Local checks verified 407, 403, a successful 200 tunnel, buffered initial data and subsequent traffic. The default rejection still matched nginx. [Authenticated tunnel](../tests/compat/connect_authenticated.py) · [Default policy](../tests/compat/connect_default.py)
 
 Both servers accepted incoming PROXY v1/v2 on TCP, emitted a v1 upstream preamble with the actual frontend socket endpoints and preserved 3,200 bytes submitted with each incoming preamble. [Preamble comparison](../tests/compat/stream_preamble.py)
+
+TCP and UDP connection zones matched nginx. A live TCP reservation survived reload and released on close. A third UDP client exceeded its two-session zone while the two admitted clients continued receiving replies. These comparisons complete the local phase 7 protocol gate for the documented numeric loopback scope.
 
 ## Release requirements
 

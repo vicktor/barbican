@@ -1,5 +1,6 @@
 //! Receive from the listener set without losing a datagram across a control event.
-use barbican_config::{StreamRoute, StreamServer};
+use super::listeners::StreamEndpoint;
+use barbican_config::StreamRoute;
 use std::{collections::HashMap, future::poll_fn, io, net::SocketAddr, sync::Arc, task::Poll};
 use tokio::{
     io::ReadBuf,
@@ -9,13 +10,13 @@ use tokio::{
 type Clients = HashMap<SocketAddr, mpsc::Sender<Vec<u8>>>;
 
 pub(super) struct Bound {
-    config: StreamServer,
+    config: Arc<StreamEndpoint>,
     socket: Arc<UdpSocket>,
     clients: Arc<std::sync::Mutex<Clients>>,
 }
 
 pub(super) async fn prepare(
-    servers: &[StreamServer],
+    servers: &[Arc<StreamEndpoint>],
     previous: &[Bound],
 ) -> io::Result<Vec<Bound>> {
     let mut listeners = Vec::new();
@@ -30,7 +31,7 @@ pub(super) async fn prepare(
                 )
             };
         listeners.push(Bound {
-            config: config.clone(),
+            config: Arc::clone(config),
             socket,
             clients,
         });
@@ -83,6 +84,9 @@ impl Bound {
         let Ok(permit) = Arc::clone(budget).try_acquire_owned() else {
             return Ok(());
         };
+        let Ok(limits) = self.config.admit(peer.ip()) else {
+            return Ok(());
+        };
         let StreamRoute::Fixed(origin) = self.config.upstream else {
             return Err(io::Error::other("UDP requires a fixed origin"));
         };
@@ -92,7 +96,7 @@ impl Bound {
         let socket = Arc::clone(&self.socket);
         let idle = self.config.timeout;
         tokio::spawn(async move {
-            let _slot = permit;
+            let _slot = (permit, limits);
             if let Err(error) =
                 barbican_stream::datagrams(socket, peer, origin, idle, first, rx).await
             {

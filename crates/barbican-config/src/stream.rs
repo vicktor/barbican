@@ -23,6 +23,8 @@ pub struct StreamServer {
     pub receive_proxy: bool,
     /// Send a v1 PROXY preamble containing the transport endpoints.
     pub send_proxy: bool,
+    /// Limits held for the life of each transport session.
+    pub limits: Vec<crate::LimitConn>,
     /// Local listening socket.
     pub listen: SocketAddr,
     /// Fixed destination, independent of client bytes.
@@ -52,13 +54,18 @@ pub(super) fn address(node: &Directive) -> Result<SocketAddr, ConfigError> {
 struct Settings {
     preread: Option<bool>,
     send_proxy: Option<bool>,
+    limits: Vec<crate::LimitConn>,
     connect: Option<Duration>,
     idle: Option<Duration>,
     access: Option<Arc<AddressAccess>>,
 }
 
 impl Settings {
-    fn apply(&mut self, node: &Directive) -> Result<(), ConfigError> {
+    fn apply(
+        &mut self,
+        node: &Directive,
+        zones: &[crate::ConnectionZone],
+    ) -> Result<(), ConfigError> {
         let slot = match node.name.value.as_slice() {
             b"ssl_preread" | b"proxy_protocol" => {
                 let enabled = match argument(node)? {
@@ -75,6 +82,14 @@ impl Settings {
                     enabled,
                     node,
                 );
+            }
+            b"limit_conn" => {
+                let rule = crate::LimitConn::parse(node, zones)?;
+                if self.limits.iter().any(|r| r.zone == rule.zone) {
+                    return Err(error(node, "use each connection zone once per scope"));
+                }
+                self.limits.push(rule);
+                return Ok(());
             }
             b"allow" | b"deny" => return AddressAccess::add(&mut self.access, node),
             b"proxy_connect_timeout" => &mut self.connect,
@@ -105,15 +120,39 @@ fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, bool), ConfigEr
     Ok((address(node)?, false, false))
 }
 
-pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError> {
+pub(super) fn compile(
+    node: &Directive,
+    existing: &mut Vec<crate::ConnectionZone>,
+    rates: &[crate::RateZone],
+) -> Result<Vec<StreamServer>, ConfigError> {
     let children = block(node)?;
+    let zones = crate::rate_limit::connection_zones(children, rates)?;
+    if zones
+        .iter()
+        .any(|z| existing.iter().any(|a| a.name == z.name))
+        || existing
+            .iter()
+            .chain(&zones)
+            .map(|a| a.bytes)
+            .sum::<usize>()
+            + rates.iter().map(|r| r.bytes).sum::<usize>()
+            > 64 * 1024 * 1024
+    {
+        return Err(error(
+            node,
+            "use unique HTTP and stream zone names and at most 64 MiB total",
+        ));
+    }
+
     let routes = crate::stream_routes::Routes::compile(children)?;
     let mut defaults = Settings::default();
-    for setting in children
-        .iter()
-        .filter(|d| !matches!(d.name.value.as_slice(), b"server" | b"upstream" | b"map"))
-    {
-        defaults.apply(setting)?;
+    for setting in children.iter().filter(|d| {
+        !matches!(
+            d.name.value.as_slice(),
+            b"server" | b"upstream" | b"map" | b"limit_conn_zone"
+        )
+    }) {
+        defaults.apply(setting, &zones)?;
     }
     let mut servers = Vec::new();
     let mut addresses = std::collections::BTreeSet::new();
@@ -125,7 +164,7 @@ pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError
             match d.name.value.as_slice() {
                 b"listen" => set_once(&mut listen, listen_address(d)?, d)?,
                 b"proxy_pass" => set_once(&mut upstream, routes.resolve(d)?, d)?,
-                _ => settings.apply(d)?,
+                _ => settings.apply(d, &zones)?,
             }
         }
         let (listen, udp, receive_proxy) =
@@ -138,7 +177,16 @@ pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError
         if udp && (send_proxy || preread || matches!(upstream, Some(crate::StreamRoute::Sni(_)))) {
             return Err(error(server, "use a fixed UDP origin without TLS preread"));
         }
+        let mut limits = if settings.limits.is_empty() {
+            defaults.limits.clone()
+        } else {
+            settings.limits
+        };
+        for rule in &mut limits {
+            rule.zone += existing.len();
+        }
         servers.push(StreamServer {
+            limits,
             transport: if udp {
                 StreamTransport::Udp
             } else {
@@ -164,5 +212,6 @@ pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError
     if servers.is_empty() {
         return Err(error(node, "add a stream server block"));
     }
+    existing.extend(zones);
     Ok(servers)
 }

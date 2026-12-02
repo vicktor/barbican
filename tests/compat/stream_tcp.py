@@ -45,15 +45,17 @@ def exercise(binary, nginx):
             stack.callback(thread.join)
             stack.callback(server.shutdown)
             peers.append(server.server_address[1])
-        tcp, web, denied = port(), port(), port()
+        tcp, web, denied, limited = port(), port(), port(), port()
         def config(peer, mixed):
             http = f"http {{ server {{ listen 127.0.0.1:{web}; root .; }} }}" if mixed else ""
             return f"""events {{}} error_log stderr; {http}
             stream {{
+                limit_conn_zone $binary_remote_addr zone=clients:1m;
                 deny all;
                 proxy_connect_timeout 1s;
                 server {{ listen 127.0.0.1:{tcp}; allow 127.0.0.1; proxy_timeout 1s;
                           proxy_pass 127.0.0.1:{peer}; }}
+                server {{ listen 127.0.0.1:{limited}; allow 127.0.0.1; limit_conn clients 1; proxy_pass 127.0.0.1:{peer}; }}
                 server {{ listen 127.0.0.1:{denied}; proxy_pass 127.0.0.1:{peer}; }}
             }}"""
         conf.write_text(config(peers[0], False))
@@ -69,6 +71,11 @@ def exercise(binary, nginx):
             assert receive(original, len(payload)) == payload
             with connect(denied) as blocked:
                 assert blocked.recv(1) == b""
+            held = connect(limited)
+            stack.callback(held.close)
+            assert receive(held, 1) == b"A"
+            with connect(limited) as excess:
+                assert excess.recv(1) == b""
             conf.write_text(config(peers[1], True))
             subprocess.run([*args, "-s", "reload"], check=True, capture_output=True)
             for _ in range(75):
@@ -78,6 +85,16 @@ def exercise(binary, nginx):
                 time.sleep(.02)
             else:
                 raise AssertionError("reload did not publish the new origin")
+            with connect(limited) as excess:
+                assert excess.recv(1) == b""
+            held.close()
+            for _ in range(50):
+                with connect(limited) as free:
+                    if free.recv(1) == b"B":
+                        break
+                time.sleep(.02)
+            else:
+                raise AssertionError("completed stream retained the connection slot")
             original.sendall(b"old")
             assert receive(original, 3) == b"old"
             assert fetch(web, "GET", "/")[2] == b"web"

@@ -34,6 +34,8 @@ def exercise(binary, nginx):
         conf = base/"barbican.conf"
         pid = base/"logs/test.pid"
         conf.write_text(f"""events {{}} error_log stderr; pid {pid}; stream {{
+            limit_conn_zone $binary_remote_addr zone=datagrams:1m;
+            limit_conn datagrams 2;
             proxy_timeout 300ms;
             server {{ listen 127.0.0.1:{listen} udp; proxy_pass 127.0.0.1:{upstream}; }}
             server {{ listen 127.0.0.1:{forbidden} udp; deny all; proxy_pass 127.0.0.1:{upstream}; }}
@@ -68,6 +70,15 @@ def exercise(binary, nginx):
             assert origin_a != origin_b
             assert exchange(a, bytes(range(256))*32) == origin_a
             assert exchange(b, b"three") == origin_b
+            excess = client(listen)
+            excess.settimeout(.1)
+            excess.send(b"over capacity")
+            try:
+                excess.recv(4096)
+            except TimeoutError:
+                pass
+            else:
+                raise AssertionError("third UDP session exceeded the connection zone")
             time.sleep(.55)
             assert exchange(a, b"after timeout") != origin_a
             blocked = client(forbidden)

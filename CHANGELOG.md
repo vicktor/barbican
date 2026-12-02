@@ -1,5 +1,10 @@
 # Changelog
 
+## Phase 7 transport
+
+- Serve dedicated TCP and UDP listeners, preserve active connections across reloads, route TLS by SNI, and apply per-address access rules and session limits. TCP listeners accept PROXY v1/v2 and can send v1 upstream.
+- Offer authenticated HTTP/1.1 CONNECT on a dedicated TLS socket for explicitly configured numeric loopback endpoints.
+
 ## Unreleased
 
 ### Phase 0

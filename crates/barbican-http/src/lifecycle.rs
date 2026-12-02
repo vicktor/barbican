@@ -22,7 +22,7 @@ struct Generation {
     pid_path: PathBuf,
     sites: Vec<Arc<Site>>,
     targets: Vec<super::listeners::Target>,
-    datagrams: Vec<barbican_config::StreamServer>,
+    datagrams: Vec<Arc<super::listeners::StreamEndpoint>>,
     routes: Routes,
     reads: Arc<Semaphore>,
     responses: Arc<Semaphore>,
@@ -79,12 +79,19 @@ impl Generation {
             );
         }
         let mut zones = barbican_tls::SessionZones::default();
-        let (datagrams, streams): (Vec<_>, Vec<_>) = config
+        let routes = Routes::open(config, previous)?;
+        let (datagrams, streams): (Vec<_>, Vec<_>) = routes
+            .config
             .streams
             .iter()
             .cloned()
+            .map(|config| {
+                Arc::new(super::listeners::StreamEndpoint {
+                    config,
+                    zones: Arc::clone(&routes.connection_zones),
+                })
+            })
             .partition(|s| s.transport == barbican_config::StreamTransport::Udp);
-        let routes = Routes::open(config, previous)?;
         let sites = routes
             .clone()
             .for_listeners()
@@ -104,11 +111,7 @@ impl Generation {
             .iter()
             .cloned()
             .map(super::listeners::Target::Http)
-            .chain(
-                streams
-                    .into_iter()
-                    .map(|s| super::listeners::Target::Tcp(Arc::new(s))),
-            )
+            .chain(streams.into_iter().map(super::listeners::Target::Tcp))
             .collect();
         Ok(Self {
             routes,
