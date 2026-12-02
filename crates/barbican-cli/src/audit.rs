@@ -139,6 +139,12 @@ const PRIVATE_PATHS: Rule = Rule {
     description: "Synthetic unauthenticated GETs for dotfiles and backup names must be rejected before content handling.",
     remedy: "hide",
 };
+const TELEMETRY: Rule = Rule {
+    id: "telemetry_access",
+    level: Severity::Medium,
+    description: "For the audit client, metrics and status paths must be denied or absent. Application responses cannot be confirmed offline.",
+    remedy: "Restrict /metrics, /stub_status and /nginx_status in this virtual host and validate with barbican -t.",
+};
 const REDIRECT: Rule = Rule {
     id: "https_redirect",
     level: Severity::Medium,
@@ -245,6 +251,10 @@ impl Site {
             )
         });
         self.check(&PRIVATE_PATHS, denied);
+        self.check(
+            &TELEMETRY,
+            barbican_http::policy_check::telemetry_guarded(config, server, domain, tls),
+        );
     }
     fn certificate(&mut self, id: &barbican_config::TlsIdentity, name: &str, now: i64) {
         let literal = barbican_admin::sites::name(name).ok();

@@ -444,6 +444,8 @@ Plain HTTP, authenticated TLS and the first HTTP/2 request matched nginx with ex
 
 Local and authenticated HTTPS audits now check framing, referrer policy, permissions and CSP. A nested location that shadowed the fields produced findings. The live comparison covered ten policy snapshots on both servers and the newly secured static site retained its maximum local score. [Audit regression](../tests/admin/audit.py)
 
+A harmless metrics fixture appeared and disappeared twice under the same configuration. The offline audit matched the HTTP 200 and 404 results from Barbican and nginx. An unguarded proxied telemetry route also produced a finding without an upstream request. [Telemetry fixture](../tests/admin/audit_routes.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

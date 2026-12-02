@@ -526,7 +526,7 @@ Every location covered by a rule must pass. The JSON result names the evaluated
 rules. Both the local and live checks compare the browser policy with the managed baseline. They check framing restrictions, referrer privacy, disabled camera, microphone and geolocation, and CSP restrictions on base URLs and embedded objects. A report-only CSP satisfies the reporting check. Only an enforcing CSP can supply the framing restriction in place of X-Frame-Options. Local checks require these fields on error responses as well. `--min-severity` filters displayed findings. `--fail-on` independently
 sets the exit threshold, including for findings hidden from the display.
 
-The auditor evaluates in-memory rewrite and access decisions for six private file names with a synthetic unauthenticated GET. It also checks permanent HTTP redirection to the site’s HTTPS port with the original path and query. The routing evaluator opens no content files or upstream sockets.
+The auditor evaluates in-memory rewrite and access decisions for six private file names with a synthetic unauthenticated GET. It also checks permanent HTTP redirection to the site’s HTTPS port with the original path and query. Telemetry checks apply the same decisions to `/metrics`, `/stub_status` and `/nginx_status` with and without a trailing slash. On static routes, a descriptor-relative metadata lookup checks for the resource and eligible gzip variant. A reachable application handler or an inconclusive lookup produces a finding. The audit never reads the contents of these paths or queries a backend.
 
 Other rules cover HTTPS availability, TLS 1.3, a positive HSTS max-age and
 nosniff on success and error responses, certificate validity dates, leaf hostname

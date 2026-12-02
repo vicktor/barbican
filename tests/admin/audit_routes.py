@@ -39,6 +39,21 @@ def run(args):
             return json.loads(p.stdout)
         def guarded():
             return "private_path_guards" not in {f["rule"] for f in cli("audit", "app.test")["sites"][0]["findings"]}
+        def verify_telemetry():
+            fixture = base / "html/metrics"
+            for visible in (False, True, False):
+                if visible:
+                    fixture.write_bytes(payload)
+                else:
+                    fixture.unlink(missing_ok=True)
+                findings = cli("audit", "app.test")["sites"][0]["findings"]
+                assert any(f["rule"] == "telemetry_access" for f in findings) == visible
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                c.request("GET", "/metrics", headers={"Host": "app.test"})
+                reply = c.getresponse()
+                assert reply.status == (200 if visible else 404)
+                assert (reply.read() == payload) == visible
+                c.close()
         def verify():
             for path in targets:
                 c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
@@ -52,12 +67,14 @@ def run(args):
             cli("secure", "app.test", "--only", "hide", "--yes")
             assert guarded()
             verify()
+            verify_telemetry()
             protected = site.read_bytes()
             cli("secure", "app.test", "--undo", "hide", "--yes")
             assert not guarded() and site.read_bytes() == original
         site.write_bytes(protected)
         with process([args.nginx, *common, "-g", "daemon off;"], port, base/"nginx.log"):
             verify()
+            verify_telemetry()
         print("Offline guard decisions matched six blocked fixture files and the allowed .well-known file on both servers.")
 
 

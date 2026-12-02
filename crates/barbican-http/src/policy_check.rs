@@ -28,6 +28,44 @@ pub fn evaluate(
     uri: &str,
     tls: bool,
 ) -> Result<Decision, StatusCode> {
+    decide(config, server, host, uri, tls, false)
+}
+
+/// Check conventional telemetry paths with a synthetic unauthenticated GET.
+/// A static path can pass when descriptor-relative metadata confirms it is absent.
+/// Dynamic handlers require an access guard. No backend requests are made.
+#[must_use]
+pub fn telemetry_guarded(
+    config: &StaticConfig,
+    server: &StaticServer,
+    host: &str,
+    tls: bool,
+) -> bool {
+    [
+        "/metrics",
+        "/metrics/",
+        "/stub_status",
+        "/stub_status/",
+        "/nginx_status",
+        "/nginx_status/",
+    ]
+    .iter()
+    .all(|uri| {
+        matches!(
+            decide(config, server, host, uri, tls, true),
+            Ok(Decision::Response(401 | 403 | 404 | 444, _))
+        )
+    })
+}
+
+fn decide(
+    config: &StaticConfig,
+    server: &StaticServer,
+    host: &str,
+    uri: &str,
+    tls: bool,
+    inspect_static: bool,
+) -> Result<Decision, StatusCode> {
     let (mut parts, ()) = Request::get(uri)
         .header("host", host)
         .body(())
@@ -80,6 +118,8 @@ pub fn evaluate(
                     StatusCode::FORBIDDEN
                 } else if policy.basic_auth.is_some() {
                     StatusCode::UNAUTHORIZED
+                } else if inspect_static && missing_static(policy, &route.path, server) {
+                    StatusCode::NOT_FOUND
                 } else {
                     return Ok(Decision::Content);
                 }
@@ -92,4 +132,46 @@ pub fn evaluate(
         });
     }
     Err(StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+fn missing_static(
+    policy: &barbican_config::StaticFiles,
+    path: &RequestPath,
+    server: &StaticServer,
+) -> bool {
+    use barbican_static::{DocumentRoot, StaticError};
+    if policy.proxy_pass.is_some()
+        || policy.fastcgi.is_some()
+        || policy.gateway.is_some()
+        || policy.try_files.is_some()
+    {
+        return false;
+    }
+    let Some(directory) = &policy.root else {
+        return false;
+    };
+    let Ok(root) = DocumentRoot::open(directory) else {
+        return false;
+    };
+    let mapped;
+    let path = if let Some(alias) = &policy.alias {
+        let Ok(value) = crate::routing::Files::map_alias(alias, path, server) else {
+            return false;
+        };
+        mapped = value;
+        &mapped
+    } else {
+        path
+    };
+    // NotFound is the only result that proves no regular file or directory exists.
+    if !matches!(root.is_regular_file(path), Err(StaticError::NotFound)) {
+        return false;
+    }
+    if policy.gzip_static != barbican_config::GzipStatic::Off && !path.directory() {
+        let mut gz = path.normalized();
+        gz.extend_from_slice(b".gz");
+        return RequestPath::from_mapped(&gz)
+            .is_ok_and(|p| matches!(root.is_regular_file(&p), Err(StaticError::NotFound)));
+    }
+    true
 }

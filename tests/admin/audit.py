@@ -9,6 +9,7 @@ import tempfile
 def run(binary):
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
+        (base / "html").mkdir()
         config = base / "nginx.conf"
         tls_site = base / "tls.conf"
         tls_site.write_text("""server { listen 127.0.0.1:19002 ssl;
@@ -52,6 +53,12 @@ def run(binary):
         original = tls_site.read_text()
         tls_site.write_text(original.replace("location /backend", "location = /login"))
         assert [f["rule"] for f in audit("safe.test")[0]["findings"]] == ["login_rate"]
+        tls_site.write_text(original)
+        (base / "html/metrics").write_text("harmless fixture")
+        assert [f["rule"] for f in audit("safe.test")[0]["findings"]] == ["telemetry_access"]
+        (base / "html/metrics").unlink()
+        tls_site.write_text(original.replace("location /backend", "location /metrics"))
+        assert [f["rule"] for f in audit("safe.test")[0]["findings"]] == ["telemetry_access"]
         tls_site.write_text(original.replace("safe.test alias.test", "wrong.test"))
         assert [f["rule"] for f in audit("wrong.test")[0]["findings"]] == ["certificate_name"]
         tls_site.write_text(original)
@@ -77,9 +84,9 @@ def run(binary):
             tls_site.write_text(original.replace("max-age=300", f'"max-age={age}"'))
             row = audit("safe.test")[0]
             assert [f["rule"] for f in row["findings"]] == ["hsts"], row
-        snapshot = {p.name: p.read_bytes() for p in base.iterdir()}
+        snapshot = {p.name: p.read_bytes() for p in base.iterdir() if p.is_file()}
         audit()
-        assert {p.name: p.read_bytes() for p in base.iterdir()} == snapshot
+        assert {p.name: p.read_bytes() for p in base.iterdir() if p.is_file()} == snapshot
         print("Local audit verified virtual hosts, aliases, named upstreams, header inheritance and independent severity thresholds.")
 
 
