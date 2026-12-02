@@ -19,10 +19,7 @@ pub(crate) struct ChangeSite {
     pub(super) name: String,
     pub(super) operation: Operation,
     pub(super) measures: Vec<Measure>,
-    pub(super) tls_profile: Option<super::secure::tls::Profile>,
-    pub(super) methods: Option<String>,
-    pub(super) hsts_stage: Option<super::secure::headers::Stage>,
-    pub(super) preload: bool,
+    pub(super) settings: super::secure::Settings,
     pub(super) state: PathBuf,
     pub(super) socket: PathBuf,
     pub(super) dry: bool,
@@ -56,10 +53,7 @@ impl ChangeSite {
             },
             operation,
             measures: Vec::new(),
-            tls_profile: None,
-            methods: None,
-            hsts_stage: None,
-            preload: false,
+            settings: super::secure::Settings::default(),
             state,
             socket,
             dry: false,
@@ -95,19 +89,21 @@ impl ChangeSite {
                         req.measures = Measure::list(list.to_str())?;
                     }
                 }
-                Some("--profile") if op == "secure" && req.tls_profile.is_none() => {
-                    req.tls_profile = Some(super::secure::tls::Profile::parse(value()?.to_str())?);
+                Some("--profile") if op == "secure" && req.settings.tls_profile.is_none() => {
+                    req.settings.tls_profile =
+                        Some(super::secure::tls::Profile::parse(value()?.to_str())?);
                 }
-                Some("--allow-methods") if op == "secure" && req.methods.is_none() => {
+                Some("--allow-methods") if op == "secure" && req.settings.methods.is_none() => {
                     let raw = value()?;
-                    req.methods = Some(super::secure::methods(
+                    req.settings.methods = Some(super::secure::methods(
                         raw.to_str().ok_or("expected HTTP methods")?,
                     )?);
                 }
-                Some("--hsts-stage") if op == "secure" && req.hsts_stage.is_none() => {
-                    req.hsts_stage = Some(super::secure::headers::Stage::parse(value()?.to_str())?);
+                Some("--hsts-stage") if op == "secure" && req.settings.hsts_stage.is_none() => {
+                    req.settings.hsts_stage =
+                        Some(super::secure::headers::Stage::parse(value()?.to_str())?);
                 }
-                Some("--hsts-preload") if op == "secure" => req.preload = true,
+                Some("--hsts-preload") if op == "secure" => req.settings.preload = true,
                 Some("--yes") if op == "secure" => yes = true,
                 Some("-p") => opts.prefix = value()?.into(),
                 Some("-c") => opts.config = value()?.into(),
@@ -118,6 +114,13 @@ impl ChangeSite {
                 _ => return Err("unsupported site operation flag".into()),
             }
         }
+        if op == "secure" && !feature && req.settings.tls_profile.is_some() {
+            req.measures = super::secure::PROFILE.to_vec();
+            if req.settings.methods.is_some() {
+                req.measures.push(Measure::Methods);
+            }
+            feature = true;
+        }
         if op == "secure" && (!feature || (!req.dry && !yes)) {
             return Err("select --only MEASURE or --undo [MEASURE]; preview with --dry-run or acknowledge the policy change with --yes".into());
         }
@@ -126,16 +129,18 @@ impl ChangeSite {
     }
 
     fn check_measure_options(&self) -> std::result::Result<(), String> {
-        if self.tls_profile.is_some() && !self.measures.contains(&Measure::Tls) {
+        if self.settings.tls_profile.is_some() && !self.measures.contains(&Measure::Tls) {
             return Err("select --only tls to set the TLS profile".into());
         }
-        if self.measures.contains(&Measure::Methods) != self.methods.is_some() {
+        if self.measures.contains(&Measure::Methods) != self.settings.methods.is_some() {
             return Err("use --allow-methods with --only methods".into());
         }
-        if (self.hsts_stage.is_some() || self.preload) && !self.measures.contains(&Measure::Hsts) {
+        if (self.settings.hsts_stage.is_some() || self.settings.preload)
+            && !self.measures.contains(&Measure::Hsts)
+        {
             return Err("select --only hsts to set the stage or preload flag".into());
         }
-        if self.preload {
+        if self.settings.preload {
             eprintln!(
                 "barbican: preload requests long-lived HTTPS across all subdomains; removal from browser lists can take months"
             );

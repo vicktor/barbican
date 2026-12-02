@@ -20,6 +20,24 @@ pub(super) enum Measure {
     Redirect,
 }
 
+/// Measures a named policy can apply without guessing application methods or filesystem ownership.
+pub(super) const PROFILE: &[Measure] = &[
+    Measure::Tls,
+    Measure::Redirect,
+    Measure::Hide,
+    Measure::Php,
+    Measure::Headers,
+    Measure::Hsts,
+];
+
+#[derive(Default)]
+pub(super) struct Settings {
+    pub(super) tls_profile: Option<tls::Profile>,
+    pub(super) methods: Option<String>,
+    pub(super) hsts_stage: Option<headers::Stage>,
+    pub(super) preload: bool,
+}
+
 impl Measure {
     pub(super) fn parse(value: Option<&str>) -> std::result::Result<Self, String> {
         [
@@ -326,7 +344,7 @@ pub(super) fn apply(
     opts: &Options,
     path: &Path,
     original: &[u8],
-    req: &super::ChangeSite,
+    req: &Settings,
     name: &str,
     measure: Measure,
     undo: bool,

@@ -27,6 +27,7 @@ pub(super) struct New {
     upstream: Option<String>,
     listen: SocketAddr,
     https_port: Option<u16>,
+    security: Option<secure::tls::Profile>,
     ca_options: Vec<OsString>,
     socket: PathBuf,
     state: PathBuf,
@@ -113,6 +114,31 @@ impl New {
         Ok(())
     }
 
+    fn finish(
+        &mut self,
+        typed: bool,
+        automatic: bool,
+        yes: bool,
+    ) -> std::result::Result<(), String> {
+        if !typed {
+            return Err(
+                "use site new DOMAIN --type static|php|wordpress|laravel|python|proxy|redirect [--https auto|off] [--dry-run] [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
+            );
+        }
+        if self.security.is_some() && (!automatic || (!self.dry && !yes)) {
+            return Err("site new --secure requires automatic HTTPS; preview with --dry-run or acknowledge the security profile with --yes".into());
+        }
+        if yes && self.security.is_none() {
+            return Err("--yes requires --secure on site new".into());
+        }
+        self.configure_https(automatic)?;
+        self.validate_backend()?;
+        if matches!(self.app, sites::Kind::Laravel) {
+            self.root.push("public");
+        }
+        Ok(())
+    }
+
     pub(super) fn parse(
         mut args: impl Iterator<Item = OsString>,
         opts: &mut Options,
@@ -131,6 +157,7 @@ impl New {
             upstream: None,
             listen: SocketAddr::from(([127, 0, 0, 1], 80)),
             https_port: None,
+            security: None,
             ca_options: Vec::new(),
             socket,
             state,
@@ -139,6 +166,7 @@ impl New {
         };
         let mut typed = false;
         let mut automatic = true;
+        let mut yes = false;
         while let Some(flag) = args.next() {
             let mut value = || {
                 args.next()
@@ -150,6 +178,10 @@ impl New {
                     current.app = parse_kind(value()?.to_str())?;
                     typed = true;
                 }
+                Some("--secure") if current.security.is_none() => {
+                    current.security = Some(secure::tls::Profile::parse(value()?.to_str())?);
+                }
+                Some("--yes") => yes = true,
                 Some("--https") => {
                     automatic = match value()?.to_str() {
                         Some("auto") => true,
@@ -204,16 +236,7 @@ impl New {
                 _ => return Err("unsupported site new option".into()),
             }
         }
-        if !typed {
-            return Err(
-                "use site new DOMAIN --type static|php|wordpress|laravel|python|proxy|redirect [--https auto|off] [--dry-run] [--root PATH] [--php-fpm ENDPOINT | --upstream ORIGIN]".into(),
-            );
-        }
-        current.configure_https(automatic)?;
-        current.validate_backend()?;
-        if matches!(current.app, sites::Kind::Laravel) {
-            current.root.push("public");
-        }
+        current.finish(typed, automatic, yes)?;
         current.names = names;
         Ok(current)
     }
@@ -490,6 +513,44 @@ impl New {
     }
 }
 
+fn secure_template(
+    opts: &Options,
+    req: &New,
+    available: &Path,
+    original: String,
+) -> Result<String> {
+    let Some(profile) = req.security else {
+        return Ok(original);
+    };
+    let section =
+        sites::managed_section(original.as_bytes())?.ok_or("missing generated site markers")?;
+    let path = opts.prefix.join(available);
+    let name = &req.names[0];
+    let mut bytes = zeroize::Zeroizing::new(original.as_bytes()[section.clone()].to_vec());
+    let mut settings = secure::Settings {
+        tls_profile: Some(profile),
+        ..Default::default()
+    };
+    for &measure in secure::PROFILE {
+        bytes = secure::apply(opts, &path, &bytes, &settings, name, measure, false)?;
+    }
+    if req.app == sites::Kind::Static {
+        settings.methods = Some(secure::methods("GET,HEAD")?);
+        bytes = secure::apply(
+            opts,
+            &path,
+            &bytes,
+            &settings,
+            name,
+            secure::Measure::Methods,
+            false,
+        )?;
+    }
+    let mut text = original;
+    text.replace_range(section, std::str::from_utf8(&bytes)?);
+    Ok(text)
+}
+
 fn site_changes(available: &Path, enabled: &Path, target: &Path, text: &str) -> [Change; 2] {
     [
         Change {
@@ -507,11 +568,11 @@ fn site_changes(available: &Path, enabled: &Path, target: &Path, text: &str) -> 
 }
 
 pub(super) fn create(opts: &Options, req: &New) -> Result<()> {
-    let text = req.virtual_host(&opts.prefix)?;
     let name = &req.names[0];
     let filename = format!("{name}.conf");
     let available = Path::new("sites-available").join(&filename);
     let enabled = Path::new("sites-enabled").join(&filename);
+    let text = secure_template(opts, req, &available, req.virtual_host(&opts.prefix)?)?;
     let endpoint = Endpoint::snapshot(&available, text.as_bytes())?;
     let target = Path::new("..").join(&available);
     let changes = site_changes(&available, &enabled, &target, &text);

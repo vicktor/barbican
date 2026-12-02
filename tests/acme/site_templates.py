@@ -86,6 +86,46 @@ def verify_security_transport(issuer, http, https, secured, redirect_status=308,
         conn.close()
 
 
+def verify_profile_response(ca, https):
+    name = "profile.example.test"
+    with socket.create_connection(("127.0.0.1", https), timeout=5) as raw:
+        with ca.wrap_socket(raw, server_hostname=name) as sock:
+            sock.sendall(f"GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n".encode())
+            with HTTPResponse(sock) as reply:
+                reply.begin()
+                assert reply.status == 200 and reply.read() == b"profile"
+                assert reply.getheader("Strict-Transport-Security") == "max-age=300"
+
+
+def verify_profile(cli, base, http, https, directory, trust, ca, nginx, conf):
+    name = "profile.example.test"
+    root = base / "profile"
+    root.mkdir(mode=0o755)
+    (root / "index.html").write_bytes(b"profile")
+    common = ["site", "new", name, "--type", "static", "--root", root,
+              "--listen", f"127.0.0.1:{http}", "--https-port", str(https), "--ca", directory, "--ca-bundle", trust]
+    bare = cli(*common, "--dry-run")["diff"].split("--- /dev/null", 2)[1]
+    expected = "".join(line[1:] for line in bare.splitlines(keepends=True)
+                       if line.startswith("+") and not line.startswith("+++ ")).encode()
+    secured = [*common, "--secure", "intermediate", "--yes"]
+    preview = cli(*secured, "--dry-run")
+    assert "max-age=300" in preview["diff"] and preview["id"] is None
+    created = cli(*secured)
+    assert created["action"] == "created"
+    assert cli(*secured)["action"] == "unchanged"
+    assert json.loads((base / "state/history" / created["id"] / "manifest.json").read_text())["version"] == 2
+    site = base / "sites-available" / (name + ".conf")
+    first = site.read_bytes()
+    report = cli("audit", name, "--fail-on", "low")["sites"][0]
+    assert report["score"] == 100 and not report["findings"], report
+    subprocess.run([nginx, *conf, "-t"], check=True, capture_output=True)
+    verify_profile_response(ca, https)
+    cli("secure", name, "--undo", "--yes")
+    assert site.read_bytes() == expected
+    cli("secure", name, "--profile", "intermediate", "--allow-methods", "GET,HEAD", "--yes")
+    assert site.read_bytes() == first
+    assert cli("secure", name, "--profile", "intermediate", "--allow-methods", "GET,HEAD", "--yes")["action"] == "unchanged"
+
 def run(args, automatic):
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="bc-seven-") as tmp, ExitStack() as stack:
         base = Path(tmp).resolve()
@@ -488,6 +528,7 @@ def run(args, automatic):
                 verify(kind)
                 verify_redirect_and_h2(kind)
             if automatic:
+                verify_profile(cli, base, http, https, directory, trust, ca, args.nginx, conf)
                 broken = "unavailable.example.test"
                 args_new = [
                     args.barbican,
@@ -561,6 +602,7 @@ def run(args, automatic):
         assert check.returncode == 0, check.stderr
         with process([args.nginx, *conf, "-g", "daemon off;"], http, base / "nginx.log"):
             if automatic:
+                verify_profile_response(ca, https)
                 verify_security_transport(issuer, http, https, True, 301)
             for kind in KINDS:
                 verify(kind)

@@ -171,7 +171,15 @@ fn plan(
                     bytes = if measure == Measure::Fs {
                         txn.plan(req, opts, path, &bytes, name)?
                     } else {
-                        super::secure::apply(opts, path, &bytes, req, name, measure, false)?
+                        super::secure::apply(
+                            opts,
+                            path,
+                            &bytes,
+                            &req.settings,
+                            name,
+                            measure,
+                            false,
+                        )?
                     };
                 }
                 bytes
@@ -182,7 +190,7 @@ fn plan(
                 super::secure::undo_all(path, &clean)?
             }
             Operation::Undo(measure) => {
-                super::secure::apply(opts, path, original, req, name, measure, true)?
+                super::secure::apply(opts, path, original, &req.settings, name, measure, true)?
             }
             _ => return Err("expected a managed security operation".into()),
         }

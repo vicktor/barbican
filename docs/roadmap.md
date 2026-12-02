@@ -402,6 +402,12 @@ the shared server’s port 443. [Loopback verification](validation.md#reproduce-
 
 The owner deferred the public A+ assessment for phase progression. No public grade has been recorded. The local auditor evaluates effective virtual-host policies, certificate identity and validity, file mode bits and HTTP upstream addresses. Its per-site score covers the rules listed in its output. [Local audit checks](../tests/admin/audit.py)
 
+A new static site created with `--secure intermediate` earned 100% on the
+currently implemented local rules after issuance by offline Pebble. The test
+checked the initial five-minute HSTS response, idempotent creation and profile
+application, nginx configuration acceptance and byte-exact undo. The score
+covers the rules listed by the command. [Profile integration](../tests/acme/site_templates.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

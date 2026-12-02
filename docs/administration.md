@@ -488,10 +488,11 @@ to 65,536 entries, 8,192 directories and 64 levels. The v3 transaction limit
 also applies. Selective undo and transaction rollback restore directory
 metadata and preserve the operator's profile.
 
-### Remaining profile scope
+### Apply a named site profile
 
-The implemented standalone measures are described above. The roadmap also calls
-for named profiles (`modern`, `intermediate` and `strict`) and additional measures.
+`barbican secure DOMAIN --profile intermediate --dry-run` previews TLS, canonical HTTPS redirection, protected paths, PHP guards on FastCGI locations, browser headers and staged HSTS. Modern and strict select TLS 1.3. Intermediate also enables TLS 1.2. Include `--allow-methods LIST` to set application-specific methods and `--yes` to apply the complete plan. Independent measures can still be selected using `--only`.
+
+`barbican site new DOMAIN --type static --secure intermediate --dry-run` renders the security policy inside the final HTTPS configuration. The static template allows GET and HEAD. Other templates preserve the application's method set. Use `--yes` to issue and activate. The provisional HTTP-01 configuration uses the existing staged journal. `secure DOMAIN --undo --yes` restores the ordinary site template and retains its certificate. Filesystem ownership and Cloudflare trust require deployment-specific settings. Additional phase 6 goals include the following.
 
 - tls: Mozilla-based policies, modern TLS 1.3, intermediate TLS 1.2/1.3 AEAD,
   strict modern with optional mTLS; OCSP and resumption without static tickets.
