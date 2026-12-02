@@ -177,7 +177,7 @@ async fn respond(
     let peer = address.ip();
     let stream = Stream::new(activity)?;
     let permit = Arc::clone(&site.responses)
-        .acquire_owned()
+        .acquire_many_owned(site.response_units)
         .await
         .map_err(io::Error::other)?;
     let timing = site.routes.has_gateway.then(exchange::Timing::new);

@@ -1,6 +1,6 @@
 //! Prepare and switch a foreground generation with all of its listeners.
 use super::{
-    MAX_FILE_READS, MAX_RESPONSES, ServeError, Site, accept_connections, access::Logs,
+    MAX_FILE_READS, RESPONSE_BUDGET, ServeError, Site, accept_connections, access::Logs,
     connection_limit, pending::PendingGets, privileged, routing::Routes,
 };
 use super::{admin_control::Control, systemd::Manager};
@@ -96,9 +96,11 @@ impl Generation {
             .clone()
             .for_listeners()
             .map(|routes| {
+                let tls = super::tls_listener(routes.listener(), &mut zones)?;
                 Ok(Arc::new(Site {
                     challenges: challenges.clone(),
-                    tls: super::tls_listener(routes.listener(), &mut zones)?,
+                    response_units: super::response_units(&routes, tls.is_some()),
+                    tls,
                     logs: Arc::clone(&logs),
                     pending: PendingGets::default(),
                     routes,
@@ -160,7 +162,7 @@ pub async fn verify_offline(
         None,
         &super::acme_http::Challenges::default(),
         &Arc::new(Semaphore::new(MAX_FILE_READS)),
-        &Arc::new(Semaphore::new(MAX_RESPONSES)),
+        &Arc::new(Semaphore::new(RESPONSE_BUDGET)),
     )?;
     let prebound = listeners
         .into_iter()
@@ -304,7 +306,7 @@ fn serve_process(
         None,
         &super::acme_http::Challenges::default(),
         &Arc::new(Semaphore::new(readers)),
-        &Arc::new(Semaphore::new(MAX_RESPONSES)),
+        &Arc::new(Semaphore::new(RESPONSE_BUDGET)),
     )?;
     let mut runtime = Builder::new_multi_thread();
     #[cfg(target_os = "macos")]

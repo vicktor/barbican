@@ -76,6 +76,14 @@ const MAX_HEAD_BYTES: usize = 8192;
 const MAX_HEADERS: usize = 64;
 const MAX_CONNECTIONS: usize = 512;
 const MAX_RESPONSES: usize = 32;
+// On arm64, five units admit one ordinary response and eight admit one
+// plaintext static response. All listeners and live generations share the pool.
+const DEFAULT_RESPONSE_UNITS: u32 = if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+    5
+} else {
+    1
+};
+const RESPONSE_BUDGET: usize = MAX_RESPONSES * DEFAULT_RESPONSE_UNITS as usize;
 // Fewer concurrent filesystem jobs reduce contention on warm macOS loopback
 // workloads. Keep the existing limit on platforms measured separately.
 const MAX_FILE_READS: usize = if cfg!(target_os = "macos") { 2 } else { 8 };
@@ -103,6 +111,23 @@ struct Site {
     routes: Routes,
     file_reads: Arc<Semaphore>,
     responses: Arc<Semaphore>,
+    response_units: u32,
+}
+
+fn response_units(routes: &Routes, encrypted: bool) -> u32 {
+    if cfg!(all(target_os = "linux", target_arch = "aarch64"))
+        && !encrypted
+        && !routes.has_gateway
+        && !routes.client.admission
+        && !routes.client.real_ip
+        && !routes.body_limits
+        && routes.rewrites == routing::RewriteMode::None
+        && !routes.listener().proxy_protocol
+    {
+        8
+    } else {
+        DEFAULT_RESPONSE_UNITS
+    }
 }
 
 /// Check and open static access and error log destinations in strict test mode.
@@ -457,7 +482,11 @@ async fn http_exchange(
         )
     });
     let send_response = async {
-        let admission = site.responses.acquire().await.map_err(io::Error::other)?;
+        let admission = site
+            .responses
+            .acquire_many(site.response_units)
+            .await
+            .map_err(io::Error::other)?;
         let (read, mut write) = stream.halves();
         let meter = access::Meter {
             inner: &mut write,
@@ -1158,7 +1187,7 @@ async fn initial_lookup(
     // Acquire the per-key gate first so other paths can use the disk permits.
     #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
     let turn = if let Some((_, key)) = &group
-        && site.responses.available_permits() <= MAX_RESPONSES - 3
+        && site.responses.available_permits() <= RESPONSE_BUDGET - 3 * site.response_units as usize
     {
         let path = key
             .as_deref()
@@ -1377,6 +1406,37 @@ mod concurrent_tests {
     };
 
     #[test]
+    fn static_and_gateway_responses_share_the_same_capacity() {
+        let root = support::TempDir::new();
+        let routes = |location| {
+            let text = format!(
+                "events {{}} http {{ server {{ listen 127.0.0.1:18081; root .; {location} }} }}"
+            );
+            let ast = barbican_config::parse(std::path::Path::new("local.conf"), text.as_bytes())
+                .unwrap();
+            let config = barbican_config::compile_static(&ast.directives, root.path()).unwrap();
+            Routes::open(config, None).unwrap()
+        };
+        let files = routes("");
+        let proxy = routes("location / { proxy_pass http://127.0.0.1:18082; }");
+        let ordinary = response_units(&proxy, false);
+        assert_eq!(ordinary, response_units(&files, true));
+        assert_eq!(RESPONSE_BUDGET / ordinary as usize, 32);
+        let static_cost = response_units(&files, false);
+        let static_count = if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+            20
+        } else {
+            32
+        };
+        let pool = Semaphore::new(RESPONSE_BUDGET);
+        let occupied = pool.try_acquire_many(static_count * static_cost).unwrap();
+        assert_eq!(pool.available_permits(), 0);
+        assert!(pool.try_acquire_many(ordinary).is_err());
+        drop(occupied);
+        assert_eq!(pool.available_permits(), RESPONSE_BUDGET);
+    }
+
+    #[test]
     fn queued_gets_survive_cancellation_and_keep_range_and_file_replacements_independent() {
         let root = support::TempDir::new();
         root.write("photo.jpg", b"first");
@@ -1392,7 +1452,8 @@ mod concurrent_tests {
             logs: Arc::new(access::Logs::open(&config).unwrap()),
             routes: Routes::open(config, None).unwrap(),
             file_reads: Arc::new(Semaphore::new(1)),
-            responses: Arc::new(Semaphore::new(MAX_RESPONSES)),
+            responses: Arc::new(Semaphore::new(RESPONSE_BUDGET)),
+            response_units: DEFAULT_RESPONSE_UNITS,
             pending: pending::PendingGets::default(),
         });
         let get = |range| {
