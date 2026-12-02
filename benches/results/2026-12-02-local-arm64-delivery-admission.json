@@ -1,0 +1,3736 @@
+{
+  "environment": "local four-CPU Debian 13 arm64 VM on Apple silicon, four Tokio workers, system page cache",
+  "request": "HTTP/1.1 GET, 1024 verified bytes, wrk two threads, five seconds per load",
+  "sampling": "Every 256th new batch on each submitting thread. In-memory atomic histograms use one-microsecond buckets capped at 2048. Each server wrote counts at shutdown. Group size is counted in receivers at the end of lookup. Every receiver of a sampled successful group reports its delay before cloning or taking the response.",
+  "stages": {
+    "queue": "group creation to the start of the worker lookup",
+    "lookup": "file lookup, representation and response policy through finish_response",
+    "resume": "immediately before publication to observation by a waiting HTTP task",
+    "size": "live receivers in the sampled group at publication"
+  },
+  "unit": "microseconds for queue, lookup and resume, count for size",
+  "order": [
+    [
+      "control",
+      "twenty_responses",
+      "file_deliveries"
+    ],
+    [
+      "control",
+      "file_deliveries",
+      "twenty_responses"
+    ],
+    [
+      "twenty_responses",
+      "control",
+      "file_deliveries"
+    ],
+    [
+      "twenty_responses",
+      "file_deliveries",
+      "control"
+    ],
+    [
+      "file_deliveries",
+      "control",
+      "twenty_responses"
+    ],
+    [
+      "file_deliveries",
+      "twenty_responses",
+      "control"
+    ]
+  ],
+  "statistic": "Median of six per-trial percentiles for each server and concurrency. The three servers ran in all six orders.",
+  "binaries": {
+    "control": {
+      "revision": "1a1258eee4b7441e9716c43489ab1908002a11d9",
+      "instrumented_elf_sha256": "7727104668b13090ba92446eb17e40ff0c176dde87dd06a887ee8fa640efe0f0",
+      "package_elf_sha256": "a4a69761065655815a2a0b85471150ce17314e44893724aa63acc8ba044a0857"
+    },
+    "twenty_responses": {
+      "revision": "f5291bd4edaa48766f92e091cc8fe0aab66302a8",
+      "instrumented_elf_sha256": "425ecd7533406e842b03dd05b05124c053d50cb6c746b6ca4ac00f9ba2b2a937",
+      "package_elf_sha256": "d90ea22c47c5cdf1ebd19bcac070b701c9dd6547b2141c5d7d2f97ba1fb2892d"
+    },
+    "file_deliveries": {
+      "revision": "1fd9cf0d17e547563ccc2b5cfb60db1132dfed74",
+      "instrumented_elf_sha256": "9ba06b9d97343dbe95ad0c4962ce96c8bd0fab285a36c43212b0f026e815b519",
+      "package_elf_sha256": "e6aa0ec2f0800fdff2132859d78f0ebd5cbe4cd063680d1622e7673cfb210e29"
+    }
+  },
+  "trials": [
+    {
+      "server": "control",
+      "round": 0,
+      "active": 32,
+      "workload": {
+        "requests": 1080180,
+        "seconds": 5.09967,
+        "p95_ms": 0.27,
+        "p99_ms": 0.547,
+        "per_second": 211813.70559271483,
+        "checked": 1080180,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 800,
+          "p50": 3,
+          "p95": 47,
+          "p99": 94
+        },
+        "lookup": {
+          "samples": 800,
+          "p50": 2,
+          "p95": 5,
+          "p99": 20
+        },
+        "resume": {
+          "samples": 4058,
+          "p50": 31,
+          "p95": 70,
+          "p99": 104
+        },
+        "size": {
+          "samples": 800,
+          "p50": 2,
+          "p95": 31,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 0,
+      "active": 128,
+      "workload": {
+        "requests": 1177735,
+        "seconds": 5.100039,
+        "p95_ms": 0.823,
+        "p99_ms": 1.32,
+        "per_second": 230926.66546275432,
+        "checked": 1177735,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 760,
+          "p50": 3,
+          "p95": 89,
+          "p99": 155
+        },
+        "lookup": {
+          "samples": 760,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 4146,
+          "p50": 62,
+          "p95": 167,
+          "p99": 276
+        },
+        "size": {
+          "samples": 760,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 0,
+      "active": 256,
+      "workload": {
+        "requests": 978156,
+        "seconds": 5.100151,
+        "p95_ms": 3.447,
+        "p99_ms": 100.778,
+        "per_second": 191789.6156407918,
+        "checked": 978156,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 574,
+          "p50": 3,
+          "p95": 162,
+          "p99": 277
+        },
+        "lookup": {
+          "samples": 574,
+          "p50": 2,
+          "p95": 5,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 4058,
+          "p50": 69,
+          "p95": 205,
+          "p99": 328
+        },
+        "size": {
+          "samples": 574,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 0,
+      "active": 32,
+      "workload": {
+        "requests": 984776,
+        "seconds": 5.098327,
+        "p95_ms": 0.306,
+        "p99_ms": 123.948,
+        "per_second": 193156.6963044936,
+        "checked": 984776,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 846,
+          "p50": 3,
+          "p95": 61,
+          "p99": 96
+        },
+        "lookup": {
+          "samples": 846,
+          "p50": 2,
+          "p95": 5,
+          "p99": 40
+        },
+        "resume": {
+          "samples": 3892,
+          "p50": 27,
+          "p95": 69,
+          "p99": 99
+        },
+        "size": {
+          "samples": 846,
+          "p50": 2,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 0,
+      "active": 128,
+      "workload": {
+        "requests": 1035596,
+        "seconds": 5.030705,
+        "p95_ms": 1.239,
+        "p99_ms": 161.502,
+        "per_second": 205855.04417372914,
+        "checked": 1035596,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 735,
+          "p50": 3,
+          "p95": 98,
+          "p99": 145
+        },
+        "lookup": {
+          "samples": 735,
+          "p50": 2,
+          "p95": 4,
+          "p99": 8
+        },
+        "resume": {
+          "samples": 4210,
+          "p50": 42,
+          "p95": 103,
+          "p99": 158
+        },
+        "size": {
+          "samples": 735,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 0,
+      "active": 256,
+      "workload": {
+        "requests": 997319,
+        "seconds": 5.032532,
+        "p95_ms": 2.194,
+        "p99_ms": 165.912,
+        "per_second": 198174.3980962267,
+        "checked": 997319,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 720,
+          "p50": 3,
+          "p95": 100,
+          "p99": 164
+        },
+        "lookup": {
+          "samples": 720,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 3671,
+          "p50": 43,
+          "p95": 117,
+          "p99": 201
+        },
+        "size": {
+          "samples": 720,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 0,
+      "active": 32,
+      "workload": {
+        "requests": 1006086,
+        "seconds": 5.037478,
+        "p95_ms": 0.349,
+        "p99_ms": 154.331,
+        "per_second": 199720.17743799576,
+        "checked": 1006086,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 779,
+          "p50": 3,
+          "p95": 57,
+          "p99": 83
+        },
+        "lookup": {
+          "samples": 779,
+          "p50": 2,
+          "p95": 4,
+          "p99": 13
+        },
+        "resume": {
+          "samples": 3918,
+          "p50": 29,
+          "p95": 74,
+          "p99": 96
+        },
+        "size": {
+          "samples": 779,
+          "p50": 2,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 0,
+      "active": 128,
+      "workload": {
+        "requests": 1112859,
+        "seconds": 5.081287,
+        "p95_ms": 1.185,
+        "p99_ms": 162.7,
+        "per_second": 219011.24656017264,
+        "checked": 1112859,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 420,
+          "p50": 4,
+          "p95": 107,
+          "p99": 156
+        },
+        "lookup": {
+          "samples": 420,
+          "p50": 2,
+          "p95": 5,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 4270,
+          "p50": 45,
+          "p95": 105,
+          "p99": 181
+        },
+        "size": {
+          "samples": 420,
+          "p50": 5,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 0,
+      "active": 256,
+      "workload": {
+        "requests": 1112542,
+        "seconds": 5.001786,
+        "p95_ms": 1.464,
+        "p99_ms": 2.022,
+        "per_second": 222428.94837963878,
+        "checked": 1112542,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 409,
+          "p50": 4,
+          "p95": 108,
+          "p99": 158
+        },
+        "lookup": {
+          "samples": 409,
+          "p50": 2,
+          "p95": 5,
+          "p99": 8
+        },
+        "resume": {
+          "samples": 4249,
+          "p50": 45,
+          "p95": 115,
+          "p99": 169
+        },
+        "size": {
+          "samples": 409,
+          "p50": 5,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 1,
+      "active": 32,
+      "workload": {
+        "requests": 1027015,
+        "seconds": 5.007914,
+        "p95_ms": 0.345,
+        "p99_ms": 156.383,
+        "per_second": 205078.40190546404,
+        "checked": 1027015,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 726,
+          "p50": 3,
+          "p95": 59,
+          "p99": 85
+        },
+        "lookup": {
+          "samples": 726,
+          "p50": 2,
+          "p95": 4,
+          "p99": 22
+        },
+        "resume": {
+          "samples": 4265,
+          "p50": 29,
+          "p95": 73,
+          "p99": 103
+        },
+        "size": {
+          "samples": 726,
+          "p50": 2,
+          "p95": 31,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 1,
+      "active": 128,
+      "workload": {
+        "requests": 1064580,
+        "seconds": 5.065713,
+        "p95_ms": 1.082,
+        "p99_ms": 157.111,
+        "per_second": 210154.02964992292,
+        "checked": 1064580,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 625,
+          "p50": 3,
+          "p95": 124,
+          "p99": 205
+        },
+        "lookup": {
+          "samples": 625,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 4417,
+          "p50": 65,
+          "p95": 169,
+          "p99": 224
+        },
+        "size": {
+          "samples": 625,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 1,
+      "active": 256,
+      "workload": {
+        "requests": 1196455,
+        "seconds": 5.099909,
+        "p95_ms": 1.443,
+        "p99_ms": 2.001,
+        "per_second": 234603.20566504225,
+        "checked": 1196455,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 614,
+          "p50": 3,
+          "p95": 112,
+          "p99": 219
+        },
+        "lookup": {
+          "samples": 614,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 3933,
+          "p50": 65,
+          "p95": 165,
+          "p99": 243
+        },
+        "size": {
+          "samples": 614,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 1,
+      "active": 32,
+      "workload": {
+        "requests": 950815,
+        "seconds": 5.009118,
+        "p95_ms": 29.31,
+        "p99_ms": 143.849,
+        "per_second": 189816.84999235393,
+        "checked": 950815,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 760,
+          "p50": 3,
+          "p95": 64,
+          "p99": 93
+        },
+        "lookup": {
+          "samples": 760,
+          "p50": 2,
+          "p95": 4,
+          "p99": 9
+        },
+        "resume": {
+          "samples": 3890,
+          "p50": 28,
+          "p95": 75,
+          "p99": 108
+        },
+        "size": {
+          "samples": 760,
+          "p50": 2,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 1,
+      "active": 128,
+      "workload": {
+        "requests": 998655,
+        "seconds": 5.00974,
+        "p95_ms": 1.228,
+        "p99_ms": 49.278,
+        "per_second": 199342.6804584669,
+        "checked": 998655,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 382,
+          "p50": 4,
+          "p95": 109,
+          "p99": 230
+        },
+        "lookup": {
+          "samples": 382,
+          "p50": 2,
+          "p95": 5,
+          "p99": 7
+        },
+        "resume": {
+          "samples": 3865,
+          "p50": 44,
+          "p95": 119,
+          "p99": 173
+        },
+        "size": {
+          "samples": 382,
+          "p50": 5,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 1,
+      "active": 256,
+      "workload": {
+        "requests": 962140,
+        "seconds": 5.000309,
+        "p95_ms": 1.86,
+        "p99_ms": 2.687,
+        "per_second": 192416.1086844833,
+        "checked": 962140,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 353,
+          "p50": 6,
+          "p95": 136,
+          "p99": 202
+        },
+        "lookup": {
+          "samples": 353,
+          "p50": 2,
+          "p95": 6,
+          "p99": 8
+        },
+        "resume": {
+          "samples": 3813,
+          "p50": 50,
+          "p95": 131,
+          "p99": 212
+        },
+        "size": {
+          "samples": 353,
+          "p50": 6,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 1,
+      "active": 32,
+      "workload": {
+        "requests": 892251,
+        "seconds": 5.074121,
+        "p95_ms": 0.45,
+        "p99_ms": 124.583,
+        "per_second": 175843.46136010552,
+        "checked": 892251,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 782,
+          "p50": 4,
+          "p95": 66,
+          "p99": 115
+        },
+        "lookup": {
+          "samples": 782,
+          "p50": 2,
+          "p95": 5,
+          "p99": 18
+        },
+        "resume": {
+          "samples": 3650,
+          "p50": 31,
+          "p95": 83,
+          "p99": 126
+        },
+        "size": {
+          "samples": 782,
+          "p50": 2,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 1,
+      "active": 128,
+      "workload": {
+        "requests": 998206,
+        "seconds": 5.038609,
+        "p95_ms": 1.28,
+        "p99_ms": 152.013,
+        "per_second": 198111.42321223972,
+        "checked": 998206,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 693,
+          "p50": 3,
+          "p95": 96,
+          "p99": 146
+        },
+        "lookup": {
+          "samples": 693,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 3567,
+          "p50": 43,
+          "p95": 124,
+          "p99": 216
+        },
+        "size": {
+          "samples": 693,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 1,
+      "active": 256,
+      "workload": {
+        "requests": 1001381,
+        "seconds": 5.014573,
+        "p95_ms": 2.541,
+        "p99_ms": 184.761,
+        "per_second": 199694.17136813045,
+        "checked": 1001381,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 755,
+          "p50": 3,
+          "p95": 90,
+          "p99": 138
+        },
+        "lookup": {
+          "samples": 755,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 3752,
+          "p50": 43,
+          "p95": 120,
+          "p99": 273
+        },
+        "size": {
+          "samples": 755,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 2,
+      "active": 32,
+      "workload": {
+        "requests": 986141,
+        "seconds": 5.011759,
+        "p95_ms": 0.411,
+        "p99_ms": 165.565,
+        "per_second": 196765.4470216944,
+        "checked": 986141,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 805,
+          "p50": 3,
+          "p95": 65,
+          "p99": 94
+        },
+        "lookup": {
+          "samples": 805,
+          "p50": 2,
+          "p95": 4,
+          "p99": 7
+        },
+        "resume": {
+          "samples": 4251,
+          "p50": 30,
+          "p95": 70,
+          "p99": 98
+        },
+        "size": {
+          "samples": 805,
+          "p50": 2,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 2,
+      "active": 128,
+      "workload": {
+        "requests": 1075038,
+        "seconds": 5.004097,
+        "p95_ms": 1.184,
+        "p99_ms": 119.407,
+        "per_second": 214831.56701398874,
+        "checked": 1075038,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 797,
+          "p50": 3,
+          "p95": 87,
+          "p99": 165
+        },
+        "lookup": {
+          "samples": 797,
+          "p50": 2,
+          "p95": 3,
+          "p99": 5
+        },
+        "resume": {
+          "samples": 4236,
+          "p50": 41,
+          "p95": 107,
+          "p99": 158
+        },
+        "size": {
+          "samples": 797,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 2,
+      "active": 256,
+      "workload": {
+        "requests": 960860,
+        "seconds": 5.012899,
+        "p95_ms": 88.427,
+        "p99_ms": 201.772,
+        "per_second": 191677.51035877643,
+        "checked": 960860,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 663,
+          "p50": 3,
+          "p95": 91,
+          "p99": 142
+        },
+        "lookup": {
+          "samples": 663,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 3737,
+          "p50": 43,
+          "p95": 106,
+          "p99": 152
+        },
+        "size": {
+          "samples": 663,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 2,
+      "active": 32,
+      "workload": {
+        "requests": 1048303,
+        "seconds": 5.065659,
+        "p95_ms": 0.347,
+        "p99_ms": 161.768,
+        "per_second": 206943.06505826785,
+        "checked": 1048303,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 738,
+          "p50": 3,
+          "p95": 60,
+          "p99": 102
+        },
+        "lookup": {
+          "samples": 738,
+          "p50": 2,
+          "p95": 4,
+          "p99": 31
+        },
+        "resume": {
+          "samples": 4291,
+          "p50": 29,
+          "p95": 67,
+          "p99": 87
+        },
+        "size": {
+          "samples": 738,
+          "p50": 2,
+          "p95": 31,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 2,
+      "active": 128,
+      "workload": {
+        "requests": 1159002,
+        "seconds": 5.0179,
+        "p95_ms": 1.113,
+        "p99_ms": 174.28,
+        "per_second": 230973.5148169553,
+        "checked": 1159002,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 637,
+          "p50": 3,
+          "p95": 133,
+          "p99": 197
+        },
+        "lookup": {
+          "samples": 637,
+          "p50": 2,
+          "p95": 4,
+          "p99": 5
+        },
+        "resume": {
+          "samples": 4590,
+          "p50": 61,
+          "p95": 151,
+          "p99": 196
+        },
+        "size": {
+          "samples": 637,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 2,
+      "active": 256,
+      "workload": {
+        "requests": 1072947,
+        "seconds": 5.075317,
+        "p95_ms": 2.568,
+        "p99_ms": 165.287,
+        "per_second": 211404.92308165185,
+        "checked": 1072947,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 583,
+          "p50": 3,
+          "p95": 137,
+          "p99": 238
+        },
+        "lookup": {
+          "samples": 583,
+          "p50": 2,
+          "p95": 4,
+          "p99": 8
+        },
+        "resume": {
+          "samples": 4263,
+          "p50": 66,
+          "p95": 185,
+          "p99": 383
+        },
+        "size": {
+          "samples": 583,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 2,
+      "active": 32,
+      "workload": {
+        "requests": 1015553,
+        "seconds": 5.028555,
+        "p95_ms": 0.383,
+        "p99_ms": 160.54,
+        "per_second": 201957.22230342514,
+        "checked": 1015553,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 841,
+          "p50": 3,
+          "p95": 67,
+          "p99": 107
+        },
+        "lookup": {
+          "samples": 841,
+          "p50": 2,
+          "p95": 5,
+          "p99": 33
+        },
+        "resume": {
+          "samples": 4033,
+          "p50": 27,
+          "p95": 63,
+          "p99": 97
+        },
+        "size": {
+          "samples": 841,
+          "p50": 2,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 2,
+      "active": 128,
+      "workload": {
+        "requests": 990147,
+        "seconds": 5.090515,
+        "p95_ms": 1.62,
+        "p99_ms": 153.841,
+        "per_second": 194508.21773435498,
+        "checked": 990147,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 381,
+          "p50": 4,
+          "p95": 124,
+          "p99": 245
+        },
+        "lookup": {
+          "samples": 381,
+          "p50": 2,
+          "p95": 5,
+          "p99": 9
+        },
+        "resume": {
+          "samples": 3704,
+          "p50": 47,
+          "p95": 127,
+          "p99": 177
+        },
+        "size": {
+          "samples": 381,
+          "p50": 5,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 2,
+      "active": 256,
+      "workload": {
+        "requests": 1082411,
+        "seconds": 5.001466,
+        "p95_ms": 1.722,
+        "p99_ms": 2.252,
+        "per_second": 216418.74602366585,
+        "checked": 1082411,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 404,
+          "p50": 5,
+          "p95": 112,
+          "p99": 184
+        },
+        "lookup": {
+          "samples": 404,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 3995,
+          "p50": 46,
+          "p95": 128,
+          "p99": 184
+        },
+        "size": {
+          "samples": 404,
+          "p50": 5,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 3,
+      "active": 32,
+      "workload": {
+        "requests": 1007832,
+        "seconds": 5.01072,
+        "p95_ms": 0.453,
+        "p99_ms": 158.444,
+        "per_second": 201135.16620365935,
+        "checked": 1007832,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 823,
+          "p50": 3,
+          "p95": 61,
+          "p99": 90
+        },
+        "lookup": {
+          "samples": 823,
+          "p50": 2,
+          "p95": 4,
+          "p99": 23
+        },
+        "resume": {
+          "samples": 3810,
+          "p50": 30,
+          "p95": 71,
+          "p99": 106
+        },
+        "size": {
+          "samples": 823,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 3,
+      "active": 128,
+      "workload": {
+        "requests": 1044455,
+        "seconds": 5.001121,
+        "p95_ms": 1.132,
+        "p99_ms": 141.064,
+        "per_second": 208844.1771354862,
+        "checked": 1044455,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 751,
+          "p50": 3,
+          "p95": 90,
+          "p99": 136
+        },
+        "lookup": {
+          "samples": 751,
+          "p50": 2,
+          "p95": 3,
+          "p99": 5
+        },
+        "resume": {
+          "samples": 4036,
+          "p50": 41,
+          "p95": 105,
+          "p99": 152
+        },
+        "size": {
+          "samples": 751,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 3,
+      "active": 256,
+      "workload": {
+        "requests": 1038797,
+        "seconds": 5.007108,
+        "p95_ms": 2.588,
+        "p99_ms": 174.534,
+        "per_second": 207464.46851156396,
+        "checked": 1038797,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 852,
+          "p50": 3,
+          "p95": 77,
+          "p99": 130
+        },
+        "lookup": {
+          "samples": 852,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 3704,
+          "p50": 43,
+          "p95": 107,
+          "p99": 191
+        },
+        "size": {
+          "samples": 852,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 3,
+      "active": 32,
+      "workload": {
+        "requests": 1051040,
+        "seconds": 5.099757,
+        "p95_ms": 0.315,
+        "p99_ms": 156.428,
+        "per_second": 206096.09438253628,
+        "checked": 1051040,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 829,
+          "p50": 3,
+          "p95": 58,
+          "p99": 91
+        },
+        "lookup": {
+          "samples": 829,
+          "p50": 2,
+          "p95": 4,
+          "p99": 21
+        },
+        "resume": {
+          "samples": 4251,
+          "p50": 27,
+          "p95": 71,
+          "p99": 101
+        },
+        "size": {
+          "samples": 829,
+          "p50": 2,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 3,
+      "active": 128,
+      "workload": {
+        "requests": 1128348,
+        "seconds": 5.004303,
+        "p95_ms": 1.134,
+        "p99_ms": 135.495,
+        "per_second": 225475.55573673296,
+        "checked": 1128348,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 410,
+          "p50": 4,
+          "p95": 112,
+          "p99": 166
+        },
+        "lookup": {
+          "samples": 410,
+          "p50": 2,
+          "p95": 4,
+          "p99": 5
+        },
+        "resume": {
+          "samples": 4230,
+          "p50": 44,
+          "p95": 117,
+          "p99": 172
+        },
+        "size": {
+          "samples": 410,
+          "p50": 5,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 3,
+      "active": 256,
+      "workload": {
+        "requests": 1074949,
+        "seconds": 5.016952,
+        "p95_ms": 2.383,
+        "p99_ms": 172.884,
+        "per_second": 214263.36149917322,
+        "checked": 1074949,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 409,
+          "p50": 4,
+          "p95": 107,
+          "p99": 176
+        },
+        "lookup": {
+          "samples": 409,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 4338,
+          "p50": 47,
+          "p95": 117,
+          "p99": 171
+        },
+        "size": {
+          "samples": 409,
+          "p50": 6,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 3,
+      "active": 32,
+      "workload": {
+        "requests": 1062954,
+        "seconds": 5.020841,
+        "p95_ms": 0.332,
+        "p99_ms": 156.306,
+        "per_second": 211708.35722541303,
+        "checked": 1062954,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 780,
+          "p50": 3,
+          "p95": 54,
+          "p99": 78
+        },
+        "lookup": {
+          "samples": 780,
+          "p50": 2,
+          "p95": 4,
+          "p99": 27
+        },
+        "resume": {
+          "samples": 4123,
+          "p50": 28,
+          "p95": 66,
+          "p99": 96
+        },
+        "size": {
+          "samples": 780,
+          "p50": 2,
+          "p95": 28,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 3,
+      "active": 128,
+      "workload": {
+        "requests": 1140130,
+        "seconds": 5.007589,
+        "p95_ms": 1.001,
+        "p99_ms": 144.839,
+        "per_second": 227680.426648433,
+        "checked": 1140130,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 624,
+          "p50": 3,
+          "p95": 136,
+          "p99": 219
+        },
+        "lookup": {
+          "samples": 624,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 4087,
+          "p50": 61,
+          "p95": 147,
+          "p99": 196
+        },
+        "size": {
+          "samples": 624,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 3,
+      "active": 256,
+      "workload": {
+        "requests": 1064457,
+        "seconds": 5.070044,
+        "p95_ms": 49.983,
+        "p99_ms": 189.079,
+        "per_second": 209950.24895247456,
+        "checked": 1064457,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 583,
+          "p50": 3,
+          "p95": 123,
+          "p99": 200
+        },
+        "lookup": {
+          "samples": 583,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 3999,
+          "p50": 59,
+          "p95": 175,
+          "p99": 249
+        },
+        "size": {
+          "samples": 583,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 4,
+      "active": 32,
+      "workload": {
+        "requests": 1101171,
+        "seconds": 5.09993,
+        "p95_ms": 0.228,
+        "p99_ms": 0.397,
+        "per_second": 215918.84594494433,
+        "checked": 1101171,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 850,
+          "p50": 3,
+          "p95": 58,
+          "p99": 83
+        },
+        "lookup": {
+          "samples": 850,
+          "p50": 2,
+          "p95": 4,
+          "p99": 18
+        },
+        "resume": {
+          "samples": 4128,
+          "p50": 27,
+          "p95": 68,
+          "p99": 91
+        },
+        "size": {
+          "samples": 850,
+          "p50": 2,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 4,
+      "active": 128,
+      "workload": {
+        "requests": 1005345,
+        "seconds": 5.005547,
+        "p95_ms": 1.273,
+        "p99_ms": 140.583,
+        "per_second": 200846.1812465251,
+        "checked": 1005345,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 377,
+          "p50": 5,
+          "p95": 116,
+          "p99": 161
+        },
+        "lookup": {
+          "samples": 377,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 3999,
+          "p50": 48,
+          "p95": 117,
+          "p99": 165
+        },
+        "size": {
+          "samples": 377,
+          "p50": 5,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 4,
+      "active": 256,
+      "workload": {
+        "requests": 1145710,
+        "seconds": 5.011481,
+        "p95_ms": 1.399,
+        "p99_ms": 2.308,
+        "per_second": 228617.04953086723,
+        "checked": 1145710,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 418,
+          "p50": 4,
+          "p95": 117,
+          "p99": 176
+        },
+        "lookup": {
+          "samples": 418,
+          "p50": 2,
+          "p95": 4,
+          "p99": 8
+        },
+        "resume": {
+          "samples": 4202,
+          "p50": 44,
+          "p95": 110,
+          "p99": 204
+        },
+        "size": {
+          "samples": 418,
+          "p50": 5,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 4,
+      "active": 32,
+      "workload": {
+        "requests": 1066290,
+        "seconds": 5.00913,
+        "p95_ms": 0.353,
+        "p99_ms": 162.447,
+        "per_second": 212869.3006570003,
+        "checked": 1066290,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 734,
+          "p50": 3,
+          "p95": 52,
+          "p99": 92
+        },
+        "lookup": {
+          "samples": 734,
+          "p50": 2,
+          "p95": 5,
+          "p99": 46
+        },
+        "resume": {
+          "samples": 4289,
+          "p50": 28,
+          "p95": 68,
+          "p99": 121
+        },
+        "size": {
+          "samples": 734,
+          "p50": 2,
+          "p95": 30,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 4,
+      "active": 128,
+      "workload": {
+        "requests": 1184168,
+        "seconds": 5.02209,
+        "p95_ms": 1.066,
+        "p99_ms": 162.288,
+        "per_second": 235791.87151166148,
+        "checked": 1184168,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 639,
+          "p50": 3,
+          "p95": 129,
+          "p99": 182
+        },
+        "lookup": {
+          "samples": 639,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 4638,
+          "p50": 58,
+          "p95": 129,
+          "p99": 194
+        },
+        "size": {
+          "samples": 639,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 4,
+      "active": 256,
+      "workload": {
+        "requests": 987693,
+        "seconds": 5.03263,
+        "p95_ms": 2.764,
+        "p99_ms": 155.094,
+        "per_second": 196257.8214571705,
+        "checked": 987693,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 538,
+          "p50": 4,
+          "p95": 136,
+          "p99": 255
+        },
+        "lookup": {
+          "samples": 538,
+          "p50": 2,
+          "p95": 17,
+          "p99": 95
+        },
+        "resume": {
+          "samples": 4102,
+          "p50": 65,
+          "p95": 216,
+          "p99": 372
+        },
+        "size": {
+          "samples": 538,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 4,
+      "active": 32,
+      "workload": {
+        "requests": 1005364,
+        "seconds": 5.010231,
+        "p95_ms": 6.151,
+        "p99_ms": 150.262,
+        "per_second": 200662.2049961369,
+        "checked": 1005364,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 900,
+          "p50": 3,
+          "p95": 56,
+          "p99": 84
+        },
+        "lookup": {
+          "samples": 900,
+          "p50": 2,
+          "p95": 4,
+          "p99": 9
+        },
+        "resume": {
+          "samples": 3683,
+          "p50": 28,
+          "p95": 69,
+          "p99": 94
+        },
+        "size": {
+          "samples": 900,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 4,
+      "active": 128,
+      "workload": {
+        "requests": 1124851,
+        "seconds": 5.004005,
+        "p95_ms": 0.753,
+        "p99_ms": 1.03,
+        "per_second": 224790.1430953806,
+        "checked": 1124851,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 813,
+          "p50": 3,
+          "p95": 83,
+          "p99": 131
+        },
+        "lookup": {
+          "samples": 813,
+          "p50": 2,
+          "p95": 4,
+          "p99": 5
+        },
+        "resume": {
+          "samples": 4718,
+          "p50": 39,
+          "p95": 107,
+          "p99": 156
+        },
+        "size": {
+          "samples": 813,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 4,
+      "active": 256,
+      "workload": {
+        "requests": 1029242,
+        "seconds": 5.033,
+        "p95_ms": 2.573,
+        "p99_ms": 170.606,
+        "per_second": 204498.7085237433,
+        "checked": 1029242,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 806,
+          "p50": 3,
+          "p95": 83,
+          "p99": 131
+        },
+        "lookup": {
+          "samples": 806,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 4101,
+          "p50": 42,
+          "p95": 121,
+          "p99": 205
+        },
+        "size": {
+          "samples": 806,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 5,
+      "active": 32,
+      "workload": {
+        "requests": 1030594,
+        "seconds": 5.014601,
+        "p95_ms": 0.307,
+        "p99_ms": 56.123,
+        "per_second": 205518.64445446408,
+        "checked": 1030594,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 795,
+          "p50": 3,
+          "p95": 60,
+          "p99": 104
+        },
+        "lookup": {
+          "samples": 795,
+          "p50": 2,
+          "p95": 4,
+          "p99": 15
+        },
+        "resume": {
+          "samples": 3704,
+          "p50": 26,
+          "p95": 64,
+          "p99": 100
+        },
+        "size": {
+          "samples": 795,
+          "p50": 2,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 5,
+      "active": 128,
+      "workload": {
+        "requests": 1123064,
+        "seconds": 5.046222,
+        "p95_ms": 1.117,
+        "p99_ms": 145.475,
+        "per_second": 222555.40877908265,
+        "checked": 1123064,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 434,
+          "p50": 4,
+          "p95": 106,
+          "p99": 146
+        },
+        "lookup": {
+          "samples": 434,
+          "p50": 2,
+          "p95": 4,
+          "p99": 5
+        },
+        "resume": {
+          "samples": 4334,
+          "p50": 44,
+          "p95": 104,
+          "p99": 182
+        },
+        "size": {
+          "samples": 434,
+          "p50": 5,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "file_deliveries",
+      "round": 5,
+      "active": 256,
+      "workload": {
+        "requests": 1179856,
+        "seconds": 5.003075,
+        "p95_ms": 1.337,
+        "p99_ms": 1.806,
+        "per_second": 235826.166907352,
+        "checked": 1179856,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 417,
+          "p50": 4,
+          "p95": 104,
+          "p99": 151
+        },
+        "lookup": {
+          "samples": 417,
+          "p50": 2,
+          "p95": 4,
+          "p99": 5
+        },
+        "resume": {
+          "samples": 4549,
+          "p50": 43,
+          "p95": 97,
+          "p99": 137
+        },
+        "size": {
+          "samples": 417,
+          "p50": 6,
+          "p95": 24,
+          "p99": 24
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 5,
+      "active": 32,
+      "workload": {
+        "requests": 1065863,
+        "seconds": 5.092397,
+        "p95_ms": 0.332,
+        "p99_ms": 157.624,
+        "per_second": 209304.77337096853,
+        "checked": 1065863,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 902,
+          "p50": 3,
+          "p95": 60,
+          "p99": 75
+        },
+        "lookup": {
+          "samples": 902,
+          "p50": 2,
+          "p95": 4,
+          "p99": 13
+        },
+        "resume": {
+          "samples": 4112,
+          "p50": 27,
+          "p95": 63,
+          "p99": 90
+        },
+        "size": {
+          "samples": 902,
+          "p50": 2,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 5,
+      "active": 128,
+      "workload": {
+        "requests": 976063,
+        "seconds": 5.030584,
+        "p95_ms": 1.285,
+        "p99_ms": 165.11,
+        "per_second": 194025.78308999512,
+        "checked": 976063,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 700,
+          "p50": 3,
+          "p95": 99,
+          "p99": 166
+        },
+        "lookup": {
+          "samples": 700,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 3758,
+          "p50": 45,
+          "p95": 111,
+          "p99": 178
+        },
+        "size": {
+          "samples": 700,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "twenty_responses",
+      "round": 5,
+      "active": 256,
+      "workload": {
+        "requests": 995141,
+        "seconds": 5.000979,
+        "p95_ms": 7.909,
+        "p99_ms": 52.043,
+        "per_second": 198989.23790721776,
+        "checked": 995141,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 765,
+          "p50": 3,
+          "p95": 84,
+          "p99": 132
+        },
+        "lookup": {
+          "samples": 765,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 4087,
+          "p50": 45,
+          "p95": 125,
+          "p99": 206
+        },
+        "size": {
+          "samples": 765,
+          "p50": 1,
+          "p95": 20,
+          "p99": 20
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 5,
+      "active": 32,
+      "workload": {
+        "requests": 1076300,
+        "seconds": 5.095356,
+        "p95_ms": 0.319,
+        "p99_ms": 162.796,
+        "per_second": 211231.56066033462,
+        "checked": 1076300,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 734,
+          "p50": 3,
+          "p95": 61,
+          "p99": 92
+        },
+        "lookup": {
+          "samples": 734,
+          "p50": 2,
+          "p95": 4,
+          "p99": 42
+        },
+        "resume": {
+          "samples": 4677,
+          "p50": 27,
+          "p95": 62,
+          "p99": 92
+        },
+        "size": {
+          "samples": 734,
+          "p50": 2,
+          "p95": 31,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 5,
+      "active": 128,
+      "workload": {
+        "requests": 1235990,
+        "seconds": 5.099774,
+        "p95_ms": 0.721,
+        "p99_ms": 0.995,
+        "per_second": 242361.72034290148,
+        "checked": 1235990,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 709,
+          "p50": 3,
+          "p95": 113,
+          "p99": 202
+        },
+        "lookup": {
+          "samples": 709,
+          "p50": 2,
+          "p95": 4,
+          "p99": 6
+        },
+        "resume": {
+          "samples": 4502,
+          "p50": 57,
+          "p95": 136,
+          "p99": 195
+        },
+        "size": {
+          "samples": 709,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    },
+    {
+      "server": "control",
+      "round": 5,
+      "active": 256,
+      "workload": {
+        "requests": 1094413,
+        "seconds": 5.013698,
+        "p95_ms": 2.12,
+        "p99_ms": 102.049,
+        "per_second": 218284.58754396456,
+        "checked": 1094413,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "histograms": {
+        "queue": {
+          "samples": 582,
+          "p50": 3,
+          "p95": 144,
+          "p99": 211
+        },
+        "lookup": {
+          "samples": 582,
+          "p50": 2,
+          "p95": 4,
+          "p99": 8
+        },
+        "resume": {
+          "samples": 4860,
+          "p50": 61,
+          "p95": 160,
+          "p99": 217
+        },
+        "size": {
+          "samples": 582,
+          "p50": 1,
+          "p95": 32,
+          "p99": 32
+        }
+      }
+    }
+  ],
+  "summary": [
+    {
+      "active": 32,
+      "control": {
+        "p50": 28.5,
+        "p95": 67.5,
+        "p99": 99.5,
+        "samples": 25703
+      },
+      "twenty_responses": {
+        "p50": 29.0,
+        "p95": 69.5,
+        "p99": 98.5,
+        "samples": 23398
+      },
+      "file_deliveries": {
+        "p50": 27.0,
+        "p95": 69.5,
+        "p99": 98.5,
+        "samples": 23924
+      }
+    },
+    {
+      "active": 128,
+      "control": {
+        "p50": 61.0,
+        "p95": 149.0,
+        "p99": 196.0,
+        "samples": 26380
+      },
+      "twenty_responses": {
+        "p50": 41.5,
+        "p95": 107.0,
+        "p99": 158.0,
+        "samples": 24525
+      },
+      "file_deliveries": {
+        "p50": 44.5,
+        "p95": 117.0,
+        "p99": 175.0,
+        "samples": 24402
+      }
+    },
+    {
+      "active": 256,
+      "control": {
+        "p50": 65.0,
+        "p95": 180.0,
+        "p99": 288.5,
+        "samples": 25215
+      },
+      "twenty_responses": {
+        "p50": 43.0,
+        "p95": 118.5,
+        "p99": 203.0,
+        "samples": 23052
+      },
+      "file_deliveries": {
+        "p50": 45.5,
+        "p95": 116.0,
+        "p99": 177.5,
+        "samples": 25146
+      }
+    }
+  ],
+  "slow_downloads": {
+    "configuration": "Isolated Linux arm64 VM. Each client opened a GET over loopback, read the first byte of a 1 MiB body, and paused. Socket receive buffer was 8 KiB and listener send buffer was 32 KiB. A separate client issued a verified 1 KiB GET with a one-second deadline.",
+    "results": [
+      {
+        "server": "control",
+        "downloads": 20,
+        "verified_bytes_each": 1048576,
+        "served_1KiB_within_one_second_while_downloads_paused": true,
+        "served_1KiB_after_drain": true
+      },
+      {
+        "server": "twenty_responses",
+        "downloads": 20,
+        "verified_bytes_each": 1048576,
+        "served_1KiB_within_one_second_while_downloads_paused": false,
+        "served_1KiB_after_drain": true
+      },
+      {
+        "server": "file_deliveries",
+        "downloads": 20,
+        "verified_bytes_each": 1048576,
+        "served_1KiB_within_one_second_while_downloads_paused": true,
+        "served_1KiB_after_drain": true
+      },
+      {
+        "server": "nginx",
+        "downloads": 20,
+        "verified_bytes_each": 1048576,
+        "served_1KiB_within_one_second_while_downloads_paused": true,
+        "served_1KiB_after_drain": true
+      }
+    ]
+  },
+  "file_delivery_package_throughput": {
+    "environment": "Local Debian arm64 VM, cpuset 0-3, four Tokio workers, nginx worker_processes auto, wrk two threads, 3 seconds per trial after warmup, six server orders.",
+    "sha256": {
+      "control": "a4a69761065655815a2a0b85471150ce17314e44893724aa63acc8ba044a0857",
+      "barbican": "e6aa0ec2f0800fdff2132859d78f0ebd5cbe4cd063680d1622e7673cfb210e29",
+      "nginx": "dd342ab61148739b64be6641dafc8d097b323cfa4906734500e284ce2edd765a"
+    },
+    "trials": [
+      {
+        "active": 32,
+        "round": 0,
+        "server": "control",
+        "requests": 640258,
+        "seconds": 3.099651,
+        "p95_ms": 0.237,
+        "p99_ms": 0.352,
+        "per_second": 206558.09315306786,
+        "checked": 640258,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 0,
+        "server": "barbican",
+        "requests": 653222,
+        "seconds": 3.099512,
+        "p95_ms": 0.238,
+        "p99_ms": 0.327,
+        "per_second": 210749.95031475922,
+        "checked": 653222,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 0,
+        "server": "nginx",
+        "requests": 808458,
+        "seconds": 3.001449,
+        "p95_ms": 2.517,
+        "p99_ms": 4.432,
+        "per_second": 269355.9010997688,
+        "checked": 808458,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 1,
+        "server": "control",
+        "requests": 592986,
+        "seconds": 3.10003,
+        "p95_ms": 1.625,
+        "p99_ms": 20.196,
+        "per_second": 191283.95531656145,
+        "checked": 592986,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 1,
+        "server": "nginx",
+        "requests": 876890,
+        "seconds": 3.004482,
+        "p95_ms": 3.756,
+        "p99_ms": 6.324,
+        "per_second": 291860.62689009286,
+        "checked": 876890,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 1,
+        "server": "barbican",
+        "requests": 659369,
+        "seconds": 3.099062,
+        "p95_ms": 0.234,
+        "p99_ms": 0.34,
+        "per_second": 212764.05570459706,
+        "checked": 659369,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 2,
+        "server": "barbican",
+        "requests": 573844,
+        "seconds": 3.02335,
+        "p95_ms": 51.324,
+        "p99_ms": 182.119,
+        "per_second": 189804.02533613375,
+        "checked": 573844,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 2,
+        "server": "control",
+        "requests": 587853,
+        "seconds": 3.098091,
+        "p95_ms": 37.51,
+        "p99_ms": 175.199,
+        "per_second": 189746.84733276072,
+        "checked": 587853,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 2,
+        "server": "nginx",
+        "requests": 805358,
+        "seconds": 3.00223,
+        "p95_ms": 3.021,
+        "p99_ms": 5.595,
+        "per_second": 268253.26507296244,
+        "checked": 805358,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 3,
+        "server": "barbican",
+        "requests": 630861,
+        "seconds": 3.10005,
+        "p95_ms": 0.25,
+        "p99_ms": 0.352,
+        "per_second": 203500.26612473992,
+        "checked": 630861,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 3,
+        "server": "nginx",
+        "requests": 791334,
+        "seconds": 3.070714,
+        "p95_ms": 3.921,
+        "p99_ms": 24.921,
+        "per_second": 257703.58294520428,
+        "checked": 791334,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 3,
+        "server": "control",
+        "requests": 644891,
+        "seconds": 3.100188,
+        "p95_ms": 0.238,
+        "p99_ms": 0.354,
+        "per_second": 208016.73962998373,
+        "checked": 644891,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 4,
+        "server": "nginx",
+        "requests": 854216,
+        "seconds": 3.011479,
+        "p95_ms": 2.854,
+        "p99_ms": 4.83,
+        "per_second": 283653.31453415414,
+        "checked": 854216,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 4,
+        "server": "control",
+        "requests": 592849,
+        "seconds": 3.005227,
+        "p95_ms": 20.366,
+        "p99_ms": 134.544,
+        "per_second": 197272.61867406356,
+        "checked": 592849,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 4,
+        "server": "barbican",
+        "requests": 548259,
+        "seconds": 3.015267,
+        "p95_ms": 49.695,
+        "p99_ms": 180.023,
+        "per_second": 181827.67894186484,
+        "checked": 548259,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 5,
+        "server": "nginx",
+        "requests": 848611,
+        "seconds": 3.007825,
+        "p95_ms": 2.996,
+        "p99_ms": 5.377,
+        "per_second": 282134.432688072,
+        "checked": 848611,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 5,
+        "server": "barbican",
+        "requests": 579986,
+        "seconds": 3.105463,
+        "p95_ms": 0.275,
+        "p99_ms": 0.441,
+        "per_second": 186763.13322683284,
+        "checked": 579986,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 32,
+        "round": 5,
+        "server": "control",
+        "requests": 617151,
+        "seconds": 3.099849,
+        "p95_ms": 0.263,
+        "p99_ms": 0.435,
+        "per_second": 199090.66538402354,
+        "checked": 617151,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 0,
+        "server": "control",
+        "requests": 530773,
+        "seconds": 3.014197,
+        "p95_ms": 67.807,
+        "p99_ms": 198.695,
+        "per_second": 176091.0119676982,
+        "checked": 530773,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 0,
+        "server": "barbican",
+        "requests": 536321,
+        "seconds": 3.005803,
+        "p95_ms": 62.92,
+        "p99_ms": 193.788,
+        "per_second": 178428.52642039416,
+        "checked": 536321,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 0,
+        "server": "nginx",
+        "requests": 837855,
+        "seconds": 3.023612,
+        "p95_ms": 3.999,
+        "p99_ms": 6.549,
+        "per_second": 277104.0067310224,
+        "checked": 837855,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 1,
+        "server": "control",
+        "requests": 643118,
+        "seconds": 3.099853,
+        "p95_ms": 0.914,
+        "p99_ms": 1.294,
+        "per_second": 207467.2573183309,
+        "checked": 643118,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 1,
+        "server": "nginx",
+        "requests": 754201,
+        "seconds": 3.02711,
+        "p95_ms": 7.95,
+        "p99_ms": 174.278,
+        "per_second": 249148.85815183457,
+        "checked": 754201,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 1,
+        "server": "barbican",
+        "requests": 572641,
+        "seconds": 3.003308,
+        "p95_ms": 14.687,
+        "p99_ms": 115.713,
+        "per_second": 190670.0877832044,
+        "checked": 572641,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 2,
+        "server": "barbican",
+        "requests": 673739,
+        "seconds": 3.099657,
+        "p95_ms": 0.842,
+        "p99_ms": 1.276,
+        "per_second": 217359.21103528552,
+        "checked": 673739,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 2,
+        "server": "control",
+        "requests": 656889,
+        "seconds": 3.099542,
+        "p95_ms": 0.859,
+        "p99_ms": 1.144,
+        "per_second": 211930.98851378687,
+        "checked": 656889,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 2,
+        "server": "nginx",
+        "requests": 800324,
+        "seconds": 3.054562,
+        "p95_ms": 5.011,
+        "p99_ms": 57.068,
+        "per_second": 262009.41411567354,
+        "checked": 800324,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 3,
+        "server": "barbican",
+        "requests": 652103,
+        "seconds": 3.001016,
+        "p95_ms": 0.877,
+        "p99_ms": 1.349,
+        "per_second": 217294.0764061238,
+        "checked": 652103,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 3,
+        "server": "nginx",
+        "requests": 926266,
+        "seconds": 3.168779,
+        "p95_ms": 4.971,
+        "p99_ms": 7.406,
+        "per_second": 292310.06643252814,
+        "checked": 926266,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 3,
+        "server": "control",
+        "requests": 684291,
+        "seconds": 3.001018,
+        "p95_ms": 0.774,
+        "p99_ms": 1.08,
+        "per_second": 228019.6253404678,
+        "checked": 684291,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 4,
+        "server": "nginx",
+        "requests": 819082,
+        "seconds": 3.03886,
+        "p95_ms": 7.86,
+        "p99_ms": 146.562,
+        "per_second": 269535.9444002027,
+        "checked": 819082,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 4,
+        "server": "control",
+        "requests": 603117,
+        "seconds": 3.008371,
+        "p95_ms": 44.56,
+        "p99_ms": 175.907,
+        "per_second": 200479.59510313056,
+        "checked": 603117,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 4,
+        "server": "barbican",
+        "requests": 632329,
+        "seconds": 3.030154,
+        "p95_ms": 50.431,
+        "p99_ms": 181.263,
+        "per_second": 208678.83282499833,
+        "checked": 632329,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 5,
+        "server": "nginx",
+        "requests": 836592,
+        "seconds": 3.00912,
+        "p95_ms": 4.519,
+        "p99_ms": 7.308,
+        "per_second": 278018.8227787526,
+        "checked": 836592,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 5,
+        "server": "barbican",
+        "requests": 613148,
+        "seconds": 3.00063,
+        "p95_ms": 0.893,
+        "p99_ms": 1.234,
+        "per_second": 204339.75531804987,
+        "checked": 613148,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 128,
+        "round": 5,
+        "server": "control",
+        "requests": 566211,
+        "seconds": 3.014363,
+        "p95_ms": 37.903,
+        "p99_ms": 165.222,
+        "per_second": 187837.69572543187,
+        "checked": 566211,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 0,
+        "server": "control",
+        "requests": 633986,
+        "seconds": 3.100048,
+        "p95_ms": 1.771,
+        "p99_ms": 2.234,
+        "per_second": 204508.44632083116,
+        "checked": 633986,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 0,
+        "server": "barbican",
+        "requests": 502714,
+        "seconds": 3.012566,
+        "p95_ms": 42.995,
+        "p99_ms": 173.008,
+        "per_second": 166872.36063873788,
+        "checked": 502714,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 0,
+        "server": "nginx",
+        "requests": 750185,
+        "seconds": 3.017914,
+        "p95_ms": 7.563,
+        "p99_ms": 72.235,
+        "per_second": 248577.32857861422,
+        "checked": 750185,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 1,
+        "server": "control",
+        "requests": 572369,
+        "seconds": 3.000906,
+        "p95_ms": 1.846,
+        "p99_ms": 2.48,
+        "per_second": 190732.06558286064,
+        "checked": 572369,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 1,
+        "server": "nginx",
+        "requests": 830366,
+        "seconds": 3.01756,
+        "p95_ms": 5.03,
+        "p99_ms": 7.672,
+        "per_second": 275177.95835045533,
+        "checked": 830366,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 1,
+        "server": "barbican",
+        "requests": 595138,
+        "seconds": 3.086555,
+        "p95_ms": 44.133,
+        "p99_ms": 177.982,
+        "per_second": 192816.26279136448,
+        "checked": 595138,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 2,
+        "server": "barbican",
+        "requests": 510629,
+        "seconds": 3.014572,
+        "p95_ms": 46.155,
+        "p99_ms": 179.347,
+        "per_second": 169386.8980405842,
+        "checked": 510629,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 2,
+        "server": "control",
+        "requests": 561885,
+        "seconds": 3.002394,
+        "p95_ms": 2.726,
+        "p99_ms": 4.26,
+        "per_second": 187145.65776510345,
+        "checked": 561885,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 2,
+        "server": "nginx",
+        "requests": 853153,
+        "seconds": 3.015195,
+        "p95_ms": 5.254,
+        "p99_ms": 7.774,
+        "per_second": 282951.18557837885,
+        "checked": 853153,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 3,
+        "server": "barbican",
+        "requests": 587174,
+        "seconds": 3.025871,
+        "p95_ms": 62.644,
+        "p99_ms": 194.492,
+        "per_second": 194051.23351259853,
+        "checked": 587174,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 3,
+        "server": "nginx",
+        "requests": 834120,
+        "seconds": 3.013309,
+        "p95_ms": 6.285,
+        "p99_ms": 23.737,
+        "per_second": 276811.9698311723,
+        "checked": 834120,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 3,
+        "server": "control",
+        "requests": 632263,
+        "seconds": 3.016575,
+        "p95_ms": 26.368,
+        "p99_ms": 126.043,
+        "per_second": 209596.31370014005,
+        "checked": 632263,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 4,
+        "server": "nginx",
+        "requests": 865940,
+        "seconds": 3.013012,
+        "p95_ms": 5.396,
+        "p99_ms": 7.817,
+        "per_second": 287400.11656110233,
+        "checked": 865940,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 4,
+        "server": "control",
+        "requests": 588781,
+        "seconds": 3.010513,
+        "p95_ms": 13.862,
+        "p99_ms": 80.535,
+        "per_second": 195574.97343476012,
+        "checked": 588781,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 4,
+        "server": "barbican",
+        "requests": 545210,
+        "seconds": 3.040924,
+        "p95_ms": 42.786,
+        "p99_ms": 173.63,
+        "per_second": 179290.8997396844,
+        "checked": 545210,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 5,
+        "server": "nginx",
+        "requests": 792417,
+        "seconds": 3.057512,
+        "p95_ms": 8.319,
+        "p99_ms": 163.807,
+        "per_second": 259170.5281941657,
+        "checked": 792417,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 5,
+        "server": "barbican",
+        "requests": 599737,
+        "seconds": 3.001514,
+        "p95_ms": 1.74,
+        "p99_ms": 2.227,
+        "per_second": 199811.49513212332,
+        "checked": 599737,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      {
+        "active": 256,
+        "round": 5,
+        "server": "control",
+        "requests": 565963,
+        "seconds": 3.006026,
+        "p95_ms": 14.58,
+        "p99_ms": 60.87,
+        "per_second": 188276.1493080898,
+        "checked": 565963,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      }
+    ]
+  }
+}

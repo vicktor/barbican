@@ -1376,3 +1376,39 @@ The extracted arm64 package matched nginx on 112 range and conditional responses
 On that same VM, six server orders with the uninstrumented packages produced 209,936, 228,028 and 226,316 requests/s at 32, 128 and 256 clients. The changes from the previous package were −1.3%, −1.2% and +1.3%. Median per-trial HTTP p99 increased at all three loads in these short VM runs. The local report includes all 54 trials.
 
 On the native arm64 runner the candidate delivered 89,990, 99,551 and 97,269 GETs/s, against 90,060, 103,174 and 102,173 for the preceding package. nginx 1.28.0 with four workers delivered 163,279, 173,854 and 174,245. The candidate lost all six paired rounds at both 128 and 256 clients and used more server CPU per request. Grouped polling was rejected for the release. Both package builds were reproducible and passed installation and memory checks. The proxy p99 exceeded the release threshold for both the candidate and the control on both hosts. [Native package run](https://github.com/vicktor/barbican/actions/runs/46955440023) · [arm64 static](../benches/results/2026-12-02-debian13-5c61afc-arm64.json) · [arm64 resources](../benches/results/2026-12-02-debian13-5c61afc-arm64-resources.json) · [amd64 static](../benches/results/2026-12-02-debian13-5c61afc-amd64.json) · [amd64 resources](../benches/results/2026-12-02-debian13-5c61afc-amd64-resources.json)
+
+## Arm64 static delivery admission and keep-alive
+
+Three candidates retained one Tokio task per connection. Each native Debian run compared the candidate with the same previous package (`1a1258e`) and nginx 1.28.0 in all six server orders. The hosts differed between runs. Relative throughput below uses the control from the same runner.
+
+- `f1e65ef` reuses a ready socket’s request buffer, frees it when the socket waits, and passes a complete, validated head to Hyper with the header deadline and count already enforced by Barbican. The arm64 package gained 0.9%, 1.5% and 0.9% at 32, 128 and 256 clients and used less server CPU per request at every load. Four local paired rounds measured median publication-to-observation delays of 27, 61 and 64 µs versus 27, 59 and 64 µs for the control. The extracted package passed the header-count boundary, plaintext and TLS header deadlines, 112 range and conditional responses, and the static reload and shutdown suite. [Native package run](https://github.com/vicktor/barbican/actions/runs/46959497126) · [Local timing trials](../benches/results/2026-12-02-local-arm64-keepalive.json)
+- `f5291bd` admits up to twenty responses on a plaintext static-only listener. Its slot covers the file read and socket write. When twenty clients paused 1 MiB downloads with 8 KiB receive buffers and a 32 KiB server send buffer, another client could not fetch 1 KiB within one second. It succeeded after the downloads drained. [Native package run](https://github.com/vicktor/barbican/actions/runs/46960960035)
+- `1fd9cf0` limits only the number of eligible plaintext static GETs awaiting the coalesced reader to 24 per listener and generation. A slot is released on completion, fallback or cancellation, before any socket write. The process can still admit 32 responses, open eight files concurrently and serve up to 512 connections. The small GET completed while all twenty downloads were paused, as it did with the control and nginx. All downloads subsequently returned their full, verified bodies. [Native package run](https://github.com/vicktor/barbican/actions/runs/46961325907)
+
+In a separate four-CPU arm64 VM, the two admission candidates and the previous instrumented binary ran in all six server orders. The delay starts immediately before the file worker publishes and ends when the receiving HTTP task observes the result. A request can also wait for admission before this interval. Client throughput and HTTP p99 come from the uninstrumented package runs.
+
+| Connections | Control resume p50 | Twenty responses p50 | File delivery limit p50 | Control resume p99 | File delivery limit p99 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 | 28.5 µs | 29 µs | 27 µs | 99.5 µs | 98.5 µs |
+| 128 | 61 µs | 41.5 µs | 44.5 µs | 196 µs | 175 µs |
+| 256 | 65 µs | 43 µs | 45.5 µs | 288.5 µs | 177.5 µs |
+
+Each cell is the median of six per-trial percentiles. The earlier 58 µs observation was a single 256-client trial. [Local trials, sample counts, binary hashes and download checks](../benches/results/2026-12-02-local-arm64-delivery-admission.json)
+
+| arm64 candidate, GETs/s relative to its paired control | 32 clients | 128 clients | 256 clients |
+| --- | ---: | ---: | ---: |
+| [Keep-alive buffer and header setup](../benches/results/2026-12-02-debian13-f1e65ef-arm64.json) | +0.9% | +1.5% | +0.9% |
+| [Limit twenty whole responses](../benches/results/2026-12-02-debian13-f5291bd-arm64.json) | −2.8% | −5.5% | −5.5% |
+| [Limit 24 pending file deliveries](../benches/results/2026-12-02-debian13-1fd9cf0-arm64.json) | −1.2% | −4.3% | −7.7% |
+
+The file delivery limit also reduced native HTTP p99 from 2.125 to 2.023 ms at 128 clients and from 3.970 to 3.615 ms at 256. At both loads it lost throughput in every paired round. The release keeps the keep-alive change, which increased throughput in 17 of 18 arm64 trials. Reducing the publication-to-observation delay while sustaining throughput remains open.
+
+| Connections | Previous package GET/s | Selected package GET/s | nginx GET/s | Selected / nginx | HTTP p99, selected / nginx |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 | 97,753 | 98,658 | 171,421 | 57.6% | 0.594 / 1.261 ms |
+| 128 | 111,452 | 113,084 | 183,840 | 61.5% | 1.968 / 2.052 ms |
+| 256 | 113,446 | 114,453 | 184,727 | 62.0% | 3.749 / 4.064 ms |
+
+The runner used four nginx workers. All measured 1 KiB responses passed body and status checks. With the selected arm64 package, gallery throughput reached 106.6%, 105.8% and 99.7% of nginx, or −0.5%, −2.3% and +0.3% versus the paired package control. Size, startup, idle memory, incremental memory and proxy p99 passed on both architectures. Both package jobs failed the final 90% static throughput gate. On the local static-only VM, 400 idle connections reused their sockets with median incremental RSS of 1.70 KiB per connection for the selected package, 1.78 for the control and 2.71 for nginx. [arm64 release metrics](../benches/results/2026-12-02-debian13-f1e65ef-arm64-resources.json) · [amd64 static](../benches/results/2026-12-02-debian13-f1e65ef-amd64.json) · [amd64 release metrics](../benches/results/2026-12-02-debian13-f1e65ef-amd64-resources.json)
+
+Both Linux CI checks and the nginx differential job passed for the selected revision. The hosted macOS job was cancelled. The full workspace tests, rustfmt and Clippy passed locally on macOS. [Selected revision CI](https://github.com/vicktor/barbican/actions/runs/46959469157)

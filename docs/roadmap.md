@@ -514,6 +514,8 @@ At `1a1258e`, replacing the arm64 file reader’s multi-update channel with one 
 
 Polling three static connections per task reduced median arm64 wake latency under load, but the native package lost 3.5% and 4.8% of its 1 KiB throughput at 128 and 256 clients. The release retains independent connection tasks. [Grouped connection measurements](validation.md#grouped-static-connections-on-linux-arm64)
 
+At `f1e65ef`, reusing the keep-alive buffer on ready sockets and removing duplicate header setup improved arm64 1 KiB throughput in 17 of 18 paired trials. The selected package reached 57.6%, 61.5% and 62.0% of nginx at 32, 128 and 256 clients. At 256 clients, a separate 24-delivery limit reduced local median resumption from 65 to 45.5 µs and native HTTP p99 from 3.970 to 3.615 ms, but lost 7.7% of native throughput. A twenty-response limit also delayed small GETs behind slow downloads. The release keeps independent tasks and the existing admission limits. Reducing wake latency while sustaining throughput remains open. [Local timings, mixed downloads and package comparisons](validation.md#arm64-static-delivery-admission-and-keep-alive)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

@@ -1,0 +1,472 @@
+{
+  "arch": "x86_64",
+  "revision": "f1e65ef173e6119d95d8878782db11657de37eae",
+  "bytes": 9869296,
+  "binary_sha256": "064157ca2897f6eae08359b54488287e0208329696fb2958687e41a0e872992d",
+  "binary_sha256_by_server": {
+    "nginx": "b57a18f8ef430f111baefca8c4be20065dbc8cc2fdcdb30cc2f4f432c73c7261",
+    "barbican": "064157ca2897f6eae08359b54488287e0208329696fb2958687e41a0e872992d",
+    "control": "d6ffaaf345e501dcc07459c2c6f0b2fee8ecead7a09582486835a7beb1508d96"
+  },
+  "orders": [
+    [
+      "nginx",
+      "barbican",
+      "control"
+    ],
+    [
+      "nginx",
+      "control",
+      "barbican"
+    ],
+    [
+      "barbican",
+      "nginx",
+      "control"
+    ],
+    [
+      "barbican",
+      "control",
+      "nginx"
+    ],
+    [
+      "control",
+      "nginx",
+      "barbican"
+    ],
+    [
+      "control",
+      "barbican",
+      "nginx"
+    ]
+  ],
+  "workers": 2,
+  "idle_connections": 256,
+  "proxy_concurrency": 32,
+  "summary": {
+    "startup_ms": {
+      "nginx": 3.916971,
+      "barbican": 1.964215,
+      "control": 1.9399535
+    },
+    "idle_rss_kib": {
+      "nginx": 14116.0,
+      "barbican": 8300.0,
+      "control": 8256.0
+    },
+    "incremental_kib_per_connection": {
+      "nginx": 1.546875,
+      "barbican": 1.6953125,
+      "control": 1.71875
+    },
+    "proxy_p99_ms": {
+      "nginx": 1.2095,
+      "barbican": 1.2405,
+      "control": 1.2515
+    }
+  },
+  "trials": {
+    "nginx": [
+      {
+        "startup_ms": 3.035712,
+        "idle_rss_kib": 14092,
+        "loaded_rss_kib": 14568,
+        "incremental_kib_per_connection": 1.859375,
+        "proxy": {
+          "requests": 123204,
+          "seconds": 2.100049,
+          "p95_ms": 0.796,
+          "p99_ms": 1.352,
+          "per_second": 58667.20252717913,
+          "checked": 123204,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 3.971586,
+        "idle_rss_kib": 13776,
+        "loaded_rss_kib": 14276,
+        "incremental_kib_per_connection": 1.953125,
+        "proxy": {
+          "requests": 123860,
+          "seconds": 2.100017,
+          "p95_ms": 0.726,
+          "p99_ms": 0.956,
+          "per_second": 58980.47491996493,
+          "checked": 123860,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 3.94347,
+        "idle_rss_kib": 13736,
+        "loaded_rss_kib": 14112,
+        "incremental_kib_per_connection": 1.46875,
+        "proxy": {
+          "requests": 124025,
+          "seconds": 2.1002,
+          "p95_ms": 0.778,
+          "p99_ms": 1.323,
+          "per_second": 59053.8996286068,
+          "checked": 124025,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 3.888894,
+        "idle_rss_kib": 14284,
+        "loaded_rss_kib": 14672,
+        "incremental_kib_per_connection": 1.515625,
+        "proxy": {
+          "requests": 117139,
+          "seconds": 2.001663,
+          "p95_ms": 0.778,
+          "p99_ms": 1.415,
+          "per_second": 58520.839921605184,
+          "checked": 117139,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 3.911686,
+        "idle_rss_kib": 14308,
+        "loaded_rss_kib": 14700,
+        "incremental_kib_per_connection": 1.53125,
+        "proxy": {
+          "requests": 122255,
+          "seconds": 2.099564,
+          "p95_ms": 0.758,
+          "p99_ms": 1.071,
+          "per_second": 58228.756065545036,
+          "checked": 122255,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 3.922256,
+        "idle_rss_kib": 14140,
+        "loaded_rss_kib": 14540,
+        "incremental_kib_per_connection": 1.5625,
+        "proxy": {
+          "requests": 119667,
+          "seconds": 2.100126,
+          "p95_ms": 0.744,
+          "p99_ms": 1.096,
+          "per_second": 56980.86686227398,
+          "checked": 119667,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      }
+    ],
+    "barbican": [
+      {
+        "startup_ms": 1.961079,
+        "idle_rss_kib": 8164,
+        "loaded_rss_kib": 8604,
+        "incremental_kib_per_connection": 1.71875,
+        "proxy": {
+          "requests": 77701,
+          "seconds": 2.099729,
+          "p95_ms": 1.125,
+          "p99_ms": 1.245,
+          "per_second": 37005.25163009131,
+          "checked": 77701,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 1.969081,
+        "idle_rss_kib": 8320,
+        "loaded_rss_kib": 8756,
+        "incremental_kib_per_connection": 1.703125,
+        "proxy": {
+          "requests": 74146,
+          "seconds": 2.099983,
+          "p95_ms": 1.16,
+          "p99_ms": 1.273,
+          "per_second": 35307.90487351564,
+          "checked": 74146,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 1.948973,
+        "idle_rss_kib": 8160,
+        "loaded_rss_kib": 8592,
+        "incremental_kib_per_connection": 1.6875,
+        "proxy": {
+          "requests": 81137,
+          "seconds": 2.099818,
+          "p95_ms": 1.071,
+          "p99_ms": 1.204,
+          "per_second": 38640.01546800723,
+          "checked": 81137,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 1.974347,
+        "idle_rss_kib": 8364,
+        "loaded_rss_kib": 8800,
+        "incremental_kib_per_connection": 1.703125,
+        "proxy": {
+          "requests": 79649,
+          "seconds": 2.099878,
+          "p95_ms": 1.104,
+          "p99_ms": 1.236,
+          "per_second": 37930.298807835505,
+          "checked": 79649,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 1.967351,
+        "idle_rss_kib": 8280,
+        "loaded_rss_kib": 8712,
+        "incremental_kib_per_connection": 1.6875,
+        "proxy": {
+          "requests": 74928,
+          "seconds": 2.100034,
+          "p95_ms": 1.153,
+          "p99_ms": 1.271,
+          "per_second": 35679.42233316223,
+          "checked": 74928,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 1.92354,
+        "idle_rss_kib": 8428,
+        "loaded_rss_kib": 8856,
+        "incremental_kib_per_connection": 1.671875,
+        "proxy": {
+          "requests": 79255,
+          "seconds": 2.000389,
+          "p95_ms": 1.037,
+          "p99_ms": 1.156,
+          "per_second": 39619.79395007671,
+          "checked": 79255,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      }
+    ],
+    "control": [
+      {
+        "startup_ms": 1.92891,
+        "idle_rss_kib": 8392,
+        "loaded_rss_kib": 8820,
+        "incremental_kib_per_connection": 1.671875,
+        "proxy": {
+          "requests": 78690,
+          "seconds": 2.099773,
+          "p95_ms": 1.113,
+          "p99_ms": 1.234,
+          "per_second": 37475.47949230702,
+          "checked": 78690,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 1.992891,
+        "idle_rss_kib": 8272,
+        "loaded_rss_kib": 8720,
+        "incremental_kib_per_connection": 1.75,
+        "proxy": {
+          "requests": 82995,
+          "seconds": 2.099666,
+          "p95_ms": 1.037,
+          "p99_ms": 1.151,
+          "per_second": 39527.71536044304,
+          "checked": 82995,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 1.918274,
+        "idle_rss_kib": 8144,
+        "loaded_rss_kib": 8596,
+        "incremental_kib_per_connection": 1.765625,
+        "proxy": {
+          "requests": 70076,
+          "seconds": 2.000305,
+          "p95_ms": 1.168,
+          "p99_ms": 1.278,
+          "per_second": 35032.657519728244,
+          "checked": 70076,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 1.932999,
+        "idle_rss_kib": 8276,
+        "loaded_rss_kib": 8720,
+        "incremental_kib_per_connection": 1.734375,
+        "proxy": {
+          "requests": 73414,
+          "seconds": 2.100273,
+          "p95_ms": 1.176,
+          "p99_ms": 1.302,
+          "per_second": 34954.50353358825,
+          "checked": 73414,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 2.004652,
+        "idle_rss_kib": 7748,
+        "loaded_rss_kib": 8184,
+        "incremental_kib_per_connection": 1.703125,
+        "proxy": {
+          "requests": 81556,
+          "seconds": 2.099814,
+          "p95_ms": 1.066,
+          "p99_ms": 1.215,
+          "per_second": 38839.630557754164,
+          "checked": 81556,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      },
+      {
+        "startup_ms": 1.946908,
+        "idle_rss_kib": 8240,
+        "loaded_rss_kib": 8676,
+        "incremental_kib_per_connection": 1.703125,
+        "proxy": {
+          "requests": 74357,
+          "seconds": 2.099573,
+          "p95_ms": 1.155,
+          "p99_ms": 1.269,
+          "per_second": 35415.296348352735,
+          "checked": 74357,
+          "invalid": 0,
+          "errors": {
+            "connect": 0,
+            "read": 0,
+            "write": 0,
+            "status": 0,
+            "timeout": 0
+          }
+        }
+      }
+    ]
+  }
+}
