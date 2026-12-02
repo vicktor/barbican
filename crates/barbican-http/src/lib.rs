@@ -32,6 +32,8 @@ mod returned;
 mod routing;
 mod sandbox;
 pub use sandbox::check_sandbox;
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+mod static_batch;
 mod static_policy;
 mod systemd;
 mod transport;
@@ -1100,6 +1102,16 @@ async fn serve_file(
         } else {
             site.routes.needs_host().then(|| format!("{host}{path}"))
         };
+        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+        if site.routes.rewrites == routing::RewriteMode::None
+            && !site.routes.body_limits
+            && let Some(mut delivery) =
+                static_batch::submit(&site, key.as_deref().unwrap_or(path), &host, &parts)
+            && let Ok(ready) = delivery.wait_for(Option::is_some).await
+            && let Some(response) = ready.as_ref()
+        {
+            return response.clone();
+        }
         let group = site.pending.join(key.as_deref().unwrap_or(path));
         group
             .get_or_init(|| {
@@ -1396,57 +1408,69 @@ mod concurrent_tests {
             ))
         };
         tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
             .build()
             .unwrap()
             .block_on(async {
-                let occupied = site.file_reads.acquire().await.unwrap();
-                let (mut cancelled, mut first, mut other, mut range) =
-                    (get(false), get(false), get(false), get(true));
-                for request in [&mut cancelled, &mut first, &mut other, &mut range] {
-                    assert!(
-                        request
-                            .as_mut()
-                            .poll(&mut Context::from_waker(Waker::noop()))
-                            .is_pending()
-                    );
-                }
-                drop(cancelled);
-                drop(occupied);
-                let range = tokio::spawn(range);
-                let other = tokio::spawn(other);
-                let one = first.await.into_body().collect().await.unwrap().to_bytes();
-                let two = other
-                    .await
-                    .unwrap()
-                    .into_body()
-                    .collect()
-                    .await
-                    .unwrap()
-                    .to_bytes();
-                assert_eq!(one.as_ref(), b"first");
-                assert_eq!(one.as_ptr(), two.as_ptr());
-                let partial = range.await.unwrap();
-                assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
-                assert_eq!(
-                    partial.into_body().collect().await.unwrap().to_bytes(),
-                    &b"ir"[..]
-                );
-                root.write("replacement", b"later");
-                std::fs::rename(
-                    root.path().join("replacement"),
-                    root.path().join("photo.jpg"),
-                )
-                .unwrap();
-                assert_eq!(
-                    get(false)
+                for saturated in [true, false] {
+                    root.write("photo.jpg", b"first");
+                    let occupied = if saturated {
+                        Some(site.file_reads.acquire().await.unwrap())
+                    } else {
+                        None
+                    };
+                    let (release, parked) = std::sync::mpsc::channel();
+                    let worker = tokio::task::spawn_blocking(move || parked.recv().unwrap());
+                    let (mut cancelled, mut first, mut other, mut range) =
+                        (get(false), get(false), get(false), get(true));
+                    for request in [&mut cancelled, &mut first, &mut other, &mut range] {
+                        assert!(
+                            request
+                                .as_mut()
+                                .poll(&mut Context::from_waker(Waker::noop()))
+                                .is_pending()
+                        );
+                    }
+                    drop(cancelled);
+                    drop(occupied);
+                    release.send(()).unwrap();
+                    worker.await.unwrap();
+                    let range = tokio::spawn(range);
+                    let other = tokio::spawn(other);
+                    let one = first.await.into_body().collect().await.unwrap().to_bytes();
+                    let two = other
                         .await
+                        .unwrap()
                         .into_body()
                         .collect()
                         .await
                         .unwrap()
-                        .to_bytes(),
-                    &b"later"[..]
-                );
+                        .to_bytes();
+                    assert_eq!(one.as_ref(), b"first");
+                    assert_eq!(one.as_ptr(), two.as_ptr());
+                    let partial = range.await.unwrap();
+                    assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+                    assert_eq!(
+                        partial.into_body().collect().await.unwrap().to_bytes(),
+                        &b"ir"[..]
+                    );
+                    root.write("replacement", b"later");
+                    std::fs::rename(
+                        root.path().join("replacement"),
+                        root.path().join("photo.jpg"),
+                    )
+                    .unwrap();
+                    assert_eq!(
+                        get(false)
+                            .await
+                            .into_body()
+                            .collect()
+                            .await
+                            .unwrap()
+                            .to_bytes(),
+                        &b"later"[..]
+                    );
+                }
             });
     }
 }

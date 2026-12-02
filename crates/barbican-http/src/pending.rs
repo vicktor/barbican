@@ -13,6 +13,8 @@ type Group = OnceCell<StaticResponse>;
 
 #[derive(Default)]
 pub(super) struct PendingGets {
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    pub(super) batches: super::static_batch::Batches,
     groups: Mutex<HashMap<String, Weak<Group>>>,
     #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
     reading: Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>,
