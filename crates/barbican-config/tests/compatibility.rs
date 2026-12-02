@@ -134,6 +134,7 @@ const SUPPORTED_DIRECTIVES: &[&str] = &[
     "allow",
     "auth_basic",
     "auth_basic_user_file",
+    "autoindex",
     "barbican_acme",
     "barbican_acme_email",
     "barbican_compat",

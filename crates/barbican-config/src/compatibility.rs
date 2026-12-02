@@ -621,6 +621,10 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "Literal security response fields, optional always, repeated fields and standard http/server/location inheritance.",
     ),
     (
+        "autoindex",
+        "Explicit off in http, server or location. Static directories require an index and never produce a listing.",
+    ),
+    (
         "server_tokens",
         "Explicit off in http, server or location. Built-in Server fields and generated error-page signatures use only the product name.",
     ),
@@ -762,4 +766,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";

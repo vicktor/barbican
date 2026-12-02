@@ -457,6 +457,12 @@ const LIVE_HSTS: Rule = Rule {
     description: "The observed root response must carry one HSTS field with a positive max-age.",
     remedy: "Review HSTS on the observed HTTPS endpoint.",
 };
+const LIVE_TOKENS: Rule = Rule {
+    id: "server_version",
+    level: Severity::Low,
+    description: "The HTTPS root response must omit explicit product/version tokens in the Server field.",
+    remedy: "Review server_tokens and the Server field at the observed TLS terminator.",
+};
 const LIVE_NOSNIFF: Rule = Rule {
     id: "root_nosniff",
     level: Severity::Low,
@@ -489,6 +495,14 @@ fn external(url: &str, req: &Request) -> Result<(), String> {
                     let value = values.next()?.to_str().ok()?;
                     values.next().is_none().then_some(value)
                 };
+                site.check(
+                    &LIVE_TOKENS,
+                    observed
+                        .headers
+                        .get_all("server")
+                        .iter()
+                        .all(|v| v.to_str().is_ok_and(|text| !text.contains('/'))),
+                );
                 site.check(&CIPHERS, observed.approved);
                 browser::check(&mut site, field);
                 site.check(

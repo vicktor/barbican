@@ -454,6 +454,8 @@ Report-only CSP, same-origin reporting and explicit enforcement matched nginx at
 
 The audit lists the configured TLS versions and ordered suites for each listener. Eighteen RSA and ECDSA negotiation cases per server checked SNI overrides, offered suites and client/server preference. Local chain checks rejected an issuer with the same subject and a different signing key. [Cipher comparison](../tests/compat/tls_ciphers.py)
 
+Explicit `autoindex off` matched nginx for a directory with an index and one with only a non-index fixture. Strict validation rejects `autoindex on`. Live auditing also detected the versioned nginx Server header and the versionless Barbican header across ten TLS policy snapshots. [HTTP comparison](../tests/compat/security_headers.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

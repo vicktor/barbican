@@ -134,13 +134,14 @@ def run(args):
                                 expected = ["first"] if status == 404 else ["first", "second"]
                                 assert get("Content-Security-Policy-Report-Only") == expected
 
-        def live_audit(browser, transport):
+        def live_audit(browser, transport, version_visible=False):
             cmd = [args.barbican, "audit", "--external", f"https://{domain}:{tls}", "--resolve", "127.0.0.1", "--json"]
             result = subprocess.run([*cmd, "--ca-bundle", ca], check=True, capture_output=True, timeout=10)
             evidence = json.loads(result.stdout)
             assert all(v["verified"] and v["peer"] == f"127.0.0.1:{tls}" and v["status"] == 200
                        for v in evidence["versions"])
             findings = {f["rule"] for f in evidence["observation"]["findings"]}
+            assert ("server_version" in findings) == version_visible
             assert ("root_hsts" in findings) == (not transport)
             assert ("root_nosniff" in findings) == (not browser)
             assert all((rule not in findings) == browser for rule in ("referrer", "framing", "browser_permissions")), findings
@@ -244,7 +245,7 @@ def run(args):
             site.write_bytes(data)
             with process([args.nginx, *config, "-g", "daemon off;"], http, base / "nginx.log"):
                 verify(browser, transport)
-                live_audit(browser, transport)
+                live_audit(browser, transport, version_visible=True)
                 if transport:
                     verify_resolved(domain, tls, ca, transport)
         assert external_key() == external

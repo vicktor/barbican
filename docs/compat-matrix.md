@@ -15,7 +15,7 @@ Startup always validates the complete serving configuration.
 | `auth_basic` | Supported within the stated scope | Literal HTTP Basic realm or off in http, server and location. Independent realm and password-file inheritance. |
 | `auth_basic_user_file` | Supported within the stated scope | Literal htpasswd path with bcrypt entries, absolute or relative to the main configuration directory. Checked at request time within bounded file and verification limits. |
 | `auth_request` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `autoindex` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `autoindex` | Supported within the stated scope | Explicit off in http, server or location. Static directories require an index and never produce a listing. |
 | `barbican_acme` | Supported (Barbican extension) | Barbican extension. Main context on/off. Selects in-process certificate renewal after generation activation. |
 | `barbican_acme_email` | Supported (Barbican extension) | Barbican extension. Main context optional default contact mailbox for managed certificate operations. |
 | `barbican_compat` | Supported (Barbican extension) | Barbican extension. Main context, once. Accepts one of strict or lenient. |

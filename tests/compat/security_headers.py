@@ -36,24 +36,32 @@ def run(args):
         )
         always = tuple(h for h in child if h[0] != "x-content-type-options")
         conf.write_text(f"""pid logs/service.pid; error_log stderr; events {{}} http {{ access_log off;
-         root "{base}"; server_tokens off;
+         root "{base}"; server_tokens off; autoindex off;
          add_header Referrer-Policy same-origin always;
          server {{ listen 127.0.0.1:{http}; server_name parent;
              location = / {{return 200 ready;}}
          }}
-         server {{ listen 127.0.0.1:{http}; server_name child; server_tokens off;
+         server {{ listen 127.0.0.1:{http}; server_name child; server_tokens off; autoindex off;
              add_header X-Content-Type-Options nosniff;
              add_header X-Frame-Options DENY always;
              add_header Content-Security-Policy-Report-Only "default-src 'self'" always;
              add_header Content-Security-Policy-Report-Only "object-src 'none'" always;
              location /empty {{ add_header Permissions-Policy "" always; return 200 ok; }}
-             location /redirect {{ server_tokens off; return 308 https://example.test/; }}
+             location /redirect {{ autoindex off; server_tokens off; return 308 https://example.test/; }}
              location /internal {{ error_page 404 /custom; }}
              location = /custom {{ add_header Strict-Transport-Security max-age=60 always; return 404; }}
          }}
         }}""")
+        sub = base / "directory"
+        sub.mkdir()
+        (sub / "member.txt").write_text("private fixture")
+        indexed = base / "indexed"
+        indexed.mkdir()
+        (indexed / "index.html").write_text("public index")
         cases = [
             ("parent", "GET", "/file", {}, 200, baseline),
+            ("parent", "GET", "/directory/", {}, 403, baseline),
+            ("parent", "GET", "/indexed/", {}, 200, baseline),
             ("parent", "GET", "/missing", {}, 404, baseline),
             ("child", "GET", "/file", {}, 200, child),
             ("child", "HEAD", "/file", {}, 200, child),
@@ -78,6 +86,10 @@ def run(args):
                             (n.lower(), v) for n, v in reply.getheaders() if n.lower() in FIELDS
                         ]
                         body = reply.read()
+                        if path == "/directory/":
+                            assert b"member.txt" not in body
+                        elif path == "/indexed/":
+                            assert body == b"public index"
                         product = "nginx" if binary == args.nginx else "Barbican"
                         assert reply.getheader("Server") == product
                         if path == "/redirect":
@@ -105,6 +117,10 @@ def run(args):
                 [args.barbican, "-p", base, "-c", conf, "-t"], capture_output=True
             )
             assert result.returncode and b"add_header" in result.stderr
+        for invalid in ("autoindex on;", "autoindex off; autoindex off;"):
+            conf.write_text(f"events {{}} http {{ server {{ listen 127.0.0.1:{http}; {invalid} }} }}")
+            result = subprocess.run([args.barbican, "-p", base, "-c", conf, "-t"], capture_output=True)
+            assert result.returncode and b"autoindex" in result.stderr
         for invalid in ("server_tokens on;", "server_tokens build;", "server_tokens off;" * 2):
             conf.write_text(
                 f"events {{}} http {{ server {{ listen 127.0.0.1:{http}; {invalid} }} }}"

@@ -1059,6 +1059,15 @@ fn compile_locations(
     Ok(routes)
 }
 
+const STATIC_POLICY_DIRECTIVES: &[&[u8]] = &[
+    b"expires",
+    b"gzip_static",
+    b"gzip_vary",
+    b"add_header",
+    b"server_tokens",
+    b"autoindex",
+];
+
 fn settings(
     nodes: &[Directive],
     prefix: &Path,
@@ -1069,6 +1078,7 @@ fn settings(
     let mut files = FileSettings::default();
     let mut logging_off = false;
     let mut server_tokens = None;
+    let mut autoindex = None;
     for node in nodes {
         if location.is_none() && TLS_POLICY_DIRECTIVES.contains(&node.name.value.as_slice()) {
             continue;
@@ -1088,11 +1098,8 @@ fn settings(
                 b"uwsgi_pass" | b"uwsgi_param" | b"scgi_pass" | b"scgi_param"
             ) {
                 files.gateway.set(node, location.is_some(), &state.maps)?;
-            } else if matches!(
-                node.name.value.as_slice(),
-                b"expires" | b"gzip_static" | b"gzip_vary" | b"add_header" | b"server_tokens"
-            ) {
-                files.static_policy(node, &mut server_tokens)?;
+            } else if STATIC_POLICY_DIRECTIVES.contains(&node.name.value.as_slice()) {
+                files.static_policy(node, &mut server_tokens, &mut autoindex)?;
             } else if let Some(result) = files.access_setting(node, state, location.is_some()) {
                 result?;
             } else if node.name.value == b"fastcgi_param" {
@@ -1516,8 +1523,18 @@ impl FileSettings {
         &mut self,
         node: &Directive,
         server_tokens: &mut Option<()>,
+        autoindex: &mut Option<()>,
     ) -> Result<(), ConfigError> {
         match node.name.value.as_slice() {
+            b"autoindex" => {
+                if argument(node)? != b"off" {
+                    return Err(error(
+                        node,
+                        "use autoindex off and provide an index file; directory listings are disabled",
+                    ));
+                }
+                set_once(autoindex, (), node)
+            }
             b"server_tokens" => {
                 // Both the built-in Server field and generated page footer use only the product name.
                 if argument(node)? != b"off" {
