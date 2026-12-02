@@ -1318,3 +1318,9 @@ The native benchmark at `6c5808a` used the same linker invocation as the Debian 
 | Idle RSS <15 MB | 7,634 KiB | 6,376 KiB |
 
 The complete gallery reached 91.9%, 97.2% and 98.0% of nginx on amd64 and 109.4%, 98.4% and 100.1% on arm64. The outstanding criteria are arm64 throughput for 1 KiB GETs and amd64 proxy p99. The previous benchmark build passed proxy p99 on amd64 and missed it on arm64, so each reported outcome applies to its own trials. [amd64 throughput](../benches/results/2026-12-02-debian13-6c5808a-amd64.json) · [amd64 resources](../benches/results/2026-12-02-debian13-6c5808a-amd64-resources.json) · [arm64 throughput](../benches/results/2026-12-02-debian13-6c5808a-arm64.json) · [arm64 resources](../benches/results/2026-12-02-debian13-6c5808a-arm64-resources.json)
+
+### Paired static and proxy syscall traces
+
+A four-CPU Debian 13 arm64 VM ran a validated 1 KiB GET with 32 clients. Four-second traces alternated the previous package and the candidate in control, candidate, candidate, control order. Median futex calls per request fell from 0.794 to 0.639 (19.6%). File opens rose from 0.104 to 0.182 per request. A fresh lookup serves each sealed group. The Linux unit test also checks cancellation, file-worker saturation, an independent byte range and atomic file replacement.
+
+With a local nginx 1.28.0 HTTP origin, one four-second frontend trace per binary counted 31,558 socket shutdowns for 31,528 verified responses in the previous package and zero for 43,748 in the candidate. Total system calls per request fell from 11.41 to 10.46. The uninstrumented native package benchmark measures throughput and p99 separately. [Raw trace counts and binary hashes](../benches/results/2026-12-02-local-arm64-paired-syscalls.json)

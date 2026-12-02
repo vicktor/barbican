@@ -48,6 +48,7 @@
 | [044](044-cloudflare-edge-cache.md) | Validate and cache Cloudflare edge ranges before applying per-site trust |
 | [047](047-stream-listeners.md) | Share TCP listener ownership and process lifecycle across HTTP and stream |
 | [048](048-direct-http-origin-dispatch.md) | Prepare HTTP origin requests without a filesystem worker when routing cannot redirect |
+| [049](049-coalesced-static-worker-delivery.md) | Deliver coalesced static GETs directly from the bounded file worker on Linux arm64 |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

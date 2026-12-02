@@ -506,6 +506,8 @@ At `954065c`, reverse proxy p99 met its target on amd64 and measured 13.5% above
 
 The final package comparison at `6c5808a` verified two of the four performance gates on both architectures. Both passed executable size and incremental idle connection memory. The 1 KiB gate passed on amd64 and reached 54.3–57.4% of nginx on arm64. The proxy p99 gate passed on arm64 and measured 22.9% above nginx on amd64. Both measured executables matched the SHA-256 from the reproducible packages. Phase 8 remains open. [Packaged binary measurements](validation.md#release-gates-on-the-packaged-executables)
 
+The arm64 static worker delivered grouped reads with 19.6% fewer futex calls per GET in a local paired trace. The proxy also eliminated a redundant socket shutdown on ordinary origin responses. [Local traces](validation.md#paired-static-and-proxy-syscall-traces)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

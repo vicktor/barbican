@@ -1,0 +1,72 @@
+{
+  "platform": "Debian 13 arm64 VM, four pinned CPUs",
+  "tool": "strace -qq -f -c on the frontend",
+  "clients": 32,
+  "duration_seconds_per_trial": 4,
+  "payload_bytes": 1024,
+  "control_elf_sha256": "6f5c8839c77c7b2f5c1c3541a4ee1e62ddef2a4a022011c66692ff98fceeb034",
+  "candidate_elf_sha256": "4bc9e7f8452ca992160b03e4c9163094ecdd8b30c0a0099a87466d9a9eeae73b",
+  "static_workers": 4,
+  "proxy_workers": 2,
+  "origin": "local nginx 1.28.0",
+  "static": [
+    {
+      "server": "control",
+      "requests": 194871,
+      "futex": 154980,
+      "openat": 20445,
+      "shutdown": 0,
+      "total": 672324
+    },
+    {
+      "server": "candidate",
+      "requests": 188051,
+      "futex": 118046,
+      "openat": 33737,
+      "shutdown": 0,
+      "total": 682027
+    },
+    {
+      "server": "candidate",
+      "requests": 185420,
+      "futex": 120529,
+      "openat": 34410,
+      "shutdown": 0,
+      "total": 682620
+    },
+    {
+      "server": "control",
+      "requests": 186741,
+      "futex": 148158,
+      "openat": 19126,
+      "shutdown": 0,
+      "total": 642478
+    }
+  ],
+  "proxy": [
+    {
+      "server": "control",
+      "requests": 31528,
+      "futex": 7618,
+      "openat": 11,
+      "shutdown": 31558,
+      "total": 359861
+    },
+    {
+      "server": "candidate",
+      "requests": 43748,
+      "futex": 12980,
+      "openat": 11,
+      "shutdown": 0,
+      "total": 457740
+    },
+    {
+      "server": "nginx",
+      "requests": 53305,
+      "futex": 19,
+      "openat": 15,
+      "shutdown": 0,
+      "total": 598038
+    }
+  ]
+}
