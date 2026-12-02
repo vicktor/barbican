@@ -1,6 +1,7 @@
 //! Zone-scoped Cloudflare DNS-01 records. Only the exact challenge TXT is modified.
 mod credential;
 mod order;
+pub mod ranges;
 #[cfg(test)]
 mod tests;
 use crate::{

@@ -488,6 +488,10 @@ to 65,536 entries, 8,192 directories and 64 levels. The v3 transaction limit
 also applies. Selective undo and transaction rollback restore directory
 metadata and preserve the operator's profile.
 
+### Trust Cloudflare client addresses
+
+`barbican secure --update-cloudflare-ips --dry-run --json` fetches the public Cloudflare edge ranges over HTTPS. Omit `--dry-run` to replace the private cache. A failed refresh preserves the last published bytes. Apply to a Cloudflare-proxied site with `barbican secure DOMAIN --only realip --yes`. Preview changes with `--dry-run`. Reapply the measure after refreshing to deploy new ranges, or use `--undo realip` to restore the previous policy. Existing operator-owned real-IP directives require review before installation. The forwarding header is accepted only from listed peers. Direct clients continue to use their transport address. [Cache format and verification](adr/044-cloudflare-edge-cache.md)
+
 ### Apply site admission limits
 
 `barbican secure DOMAIN --only limits --dry-run` previews per-address zones for the selected site. The initial limits are 100 requests per second, with a burst of 50 admitted immediately, and 32 concurrent requests. Existing explicit or inherited limits keep their configuration. Literal login locations at `/login` or `/wp-login.php` receive a separate five-requests-per-minute bucket with a burst of two when the application has no prior request policy. Generated zone declarations and uses are removed by `secure DOMAIN --undo limits --yes`. Request body size and client deadlines remain separate controls.

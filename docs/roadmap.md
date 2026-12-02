@@ -413,6 +413,11 @@ unaffected ordinary request. The local auditor checks whether the application
 scope selected for either login path has a request limit. Selective undo restored
 the original site bytes. [Admission differential](../tests/admin/secure_limits.py)
 
+The owner-approved Cloudflare cache fetched 22 verified provider ranges on the Mac.
+A repeat was unchanged. Trusted and untrusted forwarding headers matched nginx
+on the selected site and a neighbour after replacing the cached ranges.
+[Trust differential](../tests/admin/secure_realip.py) · [Cache decision](adr/044-cloudflare-edge-cache.md)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

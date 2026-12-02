@@ -52,6 +52,36 @@ fn state_root(state: &Path) -> Result<File, Error> {
     Ok(root)
 }
 
+fn create_state(state: &Path) -> Result<File, Error> {
+    match DirBuilder::new().mode(0o700).create(state) {
+        Ok(()) => File::open(
+            state
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or(Path::new(".")),
+        )?
+        .sync_all()?,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e.into()),
+    }
+    state_root(state)
+}
+
+/// Open the private provider cache. Writers serialize fetch and publication.
+pub(super) fn provider_cache(state: &Path, update: bool) -> Result<File, Error> {
+    if update {
+        let root = create_state(state)?;
+        let slot = directory(&root, "cloudflare")?;
+        flock(&slot, FlockOperation::NonBlockingLockExclusive)?;
+        Ok(slot)
+    } else {
+        let root = state_root(state)?;
+        let slot = File::from(openat(&root, "cloudflare", DIRECTORY, Mode::empty())?);
+        check(&slot, true)?;
+        Ok(slot)
+    }
+}
+
 /// Read an atomically published cache entry without creating or locking a directory.
 pub(super) fn existing_schedule(
     state: &Path,
@@ -81,18 +111,7 @@ pub(super) fn acquire(state: &Path, ca: &str, profile: &str) -> Result<File, Err
     {
         return Err(Error::Invalid("invalid ACME account name"));
     }
-    match DirBuilder::new().mode(0o700).create(state) {
-        Ok(()) => File::open(
-            state
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .unwrap_or(Path::new(".")),
-        )?
-        .sync_all()?,
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(e.into()),
-    }
-    let root = state_root(state)?;
+    let root = create_state(state)?;
     let acme = directory(&root, "acme")?;
     let label = crate::renewal::fingerprint(ca.as_bytes());
     let namespace = directory(&acme, &label)?;

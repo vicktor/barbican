@@ -38,6 +38,11 @@ pub enum Action {
     SiteChange(crate::sites::ChangeSite),
     Doctor(crate::doctor::Request),
     Audit(crate::audit::Request),
+    CloudflareRanges {
+        state: PathBuf,
+        dry: bool,
+        json: bool,
+    },
     Migrate {
         json: bool,
     },
@@ -70,6 +75,16 @@ impl Options {
         }
         Ok(Action::History { state, json })
     }
+    fn secure(&mut self, args: impl Iterator<Item = OsString>) -> Result<Action, String> {
+        let mut args = args.peekable();
+        if args.next_if(|v| v == "--update-cloudflare-ips").is_some() {
+            return crate::cloudflare::parse(args);
+        }
+        Ok(Action::SiteChange(crate::sites::ChangeSite::parse(
+            "secure", args, self,
+        )?))
+    }
+
     fn initial() -> Self {
         Self {
             action: Action::Run,
@@ -111,11 +126,7 @@ impl Options {
                 break;
             }
             if arg == "secure" {
-                options.action = Action::SiteChange(crate::sites::ChangeSite::parse(
-                    "secure",
-                    args,
-                    &mut options,
-                )?);
+                options.action = options.secure(args)?;
                 break;
             }
             if arg == "audit" {

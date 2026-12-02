@@ -3,6 +3,7 @@ pub(super) mod fs;
 pub(super) mod headers;
 mod limits;
 mod php;
+mod realip;
 pub(super) mod redirect;
 pub(super) mod tls;
 use super::{Options, Path, Result};
@@ -11,6 +12,7 @@ use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Measure {
+    RealIp,
     Limits,
     Tls,
     Headers,
@@ -35,6 +37,7 @@ pub(super) const PROFILE: &[Measure] = &[
 
 #[derive(Default)]
 pub(super) struct Settings {
+    pub(super) cloudflare: Vec<String>,
     pub(super) tls_profile: Option<tls::Profile>,
     pub(super) methods: Option<String>,
     pub(super) hsts_stage: Option<headers::Stage>,
@@ -44,6 +47,7 @@ pub(super) struct Settings {
 impl Measure {
     pub(super) fn parse(value: Option<&str>) -> std::result::Result<Self, String> {
         [
+            Self::RealIp,
             Self::Limits,
             Self::Tls,
             Self::Headers,
@@ -57,7 +61,7 @@ impl Measure {
         .into_iter()
         .find(|measure| Some(measure.name()) == value)
         .ok_or_else(|| {
-            "select limits, tls, fs, headers, hsts, methods, hide, php or redirect".into()
+            "select realip, limits, tls, fs, headers, hsts, methods, hide, php or redirect".into()
         })
     }
 
@@ -78,6 +82,7 @@ impl Measure {
 
     fn name(self) -> &'static str {
         match self {
+            Self::RealIp => "realip",
             Self::Limits => "limits",
             Self::Tls => "tls",
             Self::Headers => "headers",
@@ -135,6 +140,7 @@ fn validate_block(path: &Path, content: &[u8], measure: Measure) -> Result<()> {
         }
         Measure::Tls => tls::validate(content)?,
         Measure::Limits => limits::validate(path, content)?,
+        Measure::RealIp => realip::validate(content)?,
         Measure::Php => php::validate(path, content)?,
         Measure::Redirect => redirect::validate(content)?,
         Measure::Hide => {
@@ -233,6 +239,7 @@ pub(super) fn undo_all(path: &Path, original: &[u8]) -> Result<Zeroizing<Vec<u8>
         .flatten()
         .collect();
     for measure in [
+        Measure::RealIp,
         Measure::Limits,
         Measure::Tls,
         Measure::Redirect,
@@ -336,6 +343,7 @@ fn server_guard(
         | Measure::Headers
         | Measure::Hsts
         | Measure::Redirect
+        | Measure::RealIp
         | Measure::Limits
         | Measure::Tls
         | Measure::Php => {
@@ -427,6 +435,7 @@ pub(super) fn apply(
                     let policy = policy.as_ref().ok_or("missing header policy")?;
                     policy.plan(&doc, path, server, &inherited, &mut edits)?;
                 }
+                Measure::RealIp => edits.push(realip::plan(http, server, &req.cloudflare)?),
                 Measure::Fs => return Err("expected a filesystem permission plan".into()),
                 Measure::Php => php::plan(&doc, path, &bytes, http, server, &mut edits)?,
                 Measure::Limits | Measure::Tls | Measure::Redirect => {

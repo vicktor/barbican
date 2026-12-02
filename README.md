@@ -54,6 +54,8 @@ Use `barbican secure DOMAIN --only redirect --dry-run` to preview a permanent HT
 
 Preview `barbican secure DOMAIN --only fs --dry-run` to see which document roots and alias directories allow group or other writes, and which managed ACME keys need service ownership or mode `0600`. On Linux, the supplied sysusers rule provisions a stable UID for the daemon and renewal timer. A private per-site PHP-FPM profile can also protect nested code directories while preserving explicitly listed upload or cache subtrees. External TLS keys stay under their existing custodian. The v3 journal checks filesystem identity before restoring permissions. [Directory permissions and recovery](docs/administration.md#manage-content-directory-permissions)
 
+For a site behind Cloudflare, refresh the private range cache with `barbican secure --update-cloudflare-ips`, then preview `barbican secure DOMAIN --only realip --dry-run`. [Cloudflare client addresses](docs/administration.md#trust-cloudflare-client-addresses)
+
 Preview per-client request and connection limits with `barbican secure DOMAIN --only limits --dry-run`. [Site admission limits](docs/administration.md#apply-site-admission-limits)
 
 Create a protected static site with `barbican site new DOMAIN --type static --secure intermediate --dry-run`. Review the generated policy and replace `--dry-run` with `--yes` to issue the certificate and activate the site in one recoverable transaction. [Site security profiles](docs/administration.md#apply-a-named-site-profile)

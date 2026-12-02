@@ -125,6 +125,12 @@ impl ChangeSite {
             return Err("select --only MEASURE or --undo [MEASURE]; preview with --dry-run or acknowledge the policy change with --yes".into());
         }
         req.check_measure_options()?;
+        if req.measures.contains(&Measure::RealIp) {
+            req.settings.cloudflare = barbican_acme::cloudflare::ranges::cached(&req.state)
+                .map_err(|e| {
+                    format!("Cloudflare cache: {e}; run secure --update-cloudflare-ips first")
+                })?;
+        }
         Ok(req)
     }
 
