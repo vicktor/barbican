@@ -523,7 +523,7 @@ checks named virtual hosts on their configured listeners and reads public
 certificate chains and Unix mode bits locally. A missing domain returns an
 error. The score is the integer percentage of applicable rules that pass.
 Every location covered by a rule must pass. The JSON result names the evaluated
-rules. `--min-severity` filters displayed findings. `--fail-on` independently
+rules. Both the local and live checks compare the browser policy with the managed baseline. They check framing restrictions, referrer privacy, disabled camera, microphone and geolocation, and CSP restrictions on base URLs and embedded objects. A report-only CSP satisfies the reporting check. Only an enforcing CSP can supply the framing restriction in place of X-Frame-Options. Local checks require these fields on error responses as well. `--min-severity` filters displayed findings. `--fail-on` independently
 sets the exit threshold, including for findings hidden from the display.
 
 The auditor evaluates in-memory rewrite and access decisions for six private file names with a synthetic unauthenticated GET. It also checks permanent HTTP redirection to the site’s HTTPS port with the original path and query. The routing evaluator opens no content files or upstream sockets.

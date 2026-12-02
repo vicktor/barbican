@@ -17,6 +17,10 @@ def run(binary):
             if ($uri ~ (?:^/\\.|~$|\\.(?:sql|bak)$)) { return 404; }
             add_header Strict-Transport-Security max-age=300 always;
             add_header X-Content-Type-Options nosniff always;
+            add_header X-Frame-Options SAMEORIGIN always;
+            add_header Referrer-Policy strict-origin always;
+            add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+            add_header Content-Security-Policy-Report-Only "base-uri 'self'; object-src 'none'" always;
             location /backend { proxy_pass http://local; }
         }""".replace("test.pem", str(base / "test.pem")).replace("test.key", str(base / "test.key")))
         config.write_text("""events {} http {
@@ -60,7 +64,15 @@ def run(binary):
         row = audit("safe.test", "--fail-on", "medium", "--min-severity", "high", expected=1)[0]
         assert row["findings"] == [] and row["score"] < 100
         row = audit("safe.test")[0]
-        assert {f["rule"] for f in row["findings"]} == {"hsts", "nosniff"}
+        assert {f["rule"] for f in row["findings"]} == {"hsts", "nosniff", "framing", "referrer", "browser_permissions", "content_security_policy"}
+        for good, bad, rule in [
+            ("SAMEORIGIN", "ALLOW", "framing"),
+            ("strict-origin always", "unsafe-url always", "referrer"),
+            ("camera=()", "camera=(*)", "browser_permissions"),
+            ("object-src 'none'", "object-src *; object-src 'none'", "content_security_policy"),
+        ]:
+            tls_site.write_text(original.replace(good,bad))
+            assert [f["rule"] for f in audit("safe.test")[0]["findings"]] == [rule]
         for age in ("0", "300;max-age=300", "-5", "300;includeSubDomains=bad"):
             tls_site.write_text(original.replace("max-age=300", f'"max-age={age}"'))
             row = audit("safe.test")[0]

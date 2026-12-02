@@ -143,6 +143,8 @@ def run(args):
             findings = {f["rule"] for f in evidence["observation"]["findings"]}
             assert ("root_hsts" in findings) == (not transport)
             assert ("root_nosniff" in findings) == (not browser)
+            assert all((rule not in findings) == browser for rule in ("referrer", "framing", "browser_permissions")), findings
+            assert "content_security_policy" in findings  # The operator supplied two unrelated report-only fields.
             if browser and transport == "max-age=31536000":
                 for negative in (cmd, [arg.replace(f"https://{domain}:", "https://wrong.test:") if isinstance(arg,str) else arg
                                        for arg in [*cmd, "--ca-bundle", ca]]):

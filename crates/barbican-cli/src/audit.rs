@@ -1,4 +1,5 @@
 //! Read-only checks of effective local virtual-host policy.
+mod browser;
 use crate::options::Options;
 use barbican_config::{Endpoint, StaticFiles, TlsVersions};
 use serde_json::{Value, json};
@@ -270,17 +271,18 @@ fn protected_file(path: &Path, denied: u32) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.mode() & denied == 0)
 }
 
-fn one_header(files: &StaticFiles, name: &str, test: impl FnOnce(&str) -> bool) -> bool {
-    let Some(headers) = &files.response_headers else {
-        return false;
-    };
-    let mut matching = headers
+fn configured_field<'a>(files: &'a StaticFiles, name: &str) -> Option<&'a str> {
+    let mut matching = files
+        .response_headers
+        .as_ref()?
         .iter()
         .filter(|h| h.name.as_str() == name && !h.value.is_empty());
-    matching
-        .next()
-        .is_some_and(|h| h.always && h.value.to_str().is_ok_and(test))
-        && matching.next().is_none()
+    let field = matching.next()?;
+    if field.always && matching.next().is_none() {
+        field.value.to_str().ok()
+    } else {
+        None
+    }
 }
 
 fn positive_hsts(value: &str) -> bool {
@@ -351,27 +353,15 @@ fn report(domain: &str, site: &Site, req: &Request) -> (Value, bool) {
         if rule.level < req.min {
             continue;
         }
-        let remediation = match rule.id {
-            "tls13"
-            | "hsts"
-            | "nosniff"
-            | "login_rate"
-            | "private_path_guards"
-            | "https_redirect"
-                if barbican_admin::sites::name(domain).is_ok() =>
-            {
-                format!("barbican secure {domain} --only {} --dry-run", rule.remedy)
+        let remediation = match rule.remedy {
+            measure @ ("tls" | "hsts" | "headers" | "limits" | "hide" | "redirect") => {
+                if barbican_admin::sites::name(domain).is_ok() {
+                    format!("barbican secure {domain} --only {measure} --dry-run")
+                } else {
+                    format!("Review the {measure} policy for this endpoint.")
+                }
             }
-            "tls13"
-            | "hsts"
-            | "nosniff"
-            | "login_rate"
-            | "private_path_guards"
-            | "https_redirect" => format!(
-                "Review the {} policy in the listed source files.",
-                rule.remedy
-            ),
-            _ => rule.remedy.to_owned(),
+            text => text.to_owned(),
         };
         if !req.json {
             println!(
@@ -441,6 +431,7 @@ fn external(url: &str, req: &Request) -> Result<(), String> {
                     let value = values.next()?.to_str().ok()?;
                     values.next().is_none().then_some(value)
                 };
+                browser::check(&mut site, field);
                 site.check(
                     &LIVE_HSTS,
                     field("strict-transport-security").is_some_and(positive_hsts),
@@ -520,15 +511,16 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<(), String> {
                 site.tls = true;
                 site.check(&TLS13, listener.tls_versions != TlsVersions::V12);
                 for files in policies {
+                    browser::check(site, |name| configured_field(files, name));
                     site.check(
                         &HSTS,
-                        one_header(files, "strict-transport-security", positive_hsts),
+                        configured_field(files, "strict-transport-security")
+                            .is_some_and(positive_hsts),
                     );
                     site.check(
                         &NOSNIFF,
-                        one_header(files, "x-content-type-options", |v| {
-                            v.eq_ignore_ascii_case("nosniff")
-                        }),
+                        configured_field(files, "x-content-type-options")
+                            .is_some_and(|v| v.eq_ignore_ascii_case("nosniff")),
                     );
                 }
             }

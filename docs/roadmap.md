@@ -442,6 +442,8 @@ Both servers silently closed a stalled upload and recorded 408 with zero respons
 
 Plain HTTP, authenticated TLS and the first HTTP/2 request matched nginx with explicit header deadlines on two listeners. A healthy request to a second virtual host still succeeded. [Header deadline comparison](../tests/compat/client_header_timeout.py)
 
+Local and authenticated HTTPS audits now check framing, referrer policy, permissions and CSP. A nested location that shadowed the fields produced findings. The live comparison covered ten policy snapshots on both servers and the newly secured static site retained its maximum local score. [Audit regression](../tests/admin/audit.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 
