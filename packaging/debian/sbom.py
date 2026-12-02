@@ -13,6 +13,10 @@ assert bom["bomFormat"] == "CycloneDX" and bom["specVersion"] == "1.6"
 with tempfile.TemporaryDirectory() as root:
     subprocess.run(["dpkg-deb", "-x", package, root], check=True)
     executable = Path(root) / "usr/sbin/barbican"
+    size = executable.stat().st_size
+    print(f"Packaged executable: {size:,} bytes")
+    if size >= 10_000_000:
+        raise SystemExit("packaged executable must be smaller than 10,000,000 bytes")
     dynamic = subprocess.check_output(["readelf", "-d", executable], text=True)
     needed = set(re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", dynamic))
     glibc = {"libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1",
