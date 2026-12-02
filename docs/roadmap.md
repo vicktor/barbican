@@ -502,6 +502,8 @@ The native rerun of the smaller HTTP/1 task passed startup and idle RSS on both 
 
 At `40f4877`, the native amd64 and arm64 executables and idle connection memory passed their release limits. The 1 KiB throughput and proxy p99 targets remain open. Both package builds were reproducible and passed installation and log rotation. [Measurements](validation.md#native-release-thresholds-at-40f4877)
 
+At `954065c`, reverse proxy p99 met its target on amd64 and measured 13.5% above nginx on arm64, against the 10% limit. Both architectures passed the size and memory limits. The 1 KiB throughput target remains open on both. Packaging now enforces the size limit on the extracted executable. [Native trials and CPU cost](validation.md#native-http-and-proxy-measurements-at-954065c)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

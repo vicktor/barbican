@@ -1283,3 +1283,17 @@ The native Debian 13 runners measured the same gallery and 1 KiB files over HTTP
 | 1 KiB throughput relative to nginx | 70.5% / 71.2% / 69.8% | 52.4% / 57.1% / 55.8% |
 
 Size, idle memory, startup and idle RSS passed on both architectures. Static 1 KiB throughput and proxy p99 remain open. [amd64 throughput](../benches/results/2026-12-02-debian13-40f4877-amd64.json) · [amd64 resources](../benches/results/2026-12-02-debian13-40f4877-amd64-resources.json) · [arm64 throughput](../benches/results/2026-12-02-debian13-40f4877-arm64.json) · [arm64 resources](../benches/results/2026-12-02-debian13-40f4877-arm64-resources.json)
+
+### Native HTTP and proxy measurements at 954065c
+
+The HTTP/1 task releases its active response state while waiting for the next request. Static GETs share formatted validators derived from fresh file metadata. The proxy consumes ready origin data in the frontend task and creates spool state when the origin body requires it. The native runners measured the following medians. Static throughput is relative to nginx at 32, 128 and 256 clients, respectively. [Benchmark](https://github.com/vicktor/barbican/actions/runs/46930255658) · [Verified packages](https://github.com/vicktor/barbican/actions/runs/46930239900)
+
+| Metric | amd64 | arm64 |
+| --- | ---: | ---: |
+| Packaged executable, bytes | 9,869,232 | 7,747,920 |
+| Incremental idle KiB/connection, Barbican / nginx | 1.73 / 2.23 | 1.64 / 1.58 |
+| Proxy p99 ms, Barbican / nginx | 1.235 / 1.215 | 2.563 / 2.258 |
+| Gallery throughput | 100.3% / 98.2% / 99.4% | 103.7% / 101.7% / 99.0% |
+| 1 KiB throughput | 72.0% / 72.0% / 71.1% | 54.7% / 60.2% / 58.7% |
+
+At 32 clients, median server CPU time per 1 KiB request was 13.9 µs for Barbican and 10.6 µs for nginx on amd64. On arm64 it was 24.7 µs and 15.1 µs. A local Debian trial assigned each connection to one event-loop thread for its lifetime. Throughput rose at 32 clients but fell at 128, and proxy tail latency regressed. The candidate retained the shared runtime. [amd64 throughput](../benches/results/2026-12-02-debian13-954065c-amd64.json) · [amd64 resources](../benches/results/2026-12-02-debian13-954065c-amd64-resources.json) · [arm64 throughput](../benches/results/2026-12-02-debian13-954065c-arm64.json) · [arm64 resources](../benches/results/2026-12-02-debian13-954065c-arm64-resources.json)
