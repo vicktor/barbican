@@ -81,7 +81,9 @@ def run(args):
         report = migrate(False)
         assert {
             r["directive"] for r in report["directives"] if r["matrix_status"] == "unsupported"
-        } == {"autoindex", "gzip"}
+        } == {"gzip"}
+        assert any(r["directive"] == "autoindex" and r["matrix_status"] == "supported_within_scope"
+                   for r in report["directives"])
         inc.write_text(original.replace("127.0.0.1:8123", "8123"))
         nginx_accepts()
         report = migrate(False)
