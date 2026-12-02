@@ -125,7 +125,7 @@ Startup always validates the complete serving configuration.
 | `ssl_client_certificate` | Supported within the stated scope | Absolute PEM path to client trust anchors advertised during the TLS handshake. |
 | `ssl_dhparam` | Accepted and ignored | One parameter file in http or server. Emits a notice. Barbican uses ECDHE and does not open the finite-field DH file. |
 | `ssl_prefer_server_ciphers` | Supported within the stated scope | Select server or client cipher order on the TLS virtual server. |
-| `ssl_preread` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `ssl_preread` | Supported within the stated scope | Stream and stream server contexts: extract SNI for an exact map with a configured fallback. TLS passes through to the origin. |
 | `ssl_protocols` | Supported within the stated scope | TLSv1.2 and TLSv1.3 at http or server scope. The socket default server controls version negotiation. |
 | `ssl_session_cache` | Supported within the stated scope | off, none or one shared:NAME:SIZE zone (32 KiB to 256 MiB). Stateful sessions share a bounded budget and are isolated by TLS identity and generation. |
 | `ssl_session_tickets` | Supported within the stated scope | Enable or disable stateless TLS 1.2 and TLS 1.3 resumption on a virtual server. Default on. Keys are isolated per virtual server and generation. |

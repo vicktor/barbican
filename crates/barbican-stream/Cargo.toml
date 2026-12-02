@@ -14,3 +14,4 @@ workspace = true
 [dependencies]
 barbican-config = { path = "../barbican-config", version = "0.1.0-dev" }
 tokio = { version = "1.54.1", features = ["net", "time", "io-util", "macros", "sync"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }

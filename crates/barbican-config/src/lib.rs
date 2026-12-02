@@ -74,3 +74,5 @@ pub use static_config::{
 
 mod stream;
 pub use stream::StreamServer;
+mod stream_routes;
+pub use stream_routes::StreamRoute;

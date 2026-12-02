@@ -1,6 +1,7 @@
 //! Bounded TCP relays to configured origins.
 #![forbid(unsafe_code)]
-use barbican_config::StreamServer;
+mod preread;
+use barbican_config::{StreamRoute, StreamServer};
 use std::io;
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
@@ -14,8 +15,23 @@ use tokio::{
 /// # Errors
 /// Returns connection and transport errors to the accepting daemon.
 pub async fn relay(mut client: TcpStream, server: &StreamServer) -> io::Result<()> {
-    let mut upstream =
-        timeout(server.connect_timeout, TcpStream::connect(server.upstream)).await??;
+    let (prefix, name) = if server.preread {
+        timeout(
+            std::time::Duration::from_secs(30),
+            preread::hello(&mut client),
+        )
+        .await??
+    } else {
+        (Vec::new(), None)
+    };
+    let addr = match &server.upstream {
+        StreamRoute::Fixed(addr) => *addr,
+        StreamRoute::Sni(routes) => routes.select(name.as_deref()),
+    };
+    let mut upstream = timeout(server.connect_timeout, TcpStream::connect(addr)).await??;
+    if !prefix.is_empty() {
+        timeout(server.timeout, upstream.write_all(&prefix)).await??;
+    }
     let (cr, cw) = client.split();
     let (ur, uw) = upstream.split();
     let (activity, mut latest) = watch::channel(Instant::now());

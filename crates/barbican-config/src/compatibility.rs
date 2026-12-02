@@ -90,6 +90,7 @@ pub fn registry() -> Vec<Entry> {
         status: Status::Supported,
         note: "Stream and stream server contexts: inactivity in both directions ends a TCP relay.",
     });
+    entries.push(Entry {name:"ssl_preread",status:Status::Supported,note:"Stream and stream server contexts: extract SNI for an exact map with a configured fallback. TLS passes through to the origin."});
     entries.extend(STATIC_RULES.iter().map(|&(name, note)| Entry {
         name,
         status: Status::Supported,
@@ -775,4 +776,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";

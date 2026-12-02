@@ -213,6 +213,7 @@ const SUPPORTED_DIRECTIVES: &[&str] = &[
     "ssl_ciphers",
     "ssl_client_certificate",
     "ssl_prefer_server_ciphers",
+    "ssl_preread",
     "ssl_protocols",
     "ssl_session_cache",
     "ssl_session_tickets",

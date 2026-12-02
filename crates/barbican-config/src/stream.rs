@@ -11,7 +11,9 @@ pub struct StreamServer {
     /// Local listening socket.
     pub listen: SocketAddr,
     /// Fixed destination, independent of client bytes.
-    pub upstream: SocketAddr,
+    pub upstream: crate::StreamRoute,
+    /// Inspect an initial TLS `ClientHello` before connecting.
+    pub preread: bool,
     /// Time permitted to establish the origin connection.
     pub connect_timeout: Duration,
     /// Maximum idle interval across both directions.
@@ -20,16 +22,20 @@ pub struct StreamServer {
     pub access: Option<Arc<AddressAccess>>,
 }
 
-fn address(node: &Directive) -> Result<SocketAddr, ConfigError> {
-    std::str::from_utf8(argument(node)?)
+pub(super) fn socket_address(value: &[u8]) -> Option<SocketAddr> {
+    std::str::from_utf8(value)
+        .ok()?
+        .parse::<SocketAddr>()
         .ok()
-        .and_then(|s| s.parse::<SocketAddr>().ok())
         .filter(|s| s.ip().is_loopback() && s.port() != 0)
+}
+pub(super) fn address(node: &Directive) -> Result<SocketAddr, ConfigError> {
+    socket_address(argument(node)?)
         .ok_or_else(|| error(node, "specify a numeric loopback IP and a nonzero port"))
 }
-
 #[derive(Default)]
 struct Settings {
+    preread: Option<bool>,
     connect: Option<Duration>,
     idle: Option<Duration>,
     access: Option<Arc<AddressAccess>>,
@@ -38,6 +44,14 @@ struct Settings {
 impl Settings {
     fn apply(&mut self, node: &Directive) -> Result<(), ConfigError> {
         let slot = match node.name.value.as_slice() {
+            b"ssl_preread" => {
+                let enabled = match argument(node)? {
+                    b"on" => true,
+                    b"off" => false,
+                    _ => return Err(error(node, "use ssl_preread on or off")),
+                };
+                return set_once(&mut self.preread, enabled, node);
+            }
             b"allow" | b"deny" => return AddressAccess::add(&mut self.access, node),
             b"proxy_connect_timeout" => &mut self.connect,
             b"proxy_timeout" => &mut self.idle,
@@ -57,8 +71,12 @@ impl Settings {
 
 pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError> {
     let children = block(node)?;
+    let routes = crate::stream_routes::Routes::compile(children)?;
     let mut defaults = Settings::default();
-    for setting in children.iter().filter(|d| d.name.value != b"server") {
+    for setting in children
+        .iter()
+        .filter(|d| !matches!(d.name.value.as_slice(), b"server" | b"upstream" | b"map"))
+    {
         defaults.apply(setting)?;
     }
     let mut servers = Vec::new();
@@ -70,7 +88,7 @@ pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError
         for d in block(server)? {
             match d.name.value.as_slice() {
                 b"listen" => set_once(&mut listen, address(d)?, d)?,
-                b"proxy_pass" => set_once(&mut upstream, address(d)?, d)?,
+                b"proxy_pass" => set_once(&mut upstream, routes.resolve(d)?, d)?,
                 _ => settings.apply(d)?,
             }
         }
@@ -80,6 +98,7 @@ pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError
         }
         servers.push(StreamServer {
             listen,
+            preread: settings.preread.or(defaults.preread).unwrap_or(false),
             upstream: upstream
                 .ok_or_else(|| error(server, "add a stream proxy_pass destination"))?,
             connect_timeout: settings
