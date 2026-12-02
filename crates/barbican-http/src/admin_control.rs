@@ -1,5 +1,5 @@
 //! Coordinate management calls with the daemon's serialized generation transitions.
-use barbican_control::rpc::{Call, Endpoint, Operation, Outcome, SOCKET_ENV};
+use barbican_control::rpc::{BoundEndpoint, Call, Endpoint, Operation, Outcome};
 use std::io;
 
 pub(super) struct Control {
@@ -10,14 +10,12 @@ pub(super) struct Control {
 }
 
 impl Control {
-    pub(super) fn start(cli: bool, successor: bool, auto_renew: bool) -> io::Result<Self> {
-        let endpoint = if cli {
-            std::env::var_os(SOCKET_ENV)
-                .map(|p| Endpoint::bind(p.into()))
-                .transpose()?
-        } else {
-            None
-        };
+    pub(super) fn start(
+        bound: Option<BoundEndpoint>,
+        successor: bool,
+        auto_renew: bool,
+    ) -> io::Result<Self> {
+        let endpoint = bound.map(BoundEndpoint::start).transpose()?;
         let predecessor = successor
             .then(rustix::process::getppid)
             .flatten()

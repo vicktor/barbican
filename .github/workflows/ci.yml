@@ -21,6 +21,11 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
       - run: cargo build --locked --workspace --release
+      - name: Verify the confined packaged control socket with systemd
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemd-sysusers packaging/sysusers.d/barbican.conf
+          sudo python3 tests/service/systemd_control.py --barbican "$PWD/target/release/barbican"
       - name: Verify native static sandbox in the release build
         if: runner.os == 'Linux'
         run: |

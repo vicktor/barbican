@@ -1,6 +1,6 @@
 //! Versioned request/reply protocol over an authenticated local Unix stream.
 mod endpoint;
-pub use endpoint::Endpoint;
+pub use endpoint::{BoundEndpoint, Endpoint, control_directory};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     io,

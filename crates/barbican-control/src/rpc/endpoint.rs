@@ -3,7 +3,7 @@ use nix::unistd::{Gid, Group, Uid, User};
 use std::{
     fs,
     io::{self, Read},
-    os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt, symlink},
+    os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 use tokio::{
@@ -82,33 +82,53 @@ fn instance(name: &Path) -> io::Result<(&str, u32)> {
     Ok((label, pid))
 }
 
-/// An owned per-process socket and its protected public name.
-pub struct Endpoint {
+/// Validate the runtime directory using the daemon's effective credentials.
+///
+/// # Errors
+/// Returns an error for relative names or an unprotected or foreign directory.
+pub fn control_directory(path: &Path) -> io::Result<&Path> {
+    let dir = parent(path)?;
+    if fs::metadata(dir)?.uid() != Uid::effective().as_raw() {
+        return Err(invalid("daemon must own its control directory"));
+    }
+    Ok(dir)
+}
+
+struct SocketName {
     path: PathBuf,
     target: PathBuf,
     instance: String,
     inode: u64,
+}
+
+/// Private listener prepared before workers inherit daemon confinement.
+pub struct BoundEndpoint {
+    listener: std::os::unix::net::UnixListener,
+    group: Option<Gid>,
+    name: SocketName,
+}
+
+/// Published RPC endpoint with bounded connection admission.
+pub struct Endpoint {
+    name: SocketName,
     task: tokio::task::JoinHandle<io::Result<()>>,
     commands: mpsc::Receiver<Call>,
 }
 
-impl Endpoint {
-    /// Start listening in a trusted directory before publishing readiness.
+impl BoundEndpoint {
+    /// Bind an unpublished, access-controlled listener without starting threads.
     ///
     /// # Errors
     /// Fails if the path, directory, ownership or group configuration is unsafe.
     pub fn bind(path: PathBuf) -> io::Result<Self> {
-        let directory = parent(&path)?;
-        if fs::metadata(directory)?.uid() != Uid::effective().as_raw() {
-            return Err(invalid("daemon must own its control directory"));
-        }
+        let directory = control_directory(&path)?;
         let group = group(&path)?;
         let mut nonce = [0u8; 8];
         fs::File::open("/dev/urandom")?.read_exact(&mut nonce)?;
         let instance = format!("{}-{:016x}", std::process::id(), u64::from_ne_bytes(nonce));
         let target = PathBuf::from(format!(".bc-{instance}"));
         let socket = directory.join(&target);
-        let listener = UnixListener::bind(&socket)?;
+        let listener = std::os::unix::net::UnixListener::bind(&socket)?;
         let setup = || -> io::Result<_> {
             if let Some(gid) = group {
                 std::os::unix::fs::chown(&socket, None, Some(gid.as_raw()))?;
@@ -126,6 +146,31 @@ impl Endpoint {
                 return Err(e);
             }
         };
+        let name = SocketName {
+            path,
+            target,
+            instance,
+            inode,
+        };
+        listener.set_nonblocking(true)?;
+        Ok(Self {
+            listener,
+            group,
+            name,
+        })
+    }
+
+    /// Register the prepared listener with the current runtime.
+    ///
+    /// # Errors
+    /// Returns an error if the runtime cannot register the listener.
+    pub fn start(self) -> io::Result<Endpoint> {
+        let Self {
+            listener,
+            group,
+            name,
+        } = self;
+        let listener = UnixListener::from_std(listener)?;
         let (send, commands) = mpsc::channel(16);
         let task = tokio::spawn(async move {
             let mut active = JoinSet::new();
@@ -144,14 +189,21 @@ impl Endpoint {
                 }
             }
         });
-        Ok(Self {
-            path,
-            target,
-            instance,
-            inode,
+        Ok(Endpoint {
+            name,
             task,
             commands,
         })
+    }
+}
+
+impl Endpoint {
+    /// Bind and register a control listener on the current runtime.
+    ///
+    /// # Errors
+    /// Returns any bind or runtime registration error.
+    pub fn bind(path: PathBuf) -> io::Result<Self> {
+        BoundEndpoint::bind(path)?.start()
     }
 
     /// Atomically make this process primary. A verified predecessor may be replaced during upgrade.
@@ -160,20 +212,20 @@ impl Endpoint {
     /// Refuses to replace an unknown file or another live control server.
     pub fn publish(&self, predecessor: Option<u32>) -> io::Result<()> {
         use rustix::{
-            fs::{FlockOperation, flock},
+            fs::{FlockOperation, flock, renameat, symlinkat},
             process::{Pid, test_kill_process},
         };
-        let dir = parent(&self.path)?;
+        let dir = parent(&self.name.path)?;
         let lock = fs::File::open(dir)?;
         flock(&lock, FlockOperation::NonBlockingLockExclusive)?;
-        let stale = match fs::read_link(&self.path) {
+        let stale = match fs::read_link(&self.name.path) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return symlink(&self.target, &self.path);
+                return Ok(symlinkat(&self.name.target, &lock, &self.name.path)?);
             }
-            Ok(current) if current == self.target => return Ok(()),
+            Ok(current) if current == self.name.target => return Ok(()),
             Ok(current) => {
                 let (_, pid) = instance(&current)?;
-                if fs::symlink_metadata(&self.path)?.uid() != Uid::effective().as_raw() {
+                if fs::symlink_metadata(&self.name.path)?.uid() != Uid::effective().as_raw() {
                     return Err(invalid("control endpoint belongs to another owner"));
                 }
                 let process = i32::try_from(pid)
@@ -188,11 +240,11 @@ impl Endpoint {
             }
             Err(e) => return Err(e),
         };
-        let tmp = dir.join(format!(".bc-publish-{}", self.instance));
-        symlink(&self.target, &tmp)?;
-        if let Err(e) = fs::rename(&tmp, &self.path) {
+        let tmp = dir.join(format!(".bc-publish-{}", self.name.instance));
+        symlinkat(&self.name.target, &lock, &tmp)?;
+        if let Err(e) = renameat(&lock, &tmp, &lock, &self.name.path) {
             let _ = fs::remove_file(tmp);
-            return Err(e);
+            return Err(e.into());
         }
         if let Some(stale) = stale
             && fs::symlink_metadata(&stale)
@@ -206,7 +258,7 @@ impl Endpoint {
     /// Stable identifier for this process lifetime.
     #[must_use]
     pub fn instance(&self) -> &str {
-        &self.instance
+        &self.name.instance
     }
 
     /// Receive the next management operation.
@@ -218,6 +270,11 @@ impl Endpoint {
 impl Drop for Endpoint {
     fn drop(&mut self) {
         self.task.abort();
+    }
+}
+
+impl Drop for SocketName {
+    fn drop(&mut self) {
         let Some(dir) = self.path.parent() else {
             return;
         };

@@ -29,7 +29,9 @@ impl Policy {
 
     fn restrict_thread(&self) -> io::Result<()> {
         let filter = syscalls(self)?;
-        let unix = self.has_unix_upstreams();
+        // A notified process with outbound connect can also reconnect the manager datagram.
+        // Confine pathname and abstract destinations even when all backends are TCP.
+        let unix = self.has_unix_upstreams() || (self.notified && !self.upstreams.is_empty());
         let abi = if unix {
             9
         } else if self.upstreams.is_empty() {
@@ -68,9 +70,10 @@ impl Policy {
                 .map_err(required)?;
         }
         for (path, (access, dev, ino)) in &self.paths {
-            let rights = match access {
+            let mut rights = match access {
                 Access::UnixSocket => AccessFs::ResolveUnix.into(),
                 Access::ReadFile => AccessFs::ReadFile.into(),
+                Access::Control => AccessFs::ReadDir.into(),
                 Access::ReadTree => AccessFs::ReadFile | AccessFs::ReadDir,
                 Access::Log => AccessFs::WriteFile | AccessFs::MakeReg,
                 Access::Spool | Access::ShardedSpool => {
@@ -92,6 +95,9 @@ impl Policy {
                         | AccessFs::Truncate
                 }
             };
+            if self.control_dir.as_ref() == Some(path) {
+                rights |= AccessFs::ReadDir | AccessFs::MakeSym | AccessFs::RemoveFile;
+            }
             let fd = PathFd::new(path).map_err(io::Error::other)?;
             let stat = rustix::fs::fstat(&fd)?;
             if (stat.st_dev, stat.st_ino) != (*dev, *ino) {
@@ -207,6 +213,10 @@ fn syscalls(policy: &Policy) -> io::Result<BpfProgram> {
     if policy.has_unix_upstreams() || !policy.upstreams.is_empty() {
         rules.insert(libc::SYS_connect, Vec::new());
     }
+    if policy.control_dir.is_some() {
+        rules.insert(libc::SYS_symlinkat, Vec::new());
+        rules.insert(libc::SYS_renameat, Vec::new());
+    }
     for (access, _, _) in policy.paths.values() {
         if *access >= Access::Spool {
             rules.insert(libc::SYS_pwrite64, Vec::new());
@@ -260,10 +270,14 @@ fn restrict_arguments(
             SeccompCondition::new(4, Qword, Eq, 0).map_err(io::Error::other)?,
         ])?],
     );
-    rules.insert(
-        libc::SYS_sendmsg,
-        vec![rule(vec![condition(2, MaskedEq(!send_flags), 0)?])?],
-    );
+    // sendmsg can supply an alternate datagram destination through msg_name.
+    // Notified static services use connected writes; upstream services use ABI 9.
+    if !policy.notified || policy.has_unix_upstreams() || !policy.upstreams.is_empty() {
+        rules.insert(
+            libc::SYS_sendmsg,
+            vec![rule(vec![condition(2, MaskedEq(!send_flags), 0)?])?],
+        );
+    }
     let stream = |family: i32, protocol: i32| {
         rule(vec![
             condition(0, Eq, u64::from(family.cast_unsigned()))?,

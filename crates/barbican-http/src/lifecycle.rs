@@ -1,9 +1,9 @@
 //! Prepare and switch a foreground generation with all of its listeners.
-use super::systemd::Manager;
 use super::{
     MAX_FILE_READS, MAX_RESPONSES, ServeError, Site, accept_connections, access::Logs,
     connection_limit, pending::PendingGets, privileged, routing::Routes,
 };
+use super::{admin_control::Control, systemd::Manager};
 use barbican_config::{LogLevel, StaticConfig};
 use barbican_control::PidFile;
 use std::{io, net::SocketAddr, path::PathBuf, sync::Arc};
@@ -92,10 +92,6 @@ impl Generation {
             pid_path,
             sites,
         })
-    }
-
-    fn control(&self, cli: bool, successor: bool) -> io::Result<super::admin_control::Control> {
-        super::admin_control::Control::start(cli, successor, self.acme.enabled)
     }
 
     fn publish_pid(&self) -> Result<PidFile, ServeError> {
@@ -232,7 +228,18 @@ fn serve_process(
     binary: Option<super::upgrade::Binary>,
     policy: Option<PolicySender>,
 ) -> Result<(), ServeError> {
-    let sandbox = super::sandbox::Policy::install(&config)?;
+    let sandbox = super::sandbox::Policy::derive(&config)?;
+    let channels = ServiceChannels {
+        manager: Manager::detect()?,
+        control: if binary.is_some() {
+            std::env::var_os(barbican_control::rpc::SOCKET_ENV)
+                .map(|path| barbican_control::rpc::BoundEndpoint::bind(path.into()))
+                .transpose()?
+        } else {
+            None
+        },
+    };
+    super::sandbox::Policy::install(sandbox.as_ref())?;
     let binary = binary.filter(|_| sandbox.is_none());
     let load = move || {
         let next = load()?;
@@ -284,7 +291,13 @@ fn serve_process(
             binary,
             incoming,
             policy,
+            channels,
         ))
+}
+
+struct ServiceChannels {
+    manager: Manager,
+    control: Option<barbican_control::rpc::BoundEndpoint>,
 }
 
 struct Live {
@@ -301,8 +314,8 @@ impl Live {
         initial: Generation,
         mut prebound: super::listeners::Prebound,
         incoming: Option<&super::upgrade::Incoming>,
+        manager: Manager,
     ) -> Result<Self, ServeError> {
-        let manager = Manager::detect()?;
         let mut activated = None;
         if let Some(incoming) = incoming {
             activated = incoming.activated;
@@ -390,6 +403,16 @@ impl Live {
             tracing::warn!(%error, "notifying reload completion");
         }
         success
+    }
+
+    fn announce_control(
+        &self,
+        bound: Option<barbican_control::rpc::BoundEndpoint>,
+        incoming: Option<super::upgrade::Incoming>,
+    ) -> io::Result<Control> {
+        let control = Control::start(bound, incoming.is_some(), self.generation.acme.enabled)?;
+        self.announce(incoming)?;
+        Ok(control)
     }
 
     fn announce(&self, incoming: Option<super::upgrade::Incoming>) -> io::Result<()> {
@@ -514,6 +537,7 @@ async fn run(
     binary: Option<super::upgrade::Binary>,
     incoming: Option<super::upgrade::Incoming>,
     policy: Option<PolicySender>,
+    channels: ServiceChannels,
 ) -> Result<(), ServeError> {
     let mut upgrade = signal(SignalKind::user_defined2())?;
     let mut children = signal(SignalKind::child())?;
@@ -524,7 +548,7 @@ async fn run(
     let mut interrupt = signal(SignalKind::interrupt())?;
     let limit = initial.connection_limit();
     let connections = Arc::new(Semaphore::new(limit));
-    let mut live = Live::start(initial, prebound, incoming.as_ref()).await?;
+    let mut live = Live::start(initial, prebound, incoming.as_ref(), channels.manager).await?;
     let mut quitting = false;
     let mut fast = false;
     let mut successor: Option<super::upgrade::Successor> = None;
@@ -532,10 +556,7 @@ async fn run(
     let mut preparing = JoinSet::new();
     let mut reopening = JoinSet::new();
     let mut logs = vec![Arc::downgrade(&live.generation.logs)];
-    let mut control = live
-        .generation
-        .control(binary.is_some(), incoming.is_some())?;
-    live.announce(incoming)?;
+    let mut control = live.announce_control(channels.control, incoming)?;
     publish_policy(policy.as_ref(), &live.generation.acme);
     let exit = loop {
         if fast || (quitting && transfer.is_empty()) {

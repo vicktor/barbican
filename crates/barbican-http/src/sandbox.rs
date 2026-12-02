@@ -12,6 +12,7 @@ enum Access {
     UnixSocket,
     ReadFile,
     ReadTree,
+    Control,
     Log,
     Pid,
     Spool,
@@ -21,6 +22,8 @@ enum Access {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Policy {
     upstreams: BTreeSet<std::net::SocketAddr>,
+    control_dir: Option<PathBuf>,
+    notified: bool,
     ipv4: bool,
     ipv6: bool,
     // Identify the kernel object as well as the name across HUP.
@@ -37,19 +40,13 @@ impl Policy {
                 "use external renewal and HTTP or PHP-FPM upstreams with barbican_sandbox",
             ));
         }
-        if [
-            barbican_control::rpc::SOCKET_ENV,
-            "NOTIFY_SOCKET",
-            "BARBICAN_UPGRADE_PID_PATH",
-        ]
-        .iter()
-        .any(|name| std::env::var_os(name).is_some())
-        {
+        if std::env::var_os("BARBICAN_UPGRADE_PID_PATH").is_some() {
             return Err(io::Error::other(
-                "use signal control and a foreground supervisor with barbican_sandbox",
+                "use a supervised restart with barbican_sandbox",
             ));
         }
         let mut policy = Self {
+            notified: std::env::var_os("NOTIFY_SOCKET").is_some(),
             ipv4: config
                 .listeners()
                 .iter()
@@ -61,6 +58,18 @@ impl Policy {
             ..Self::default()
         };
         policy.add(dir, Access::ReadTree)?;
+        if let Some(path) = std::env::var_os(barbican_control::rpc::SOCKET_ENV) {
+            let path = Path::new(&path);
+            let dir = barbican_control::rpc::control_directory(path)?.canonicalize()?;
+            policy.add(&dir, Access::Control)?;
+            policy.control_dir = Some(dir);
+            if path == Path::new(barbican_control::rpc::DEFAULT_PATH) {
+                // Local account records authenticate supplementary control-group members.
+                for file in ["/etc/passwd", "/etc/group"] {
+                    policy.add(Path::new(file), Access::ReadFile)?;
+                }
+            }
+        }
         if let Some(zone) = log_time_zone()? {
             policy.add(&zone, Access::ReadFile)?;
         }
@@ -167,14 +176,14 @@ impl Policy {
                 path.display()
             )));
         }
-        let writable = access >= Access::Log;
+        let writable = access >= Access::Control;
         if writable && meta.mode() & 0o022 != 0 {
             return Err(io::Error::other(
                 "use dedicated PID and log directories without group or public write permission",
             ));
         }
         if self.paths.iter().any(|(p, (a, _, _))| {
-            (((*a >= Access::Log) != writable)
+            (((*a >= Access::Control) != writable)
                 || ((*a >= Access::Spool) != (access >= Access::Spool)))
                 && (path.starts_with(p) || p.starts_with(&path))
         }) {
@@ -189,17 +198,17 @@ impl Policy {
         Ok(())
     }
 
-    pub(super) fn install(config: &StaticConfig) -> io::Result<Option<Self>> {
-        let policy = Self::derive(config)?;
+    pub(super) fn install(policy: Option<&Self>) -> io::Result<()> {
         #[cfg(target_os = "linux")]
-        if let Some(p) = &policy {
-            p.enforce()?;
+        {
+            policy.map_or(Ok(()), Self::enforce)
         }
         #[cfg(not(target_os = "linux"))]
         if policy.is_some() {
-            return Err(io::Error::other("barbican_sandbox requires Linux"));
+            Err(io::Error::other("barbican_sandbox requires Linux"))
+        } else {
+            Ok(())
         }
-        Ok(policy)
     }
 }
 
@@ -238,7 +247,7 @@ fn log_time_zone() -> io::Result<Option<PathBuf>> {
 /// # Errors
 /// Returns an error when the complete policy cannot be enforced.
 pub fn check_sandbox(config: &StaticConfig) -> io::Result<()> {
-    Policy::install(config).map(drop)
+    Policy::install(Policy::derive(config)?.as_ref())
 }
 
 #[cfg(target_os = "linux")]
