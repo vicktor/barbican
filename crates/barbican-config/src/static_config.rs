@@ -95,6 +95,8 @@ pub struct StaticConfig {
 /// One listening address and its virtual server selection table.
 #[derive(Debug, Clone)]
 pub struct StaticListener {
+    /// Explicit numeric CONNECT targets on a dedicated, authenticated TLS listener.
+    pub connect_allow: Vec<SocketAddr>,
     /// Local address including port.
     pub listen: SocketAddr,
     /// Absolute certificate chain and key paths in virtual server order on a TLS socket.
@@ -205,6 +207,44 @@ impl StaticConfig {
 }
 
 impl StaticListener {
+    fn configure_connect(
+        &mut self,
+        node: &Directive,
+        files: &StaticFiles,
+        sandboxed: bool,
+    ) -> Result<(), ConfigError> {
+        for setting in block(node)?
+            .iter()
+            .filter(|d| d.name.value == b"barbican_connect_allow")
+        {
+            if sandboxed
+                || self.tls.is_empty()
+                || files.basic_auth.is_none()
+                || files.limit_req.is_some()
+                || files.limit_conn.is_some()
+                || !files.rewrite_steps.is_empty()
+                || files.return_rule.is_some()
+            {
+                return Err(error(
+                    setting,
+                    "use a dedicated TLS server with auth_basic and its password file; keep request rewrite, admission zones and daemon sandbox on separate listeners or instances",
+                ));
+            }
+            let target = crate::stream::address(setting)?;
+            if self.connect_allow.contains(&target) {
+                return Err(error(setting, "list each CONNECT destination once"));
+            }
+            self.connect_allow.push(target);
+        }
+        if !self.connect_allow.is_empty() && self.servers.len() != 1 {
+            return Err(error(
+                node,
+                "use a dedicated TLS listen address for authenticated CONNECT",
+            ));
+        }
+        Ok(())
+    }
+
     fn add_server(
         &mut self,
         server: &Arc<StaticServer>,
@@ -575,6 +615,7 @@ pub(crate) fn compile_optional(
                 b"location",
                 b"ssl_certificate",
                 b"ssl_certificate_key",
+                b"barbican_connect_allow",
             ],
             None,
             &mut state,
@@ -594,6 +635,7 @@ pub(crate) fn compile_optional(
         let routes = Arc::new(routes);
         for idx in addresses {
             listeners[idx].add_server(&routes, &files, node)?;
+            listeners[idx].configure_connect(node, &files[routes.files], sandbox_dir.is_some())?;
         }
     }
     check_fastcgi_budget(http, &files)?;
@@ -738,6 +780,7 @@ fn server_listeners(
         let idx = *positions.entry(listen).or_insert_with(|| {
             let idx = listeners.len();
             listeners.push(StaticListener {
+                connect_allow: Vec::new(),
                 listen,
                 default: None,
                 tls: Vec::new(),

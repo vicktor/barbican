@@ -16,6 +16,16 @@ pub(super) struct Tunnel {
 }
 
 impl Tunnel {
+    pub(super) fn connected(socket: tokio::net::TcpStream) -> Self {
+        Self {
+            socket: barbican_proxy::OriginStream::Tcp(socket),
+            prefix: Bytes::new(),
+            peer: None,
+            read_timeout: Duration::from_secs(60),
+            send_timeout: RESPONSE_TIMEOUT,
+        }
+    }
+
     pub(super) fn new(
         socket: barbican_proxy::OriginStream,
         prefix: Bytes,

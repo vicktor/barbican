@@ -19,7 +19,7 @@ Startup always validates the complete serving configuration.
 | `barbican_acme` | Supported (Barbican extension) | Barbican extension. Main context on/off. Selects in-process certificate renewal after generation activation. |
 | `barbican_acme_email` | Supported (Barbican extension) | Barbican extension. Main context optional default contact mailbox for managed certificate operations. |
 | `barbican_compat` | Supported (Barbican extension) | Barbican extension. Main context, once. Accepts one of strict or lenient. |
-| `barbican_connect_allow` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `barbican_connect_allow` | Supported within the stated scope | Barbican extension on a dedicated TLS server with auth_basic. Each declaration allows exactly one numeric loopback TCP endpoint for HTTP/1.1 CONNECT. |
 | `barbican_sandbox` | Supported (Barbican extension) | Main-context on/off. Linux daemon confinement for static sites, HTTP reverse proxies and local PHP-FPM with Landlock and seccomp. Supports the packaged systemd control socket. Unix upstreams and notified services with TCP upstreams require ABI 9. Default off. |
 | `barbican_security_headers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `brotli_static` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

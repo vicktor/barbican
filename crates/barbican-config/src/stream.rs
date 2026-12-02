@@ -65,7 +65,7 @@ impl Settings {
             }
         };
         let duration = duration::milliseconds(argument(node)?)
-            .filter(|d| !d.is_zero() && d.as_secs() <= 86400)
+            .filter(|d| !d.is_zero() && *d <= Duration::from_hours(24))
             .ok_or_else(|| error(node, "use a positive timeout no longer than one day"))?;
         set_once(slot, duration, node)
     }

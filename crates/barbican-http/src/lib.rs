@@ -6,6 +6,7 @@ mod acme_http;
 mod admin_control;
 mod basic_auth;
 mod cgi;
+mod connect;
 mod datagrams;
 mod diagnostics;
 mod error_page;
@@ -504,7 +505,13 @@ impl Reply {
         if let Some(identity) = &self.identity {
             request.extensions_mut().insert(identity.clone());
         }
-        let mut response = handle(request, Arc::clone(site), &self.reuse, within_budget).await;
+        let mut response = if request.method() == Method::CONNECT
+            && !site.routes.listener().connect_allow.is_empty()
+        {
+            connect::respond(request, site, peer).await
+        } else {
+            handle(request, Arc::clone(site), &self.reuse, within_budget).await
+        };
         if let Some(id) = response.extensions().get::<LogScope>() {
             scope.store(id.0, Ordering::Relaxed);
         }
@@ -522,7 +529,10 @@ impl Reply {
             return Err(io::Error::other("closing request without a response"));
         }
         if let Some(tunnel) = response.extensions_mut().remove::<Arc<websocket::Tunnel>>()
-            && response.status() == StatusCode::SWITCHING_PROTOCOLS
+            && matches!(
+                response.status(),
+                StatusCode::SWITCHING_PROTOCOLS | StatusCode::OK
+            )
         {
             let tunnel = Arc::try_unwrap(tunnel)
                 .map_err(|_| io::Error::other("shared websocket handshake"))?;

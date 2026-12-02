@@ -138,6 +138,7 @@ const SUPPORTED_DIRECTIVES: &[&str] = &[
     "barbican_acme",
     "barbican_acme_email",
     "barbican_compat",
+    "barbican_connect_allow",
     "barbican_sandbox",
     "client_body_timeout",
     "client_header_timeout",

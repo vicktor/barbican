@@ -476,6 +476,8 @@ The stream SNI map selected between two independently keyed local TLS origins. B
 
 UDP listeners preserve datagram boundaries and upstream socket affinity per client. Two simultaneous clients received multiple replies to each request, including an 8 KiB binary exchange. A local comparison checked idle expiry and inherited address denial. UDP binary handoff remains unsupported. [Datagram comparison](../tests/compat/stream_udp.py)
 
+The explicitly enabled HTTP/1.1 CONNECT extension requires a dedicated TLS listener, bcrypt proxy credentials and a configured numeric loopback destination. Local checks verified 407, 403, a successful 200 tunnel, buffered initial data and subsequent traffic. The default rejection still matched nginx. [Authenticated tunnel](../tests/compat/connect_authenticated.py) · [Default policy](../tests/compat/connect_default.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

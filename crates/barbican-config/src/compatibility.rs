@@ -387,6 +387,10 @@ pub fn markdown() -> String {
 
 const STATIC_RULES: &[(&str, &str)] = &[
     (
+        "barbican_connect_allow",
+        "Barbican extension on a dedicated TLS server with auth_basic. Each declaration allows exactly one numeric loopback TCP endpoint for HTTP/1.1 CONNECT.",
+    ),
+    (
         "barbican_sandbox",
         "Main-context on/off. Linux daemon confinement for static sites, HTTP reverse proxies and local PHP-FPM with Landlock and seccomp. Supports the packaged systemd control socket. Unix upstreams and notified services with TCP upstreams require ABI 9. Default off.",
     ),
@@ -776,4 +780,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers";

@@ -572,10 +572,12 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<(), String> {
             .as_secs(),
     )
     .map_err(|e| e.to_string())?;
+    let mut tunnels = false;
     let mut sites: BTreeMap<String, Site> = BTreeMap::new();
     config.visit_servers(
         req.domain.as_deref(),
         |listener, server, identity, source: &Path, policies| {
+            tunnels |= !listener.connect_allow.is_empty();
             let name = String::from_utf8_lossy(&server.primary_name);
             let domain = req.domain.as_deref().unwrap_or(&name);
             let label = if domain.is_empty() {
@@ -640,11 +642,11 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<(), String> {
     if req.json {
         println!(
             "{}",
-            json!({"scope":"local configuration","sites":rows,"native_http":{"directory_listings":false,"connect_tunneling":false,"server_version_in_builtin_responses":false}})
+            json!({"scope":"local configuration","sites":rows,"native_http":{"directory_listings":false,"connect_tunneling":tunnels,"server_version_in_builtin_responses":false}})
         );
     } else {
         println!(
-            "Native HTTP handling disables directory listings and CONNECT tunnels and omits the version from built-in Server fields."
+            "Directory listings are disabled. Authenticated CONNECT enabled: {tunnels}. Built-in Server fields omit the version."
         );
     }
     if failed {

@@ -20,7 +20,15 @@ pub(super) static CHECKS: tokio::sync::Semaphore = tokio::sync::Semaphore::const
 pub(super) struct Authorized;
 
 pub(super) fn check(path: &Path, parts: &Parts) -> Result<(), StatusCode> {
-    let mut fields = parts.headers.get_all(AUTHORIZATION).iter();
+    check_field(path, parts, AUTHORIZATION)
+}
+
+pub(super) fn check_field(
+    path: &Path,
+    parts: &Parts,
+    field: hyper::header::HeaderName,
+) -> Result<(), StatusCode> {
+    let mut fields = parts.headers.get_all(field).iter();
     let value = fields.next().ok_or(StatusCode::UNAUTHORIZED)?.as_bytes();
     if fields.next().is_some() {
         return Err(StatusCode::BAD_REQUEST);
