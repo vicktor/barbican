@@ -470,7 +470,7 @@ The local check for a newly created intermediate site and byte-exact undo has pa
 
 ### Phase 7 transport verification
 
-Dedicated TCP stream listeners work alone or beside HTTP. Local comparisons with nginx 1.28 covered a 256 KiB binary exchange, a server-first protocol, inherited IP access rules, idle expiry, and an existing stream retaining its upstream across a reload that also added an HTTP site. [TCP integration](../tests/compat/stream_tcp.py)
+The [TCP and UDP example](configuration.md#relay-tcp-and-udp-on-local-ports) passed strict configuration checks in Barbican and nginx 1.28. Dedicated TCP stream listeners work alone or beside HTTP. Local comparisons with nginx 1.28 covered a 256 KiB binary exchange, a server-first protocol, inherited IP access rules, idle expiry, and an existing stream retaining its upstream across a reload that also added an HTTP site. [TCP integration](../tests/compat/stream_tcp.py)
 
 The stream SNI map selected between two independently keyed local TLS origins. Both servers passed six certificate-verified sessions (TLS 1.2/1.3, named, unknown and absent SNI) and relayed the initial plaintext bytes to the fallback. [SNI passthrough comparison](../tests/compat/stream_preread.py)
 

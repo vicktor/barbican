@@ -1113,3 +1113,34 @@ user or incorrect password receives a 401 with the selected realm. A matching
 entry with an unsupported hash returns 500. A missing file with credentials
 presented returns 403. Configuration testing validates the directives;
 file contents are checked when the request uses them.
+
+## Relay TCP and UDP on local ports
+
+Put `stream` beside `http` in the main configuration. This example relays TLS connections from port 18443 without terminating TLS. A ClientHello for `app.example.test` goes to port 19443. Unknown or absent SNI goes to 19444. UDP clients on 15353 send datagrams to the local DNS backend on 15354.
+
+```nginx
+events {}
+stream {
+    map $ssl_preread_server_name $origin {
+        app.example.test app;
+        default fallback;
+    }
+    upstream app { server 127.0.0.1:19443; }
+    upstream fallback { server 127.0.0.1:19444; }
+
+    server {
+        listen 127.0.0.1:18443;
+        ssl_preread on;
+        proxy_connect_timeout 2s;
+        proxy_timeout 1m;
+        proxy_pass $origin;
+    }
+    server {
+        listen 127.0.0.1:15353 udp;
+        proxy_timeout 5s;
+        proxy_pass 127.0.0.1:15354;
+    }
+}
+```
+
+The TLS backends provide their own certificates. Each UDP client retains its upstream socket until the idle timeout. Stream currently supports numeric loopback endpoints and requires a daemon with the optional serving sandbox off. The strict configuration check reports incompatible deployments. [Transport verification](roadmap.md#phase-7-transport-verification)

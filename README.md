@@ -141,7 +141,7 @@ matched nginx, including paths received by proxied origins after `break` and
 `last`. [Rewrite comparison](docs/validation.md#uri-rewrite-flags)
 
 
-Dedicated TCP and UDP reverse proxies can use a numeric loopback listener and origin, alone or alongside HTTP. Use `ssl_preread on` with an exact `map $ssl_preread_server_name` to select a configured origin without terminating TLS. Stream session limits remain in force across reloads. TCP supports the incoming and outgoing PROXY protocol. Authenticated HTTP/1.1 CONNECT requires a dedicated TLS listener, `auth_basic` and an explicit `barbican_connect_allow IP:PORT` for each loopback destination. [Transport status](docs/roadmap.md#phase-7-transport-verification)
+Dedicated TCP and UDP reverse proxies can use a numeric loopback listener and origin, alone or alongside HTTP. Use `ssl_preread on` with an exact `map $ssl_preread_server_name` to select a configured origin without terminating TLS. Stream session limits remain in force across reloads. TCP supports the incoming and outgoing PROXY protocol. Authenticated HTTP/1.1 CONNECT requires a dedicated TLS listener, `auth_basic` and an explicit `barbican_connect_allow IP:PORT` for each loopback destination. [TCP and UDP configuration](docs/configuration.md#relay-tcp-and-udp-on-local-ports) · [Transport status](docs/roadmap.md#phase-7-transport-verification)
 
 The Debian development package includes systemd units, log rotation and a local test site. Each package build verifies that the executable depends only on glibc at runtime and produces a CycloneDX inventory. [Debian packages and verification](packaging/README.md#build-and-test-a-debian-package)
 
