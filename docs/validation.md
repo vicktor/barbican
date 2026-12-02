@@ -1253,3 +1253,19 @@ Four alternating rounds on one local Debian VM compared the previous HTTP implem
 | 1 KiB responses/s, 256 clients | 230,681 | 247,714 | 331,439 |
 
 The change reduced idle connection memory by 67%. It remained 43% above nginx against a 20% allowance. Static throughput improved at 256 clients and declined at 32 and 128. All three remained below the 90% target. Proxy p99 increased relative to the previous Barbican, and remained within the nginx allowance.
+
+### Phase 8 native rerun after the HTTP/1 memory reduction
+
+Both runners completed the gallery, 1 KiB static and local reverse proxy workloads at `2f57c40`. The table shows medians on each host. The gallery and 1 KiB rows give throughput relative to nginx in order of 32, 128 and 256 clients. [GitHub run](https://github.com/vicktor/barbican/actions/runs/46913490413)
+
+| Metric | amd64 | arm64 |
+| --- | ---: | ---: |
+| Gallery throughput | 97.8% / 97.0% / 98.0% | 103.8% / 98.6% / 96.8% |
+| 1 KiB throughput | 71.2% / 71.2% / 69.7% | 51.9% / 55.8% / 54.7% |
+| Idle KiB/connection, Barbican / nginx | 2.21 / 1.45 | 2.20 / 1.58 |
+| Proxy p99 ms, Barbican / nginx | 1.406 / 1.1845 | 2.9295 / 2.299 |
+| Barbican startup, ms | 1.94 | 3.61 |
+| Barbican idle RSS, KiB | 8,716 | 7,042 |
+| Benchmark executable, bytes | 10,364,680 | 8,337,664 |
+
+Both passed startup and idle RSS. Both exceeded the per-connection memory and proxy p99 allowances and fell below the 1 KiB throughput threshold. The amd64 benchmark executable also exceeded 10,000,000 bytes. The local arm64 proxy latency result did not carry over to either native runner. [amd64 throughput](../benches/results/2026-12-02-debian13-2f57c40-amd64.json) · [amd64 resources](../benches/results/2026-12-02-debian13-2f57c40-amd64-resources.json) · [arm64 throughput](../benches/results/2026-12-02-debian13-2f57c40-arm64.json) · [arm64 resources](../benches/results/2026-12-02-debian13-2f57c40-arm64-resources.json)

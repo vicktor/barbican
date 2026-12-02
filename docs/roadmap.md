@@ -496,6 +496,8 @@ The HTTP/1 connection task now releases active response state while waiting for 
 
 The native benchmark uploads the full trials before checking size, startup, idle RSS, incremental RSS per connection, proxy p99 and the three 1 KiB throughput targets. [Release threshold check](../benches/debian/check_release.py)
 
+The native rerun of the smaller HTTP/1 task passed startup and idle RSS on both architectures. Remaining gates are 1 KiB throughput, incremental idle memory, proxy p99 and the size of the amd64 executable (10,364,680 bytes). [Native results and raw trials](validation.md#phase-8-native-rerun-after-the-http1-memory-reduction)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
