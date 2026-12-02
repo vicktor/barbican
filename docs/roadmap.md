@@ -460,8 +460,9 @@ The strict TLS profile can request optional client certificates from an explicit
 
 Both TLS endpoints stapled the configured, issuer-signed OCSP response. Applying a response for another serial preserved the previous configuration and live staple. Reapplication retained TLS 1.3 and undo kept the operator trust bundle. [Managed staple comparison](../tests/admin/secure_tls.py)
 
-Phase 6 remains open for configuration-derived service isolation, security
-profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
+Default HTTP CONNECT handling matched nginx before static files, server returns and reverse proxy handling. Neither daemon contacted the local application. The local report describes this native policy separately from the site's score. [CONNECT default comparison](../tests/compat/connect_default.py)
+
+The local check for a newly created intermediate site and byte-exact undo has passed. The optional Cloudflare direct-origin rejection still needs a positive application health check when the administration probe itself is denied. Phase 7 and phase 8 have not passed their gates. The public A+ grade remains deferred by the owner. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 
 ## Release requirements
 

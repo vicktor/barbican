@@ -60,7 +60,7 @@ Use `--staple-file /absolute/status.der` with the TLS measure to serve a verifie
 
 Browser security profiles start with report-only CSP. Use `--csp-report-path /csp-reports` to send reports to an application endpoint and `--csp-enforce` to promote the reviewed policy. [Browser policy options](docs/administration.md#select-browser-policy-options)
 
-Static directories serve a configured index or return 403. Portable site configurations can explicitly set `autoindex off;`.
+The default HTTP service rejects CONNECT before routing to an application. Static directories serve a configured index or return 403. Portable site configurations can explicitly set `autoindex off;`.
 
 Use `client_header_timeout` in `http` or `server` to bound the time to receive initial request headers. Virtual hosts sharing a listener must agree on this value.
 

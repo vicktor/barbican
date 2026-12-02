@@ -832,7 +832,7 @@ async fn handle(
                     response.extensions_mut().insert(LogScope(scope));
                 }
             }
-            if status == StatusCode::METHOD_NOT_ALLOWED {
+            if status == StatusCode::METHOD_NOT_ALLOWED && request.method() != Method::CONNECT {
                 response
                     .headers_mut()
                     .insert(ALLOW, HeaderValue::from_static("GET, HEAD"));
@@ -920,6 +920,13 @@ fn validate_request(
     request: &Request<Incoming>,
     routes: &Routes,
 ) -> Result<Option<Authority>, StatusCode> {
+    if request.method() == Method::CONNECT {
+        return Err(if request.uri().authority().is_some() {
+            StatusCode::BAD_REQUEST
+        } else {
+            StatusCode::METHOD_NOT_ALLOWED
+        });
+    }
     if representation::repeated_condition(request.headers()) {
         return Err(StatusCode::BAD_REQUEST);
     }

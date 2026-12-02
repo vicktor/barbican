@@ -269,6 +269,20 @@ impl Site {
             barbican_http::policy_check::telemetry_guarded(config, server, domain, tls),
         );
     }
+    fn browser_headers(&mut self, policies: &[StaticFiles]) {
+        for files in policies {
+            browser::check(self, |name| configured_field(files, name));
+            self.check(
+                &HSTS,
+                configured_field(files, "strict-transport-security").is_some_and(positive_hsts),
+            );
+            self.check(
+                &NOSNIFF,
+                configured_field(files, "x-content-type-options")
+                    .is_some_and(|v| v.eq_ignore_ascii_case("nosniff")),
+            );
+        }
+    }
     fn ciphers(
         &mut self,
         listener: &barbican_config::StaticListener,
@@ -584,19 +598,7 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<(), String> {
                 site.ciphers(listener, id);
                 site.tls = true;
                 site.check(&TLS13, listener.tls_versions != TlsVersions::V12);
-                for files in policies {
-                    browser::check(site, |name| configured_field(files, name));
-                    site.check(
-                        &HSTS,
-                        configured_field(files, "strict-transport-security")
-                            .is_some_and(positive_hsts),
-                    );
-                    site.check(
-                        &NOSNIFF,
-                        configured_field(files, "x-content-type-options")
-                            .is_some_and(|v| v.eq_ignore_ascii_case("nosniff")),
-                    );
-                }
+                site.browser_headers(policies);
             }
             for uri in [b"/login".as_slice(), b"/wp-login.php"] {
                 match server.select(uri).map(|scope| &config.files()[scope]) {
@@ -636,7 +638,14 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<(), String> {
         rows.push(row);
     }
     if req.json {
-        println!("{}", json!({"scope":"local configuration","sites":rows}));
+        println!(
+            "{}",
+            json!({"scope":"local configuration","sites":rows,"native_http":{"directory_listings":false,"connect_tunneling":false,"server_version_in_builtin_responses":false}})
+        );
+    } else {
+        println!(
+            "Native HTTP handling disables directory listings and CONNECT tunnels and omits the version from built-in Server fields."
+        );
     }
     if failed {
         Err("audit findings reached the failure threshold".into())
