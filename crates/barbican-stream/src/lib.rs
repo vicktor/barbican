@@ -14,21 +14,41 @@ use tokio::{
 ///
 /// # Errors
 /// Returns connection and transport errors to the accepting daemon.
-pub async fn relay(mut client: TcpStream, server: &StreamServer) -> io::Result<()> {
+pub async fn relay(
+    mut client: TcpStream,
+    server: &StreamServer,
+    buffered: Vec<u8>,
+) -> io::Result<()> {
     let (prefix, name) = if server.preread {
-        timeout(
+        let mut pending = buffered.as_slice();
+        let (mut prefix, name) = timeout(
             std::time::Duration::from_secs(30),
-            preread::hello(&mut client),
+            preread::hello(&mut (&mut pending).chain(&mut client)),
         )
-        .await??
+        .await??;
+        prefix.extend_from_slice(pending);
+        (prefix, name)
     } else {
-        (Vec::new(), None)
+        (buffered, None)
     };
     let addr = match &server.upstream {
         StreamRoute::Fixed(addr) => *addr,
         StreamRoute::Sni(routes) => routes.select(name.as_deref()),
     };
     let mut upstream = timeout(server.connect_timeout, TcpStream::connect(addr)).await??;
+    if server.send_proxy {
+        let source = client.peer_addr()?;
+        let dest = client.local_addr()?;
+        let family = if source.is_ipv4() { "TCP4" } else { "TCP6" };
+        let line = format!(
+            "PROXY {family} {} {} {} {}\r\n",
+            source.ip(),
+            dest.ip(),
+            source.port(),
+            dest.port()
+        );
+        timeout(server.timeout, upstream.write_all(line.as_bytes())).await??;
+    }
     if !prefix.is_empty() {
         timeout(server.timeout, upstream.write_all(&prefix)).await??;
     }

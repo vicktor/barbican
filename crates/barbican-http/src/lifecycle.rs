@@ -79,8 +79,11 @@ impl Generation {
             );
         }
         let mut zones = barbican_tls::SessionZones::default();
-        let (datagrams, streams): (Vec<_>, Vec<_>) =
-            config.streams.iter().cloned().partition(|s| s.udp);
+        let (datagrams, streams): (Vec<_>, Vec<_>) = config
+            .streams
+            .iter()
+            .cloned()
+            .partition(|s| s.transport == barbican_config::StreamTransport::Udp);
         let routes = Routes::open(config, previous)?;
         let sites = routes
             .clone()

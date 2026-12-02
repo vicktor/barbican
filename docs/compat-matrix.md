@@ -92,7 +92,7 @@ Startup always validates the complete serving configuration.
 | `proxy_next_upstream_tries` | Supported within the stated scope | Maximum origin attempts for a request, including the first. Zero allows all eligible peers. Inherited across http, server and location. |
 | `proxy_pass` | Supported within the stated scope | Literal HTTP origins with numeric IP addresses, absolute Unix sockets or named TCP upstream groups in locations. Optional literal replacement paths in prefix and exact locations. Bounded buffered exchanges, fixed-length request bodies. |
 | `proxy_pass_header` | Supported within the stated scope | Pass literal end-to-end origin fields, including Server and Date. Local pass lists replace inherited pass lists and take priority over hiding. |
-| `proxy_protocol` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `proxy_protocol` | Supported within the stated scope | TCP stream: accept v1/v2 with the listen parameter; proxy_protocol on sends a v1 preamble to the origin. |
 | `proxy_read_timeout` | Supported within the stated scope | Timeout for complete upstream headers, then between body reads. Inherited across http, server and location. |
 | `proxy_redirect` | Supported within the stated scope | Rewrite origin Location and Refresh with default mapping, off, or ordered literal prefix/replacement pairs in http, server and location. |
 | `proxy_send_timeout` | Supported within the stated scope | Interval between writes while sending an origin request. Defaults to 60 seconds. Inherited across http, server and location. |

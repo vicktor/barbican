@@ -643,10 +643,9 @@ pub(crate) fn compile_optional(
     if http_node.is_some() && listeners.is_empty() {
         return Err(error(http, "add a server block inside http"));
     }
-    if streams
-        .iter()
-        .any(|s| !s.udp && listeners.iter().any(|l| l.listen == s.listen))
-    {
+    if streams.iter().any(|s| {
+        s.transport == crate::StreamTransport::Tcp && listeners.iter().any(|l| l.listen == s.listen)
+    }) {
         return Err(error(
             http,
             "use separate TCP addresses for stream and HTTP",

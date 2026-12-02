@@ -73,6 +73,6 @@ pub use static_config::{
 };
 
 mod stream;
-pub use stream::StreamServer;
+pub use stream::{StreamServer, StreamTransport};
 mod stream_routes;
 pub use stream_routes::StreamRoute;

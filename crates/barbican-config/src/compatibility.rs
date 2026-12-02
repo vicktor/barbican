@@ -91,6 +91,7 @@ pub fn registry() -> Vec<Entry> {
         note: "Stream and stream server contexts: inactivity in both directions ends a TCP relay or UDP session.",
     });
     entries.push(Entry {name:"ssl_preread",status:Status::Supported,note:"Stream and stream server contexts: extract SNI for an exact map with a configured fallback. TLS passes through to the origin."});
+    entries.push(Entry {name:"proxy_protocol",status:Status::Supported,note:"TCP stream: accept v1/v2 with the listen parameter; proxy_protocol on sends a v1 preamble to the origin."});
     entries.extend(STATIC_RULES.iter().map(|&(name, note)| Entry {
         name,
         status: Status::Supported,
@@ -780,4 +781,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers";
+const UNSUPPORTED: &str = "daemon master_process env send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers";

@@ -1,9 +1,11 @@
 //! Inspect an initial `ClientHello` without terminating TLS or changing the bytes sent to the origin.
 use std::io;
-use tokio::{io::AsyncReadExt, net::TcpStream};
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio_rustls::rustls::server::Acceptor;
 
-pub(super) async fn hello(client: &mut TcpStream) -> io::Result<(Vec<u8>, Option<String>)> {
+pub(super) async fn hello(
+    client: &mut (impl AsyncRead + Unpin),
+) -> io::Result<(Vec<u8>, Option<String>)> {
     const LIMIT: usize = 16 * 1024;
     let mut parser = Acceptor::default();
     let mut prefix = Vec::new();

@@ -5,11 +5,24 @@ use crate::{
 };
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-/// A TCP relay with an operator-configured destination.
+/// Socket type used by a stream listener.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StreamTransport {
+    /// An ordered byte stream.
+    Tcp,
+    /// Message-oriented client sessions.
+    Udp,
+}
+
+/// A transport relay with operator-configured destinations.
 #[derive(Clone, Debug)]
 pub struct StreamServer {
     /// Use a datagram listener and preserve client session affinity.
-    pub udp: bool,
+    pub transport: StreamTransport,
+    /// Require a PROXY preamble from the frontend peer.
+    pub receive_proxy: bool,
+    /// Send a v1 PROXY preamble containing the transport endpoints.
+    pub send_proxy: bool,
     /// Local listening socket.
     pub listen: SocketAddr,
     /// Fixed destination, independent of client bytes.
@@ -38,6 +51,7 @@ pub(super) fn address(node: &Directive) -> Result<SocketAddr, ConfigError> {
 #[derive(Default)]
 struct Settings {
     preread: Option<bool>,
+    send_proxy: Option<bool>,
     connect: Option<Duration>,
     idle: Option<Duration>,
     access: Option<Arc<AddressAccess>>,
@@ -46,13 +60,21 @@ struct Settings {
 impl Settings {
     fn apply(&mut self, node: &Directive) -> Result<(), ConfigError> {
         let slot = match node.name.value.as_slice() {
-            b"ssl_preread" => {
+            b"ssl_preread" | b"proxy_protocol" => {
                 let enabled = match argument(node)? {
                     b"on" => true,
                     b"off" => false,
-                    _ => return Err(error(node, "use ssl_preread on or off")),
+                    _ => return Err(error(node, "use on or off for this stream flag")),
                 };
-                return set_once(&mut self.preread, enabled, node);
+                return set_once(
+                    if node.name.value == b"ssl_preread" {
+                        &mut self.preread
+                    } else {
+                        &mut self.send_proxy
+                    },
+                    enabled,
+                    node,
+                );
             }
             b"allow" | b"deny" => return AddressAccess::add(&mut self.access, node),
             b"proxy_connect_timeout" => &mut self.connect,
@@ -71,16 +93,16 @@ impl Settings {
     }
 }
 
-fn listen_address(node: &Directive) -> Result<(SocketAddr, bool), ConfigError> {
+fn listen_address(node: &Directive) -> Result<(SocketAddr, bool, bool), ConfigError> {
     if let [value, flag] = node.arguments.as_slice()
         && node.children.is_none()
-        && flag.value == b"udp"
+        && matches!(flag.value.as_slice(), b"udp" | b"proxy_protocol")
     {
         return socket_address(&value.value)
-            .map(|a| (a, true))
+            .map(|a| (a, flag.value == b"udp", flag.value == b"proxy_protocol"))
             .ok_or_else(|| error(node, "specify a numeric loopback UDP address"));
     }
-    Ok((address(node)?, false))
+    Ok((address(node)?, false, false))
 }
 
 pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError> {
@@ -106,16 +128,24 @@ pub(super) fn compile(node: &Directive) -> Result<Vec<StreamServer>, ConfigError
                 _ => settings.apply(d)?,
             }
         }
-        let (listen, udp) = listen.ok_or_else(|| error(server, "add a stream listen address"))?;
+        let (listen, udp, receive_proxy) =
+            listen.ok_or_else(|| error(server, "add a stream listen address"))?;
         if !addresses.insert((listen, udp)) {
             return Err(error(server, "use a unique stream listener"));
         }
         let preread = settings.preread.or(defaults.preread).unwrap_or(false);
-        if udp && (preread || matches!(upstream, Some(crate::StreamRoute::Sni(_)))) {
+        let send_proxy = settings.send_proxy.or(defaults.send_proxy).unwrap_or(false);
+        if udp && (send_proxy || preread || matches!(upstream, Some(crate::StreamRoute::Sni(_)))) {
             return Err(error(server, "use a fixed UDP origin without TLS preread"));
         }
         servers.push(StreamServer {
-            udp,
+            transport: if udp {
+                StreamTransport::Udp
+            } else {
+                StreamTransport::Tcp
+            },
+            receive_proxy,
+            send_proxy,
             listen,
             preread,
             upstream: upstream

@@ -190,6 +190,7 @@ const SUPPORTED_DIRECTIVES: &[&str] = &[
     "proxy_next_upstream_tries",
     "proxy_pass",
     "proxy_pass_header",
+    "proxy_protocol",
     "proxy_read_timeout",
     "proxy_redirect",
     "proxy_send_timeout",

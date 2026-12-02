@@ -59,12 +59,13 @@ pub(crate) fn prepare(config: &StaticConfig, serving: bool) -> io::Result<Startu
                         .transpose()?
                         .map(|s| s.local_addr())
                         .transpose()?;
-                    for address in config
-                        .listeners()
-                        .iter()
-                        .map(|l| l.listen)
-                        .chain(config.streams.iter().filter(|s| !s.udp).map(|s| s.listen))
-                    {
+                    for address in config.listeners().iter().map(|l| l.listen).chain(
+                        config
+                            .streams
+                            .iter()
+                            .filter(|s| s.transport == barbican_config::StreamTransport::Tcp)
+                            .map(|s| s.listen),
+                    ) {
                         if Some(address) != inherited {
                             listeners.push(TcpListener::bind(address)?);
                         }

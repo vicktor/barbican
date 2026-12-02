@@ -98,7 +98,7 @@ pub(super) fn receive(
             config
                 .streams
                 .iter()
-                .filter(|s| !s.udp)
+                .filter(|s| s.transport == barbican_config::StreamTransport::Tcp)
                 .map(|s| (s.listen, None)),
         )
         .collect();

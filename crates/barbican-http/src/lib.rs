@@ -187,9 +187,20 @@ async fn accept_connections(
             listeners::Target::Tcp(server) => {
                 if server.access.as_ref().is_none_or(|a| a.permits(peer.ip())) {
                     let server = Arc::clone(server);
+                    let draining = draining.clone();
                     tokio::spawn(async move {
                         let _connection = permit;
-                        if let Err(error) = Box::pin(barbican_stream::relay(stream, &server)).await
+                        let mut stream = stream;
+                        let mut prefix = Vec::new();
+                        if server.receive_proxy
+                            && proxy_protocol::receive(&mut stream, &mut prefix, &draining)
+                                .await
+                                .is_err()
+                        {
+                            return;
+                        }
+                        if let Err(error) =
+                            Box::pin(barbican_stream::relay(stream, &server, prefix)).await
                         {
                             tracing::debug!(%error, "TCP stream ended");
                         }

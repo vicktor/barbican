@@ -478,6 +478,8 @@ UDP listeners preserve datagram boundaries and upstream socket affinity per clie
 
 The explicitly enabled HTTP/1.1 CONNECT extension requires a dedicated TLS listener, bcrypt proxy credentials and a configured numeric loopback destination. Local checks verified 407, 403, a successful 200 tunnel, buffered initial data and subsequent traffic. The default rejection still matched nginx. [Authenticated tunnel](../tests/compat/connect_authenticated.py) · [Default policy](../tests/compat/connect_default.py)
 
+Both servers accepted incoming PROXY v1/v2 on TCP, emitted a v1 upstream preamble with the actual frontend socket endpoints and preserved 3,200 bytes submitted with each incoming preamble. [Preamble comparison](../tests/compat/stream_preamble.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
