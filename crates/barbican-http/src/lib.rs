@@ -373,18 +373,28 @@ async fn serve_requests(
             if draining.has_changed().unwrap_or(true) {
                 return;
             }
-            if pending.is_empty()
-                && !read_idle(
-                    stream,
-                    &mut pending,
-                    &mut draining,
-                    &site.logs,
-                    client.scope.load(Ordering::Relaxed),
-                    client.address.ip(),
-                )
-                .await
-            {
-                return;
+            if pending.is_empty() {
+                // A quiet socket only needs its readiness and deadline registrations.
+                pending = Vec::new();
+                let read = tokio::select! {
+                    biased;
+                    _ = draining.changed() => return,
+                    read = timeout(IDLE_TIMEOUT, read_ready(stream, &mut pending)) => read,
+                };
+                match read {
+                    Ok(Ok(0)) => {
+                        site.logs
+                            .connection_info(
+                                client.scope.load(Ordering::Relaxed),
+                                client.address.ip(),
+                                "closed keepalive connection",
+                            )
+                            .await;
+                        return;
+                    }
+                    Ok(Ok(_)) => {}
+                    _ => return,
+                }
             }
         }
         // Keep active response state out of the allocation retained by an idle socket.
@@ -685,29 +695,18 @@ async fn reject_head(
         .await;
 }
 
-async fn read_idle(
-    stream: &mut impl Transport,
-    pending: &mut Vec<u8>,
-    draining: &mut watch::Receiver<()>,
-    logs: &Arc<access::Logs>,
-    scope: usize,
-    peer: IpAddr,
-) -> bool {
-    let mut input = stream.take(1024);
-    let read = tokio::select! {
-        biased;
-        _ = draining.changed() => return false,
-        read = timeout(IDLE_TIMEOUT, input.read_buf(pending)) => read,
-    };
-    match read {
-        Ok(Ok(0)) => {
-            logs.connection_info(scope, peer, "closed keepalive connection")
-                .await;
-            false
-        }
-        Ok(Ok(_)) => true,
-        _ => false,
-    }
+// The scratch array lives on the polling thread, never in the suspended task.
+fn read_ready<'a>(
+    stream: &'a mut impl Transport,
+    pending: &'a mut Vec<u8>,
+) -> impl std::future::Future<Output = io::Result<usize>> + 'a {
+    std::future::poll_fn(move |cx| {
+        let mut scratch = [0; 512];
+        let mut input = tokio::io::ReadBuf::new(&mut scratch);
+        std::task::ready!(std::pin::Pin::new(&mut *stream).poll_read(cx, &mut input))?;
+        pending.extend_from_slice(input.filled());
+        std::task::Poll::Ready(Ok(input.filled().len()))
+    })
 }
 
 async fn read_head(
@@ -1124,16 +1123,20 @@ async fn serve_file(
     read_response(parts, site, host, None, &mut None).await
 }
 
-async fn read_response(
+struct Lookup {
+    outcome: Result<StaticResponse, error_page::Work>,
+    site: Arc<Site>,
+    host: String,
+    scope: usize,
+    issues: diagnostics::Issues,
+}
+
+async fn initial_lookup(
     parts: hyper::http::request::Parts,
     site: Arc<Site>,
     host: String,
     group: Option<(Arc<tokio::sync::OnceCell<StaticResponse>>, Option<String>)>,
-    upload: &mut Option<Incoming>,
-) -> StaticResponse {
-    let origin = parts.extensions.get::<watch::Sender<bool>>().cloned();
-    // Let runnable GETs join before the blocking worker seals this disk read.
-    // The Debian comparison found a sustained gain on x86-64.
+) -> Result<Lookup, StatusCode> {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     if group.is_some() {
         tokio::task::yield_now().await;
@@ -1151,14 +1154,16 @@ async fn read_response(
     } else {
         None
     };
-    let Ok(permit) = Arc::clone(&site.file_reads).acquire_owned().await else {
-        return empty(StatusCode::SERVICE_UNAVAILABLE);
-    };
-    let lookup = tokio::task::spawn_blocking(move || {
-        // Keep the permit through the last positional read, including cancellation.
-        let _read = permit;
-        #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-        let _turn = turn;
+    let mut selected = site.routes.listener().default_files();
+    let direct = site.routes.has_gateway
+        && site.routes.rewrites == routing::RewriteMode::None
+        && site
+            .routes
+            .resolve(&host, parts.uri.path(), &mut selected)
+            .is_ok()
+        && site.routes.config.files()[selected].proxy_pass.is_some();
+    let file_reads = Arc::clone(&site.file_reads);
+    let lookup = move || {
         if let Some((group, key)) = group {
             site.pending.seal(
                 key.as_deref()
@@ -1169,11 +1174,55 @@ async fn read_response(
         let mut scope = site.routes.listener().default_files();
         let mut issues = diagnostics::Issues::default();
         let routed = site.routes.response(&host, parts, &mut scope, &mut issues);
-        (routed, site, host, scope, issues)
-    })
-    .await;
-    let Ok((mut outcome, site, host, mut scope, mut issues)) = lookup else {
-        return empty(StatusCode::INTERNAL_SERVER_ERROR);
+        Lookup {
+            outcome: routed,
+            site,
+            host,
+            scope,
+            issues,
+        }
+    };
+    if direct {
+        // With no rewrites or error redirects, this selected HTTP origin can be
+        // prepared without file I/O. Authentication and uploads return deferred work.
+        Ok(lookup())
+    } else {
+        let Ok(permit) = file_reads.acquire_owned().await else {
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        };
+        let Ok(result) = tokio::task::spawn_blocking(move || {
+            let _read = permit;
+            #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+            let _turn = turn;
+            lookup()
+        })
+        .await
+        else {
+            return Err(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        Ok(result)
+    }
+}
+
+async fn read_response(
+    parts: hyper::http::request::Parts,
+    site: Arc<Site>,
+    host: String,
+    group: Option<(Arc<tokio::sync::OnceCell<StaticResponse>>, Option<String>)>,
+    upload: &mut Option<Incoming>,
+) -> StaticResponse {
+    let origin = parts.extensions.get::<watch::Sender<bool>>().cloned();
+    // Let runnable GETs join before the blocking worker seals this disk read.
+    // The Debian comparison found a sustained gain on x86-64.
+    let Lookup {
+        mut outcome,
+        site,
+        host,
+        mut scope,
+        mut issues,
+    } = match initial_lookup(parts, site, host, group).await {
+        Ok(lookup) => lookup,
+        Err(status) => return empty(status),
     };
     let response = loop {
         let next = match outcome {
