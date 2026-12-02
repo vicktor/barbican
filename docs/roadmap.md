@@ -468,6 +468,10 @@ Default HTTP CONNECT handling matched nginx before static files, server returns 
 
 The local check for a newly created intermediate site and byte-exact undo has passed. The optional Cloudflare direct-origin rejection still needs a positive application health check when the administration probe itself is denied. Phase 7 and phase 8 have not passed their gates. The public A+ grade remains deferred by the owner. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 
+### Phase 7 transport verification
+
+Dedicated TCP stream listeners work alone or beside HTTP. Local comparisons with nginx 1.28 covered a 256 KiB binary exchange, a server-first protocol, inherited IP access rules, idle expiry, and an existing stream retaining its upstream across a reload that also added an HTTP site. [TCP integration](../tests/compat/stream_tcp.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

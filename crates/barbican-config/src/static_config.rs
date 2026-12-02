@@ -67,6 +67,8 @@ fn acme_policy(nodes: &[Directive]) -> Result<AcmePolicy, ConfigError> {
 /// Compiled HTTP listeners, virtual servers and their shared file policies.
 #[derive(Debug, Clone)]
 pub struct StaticConfig {
+    /// Dedicated transport-layer listeners.
+    pub streams: Vec<crate::StreamServer>,
     /// Main configuration directory to confine for an explicitly sandboxed daemon.
     pub sandbox_dir: Option<PathBuf>,
     /// Per-address rate zones in declaration order.
@@ -110,22 +112,8 @@ pub struct StaticListener {
     default: Option<usize>,
 }
 
-// Single-listener callers use the first declaration as before.
-impl std::ops::Deref for StaticConfig {
-    type Target = StaticListener;
-    fn deref(&self) -> &Self::Target {
-        &self.listeners[0]
-    }
-}
-
-impl std::ops::DerefMut for StaticConfig {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.listeners[0]
-    }
-}
-
 impl StaticConfig {
-    /// Endpoints in first-declaration order. Every compiled configuration has at least one.
+    /// Endpoints in first-declaration order. Stream-only configurations have none.
     #[must_use]
     pub fn listeners(&self) -> &[StaticListener] {
         &self.listeners
@@ -517,6 +505,32 @@ fn sandbox_directory(
     Ok(sandbox.unwrap_or(false).then(|| config_dir.to_owned()))
 }
 
+fn stream_servers(
+    nodes: &[Directive],
+    sandboxed: bool,
+) -> Result<(Option<&Directive>, Vec<crate::StreamServer>), ConfigError> {
+    let mut stream = None;
+    for node in nodes.iter().filter(|n| n.name.value == b"stream") {
+        set_once(&mut stream, node, node)?;
+    }
+    let streams = stream
+        .map(crate::stream::compile)
+        .transpose()?
+        .unwrap_or_default();
+    if let Some(node) = stream {
+        if sandboxed {
+            return Err(error(
+                node,
+                "stream requires an unconfined instance until stream grants are supported",
+            ));
+        }
+        if !nodes.iter().any(|n| n.name.value == b"events") {
+            return Err(error(node, "add a top-level events {} block for stream"));
+        }
+    }
+    Ok((stream, streams))
+}
+
 pub(crate) fn compile_optional(
     nodes: &[Directive],
     prefix: &Path,
@@ -529,36 +543,18 @@ pub(crate) fn compile_optional(
         ..CompileState::default()
     };
     let daemon_logs = state.daemon_logs(nodes, prefix)?;
-    let Some(http) = http_block(nodes)? else {
+    let http_node = http_block(nodes)?;
+    let (stream, streams) = stream_servers(nodes, sandbox_dir.is_some())?;
+    let Some(http) = http_node.or(stream) else {
         return Ok(None);
     };
-    let children = block(http)?;
+    let children = http_node.map(block).transpose()?.unwrap_or_default();
     state.rate_zones = crate::rate_limit::zones(children)?;
     state.connection_zones = crate::rate_limit::connection_zones(children, &state.rate_zones)?;
     state.maps = crate::HttpMaps::compile(children)?;
     state.groups = crate::upstream::groups(children, &state.maps)?;
     let http_tls = TlsPolicy::compile(children, &TlsPolicy::default(), &mut state.warnings)?;
-    let mut http_files = settings(
-        children,
-        prefix,
-        &[
-            b"server",
-            b"upstream",
-            b"map",
-            b"geo",
-            b"server_names_hash_bucket_size",
-            b"limit_req_zone",
-            b"limit_conn_zone",
-        ],
-        None,
-        &mut state,
-    )?;
-    http_files
-        .error_logs
-        .get_or_insert_with(|| Arc::clone(&daemon_logs));
-    http_files
-        .access_logs
-        .get_or_insert_with(|| Arc::new(vec![prefix.join("logs/access.log")]));
+    let http_files = http_settings(children, prefix, &mut state, &daemon_logs)?;
     let mut listeners = Vec::new();
     let mut positions = HashMap::new();
     let mut name_budget = crate::Limits::default().total_bytes;
@@ -602,10 +598,20 @@ pub(crate) fn compile_optional(
     }
     check_fastcgi_budget(http, &files)?;
     state.finish_logs(http, prefix, &pid_path, &files)?;
-    if listeners.is_empty() {
+    if http_node.is_some() && listeners.is_empty() {
         return Err(error(http, "add a server block inside http"));
     }
+    if streams
+        .iter()
+        .any(|s| listeners.iter().any(|l| l.listen == s.listen))
+    {
+        return Err(error(
+            http,
+            "use separate TCP addresses for stream and HTTP",
+        ));
+    }
     Ok(Some(StaticConfig {
+        streams,
         sandbox_dir,
         rate_zones: state.rate_zones,
         connection_zones: state.connection_zones,
@@ -620,6 +626,36 @@ pub(crate) fn compile_optional(
         warnings: state.warnings,
         log_paths: state.log_paths,
     }))
+}
+
+fn http_settings(
+    children: &[Directive],
+    prefix: &Path,
+    state: &mut CompileState,
+    daemon_logs: &Arc<Vec<crate::ErrorLog>>,
+) -> Result<FileSettings, ConfigError> {
+    let mut http_files = settings(
+        children,
+        prefix,
+        &[
+            b"server",
+            b"upstream",
+            b"map",
+            b"geo",
+            b"server_names_hash_bucket_size",
+            b"limit_req_zone",
+            b"limit_conn_zone",
+        ],
+        None,
+        state,
+    )?;
+    http_files
+        .error_logs
+        .get_or_insert_with(|| Arc::clone(daemon_logs));
+    http_files
+        .access_logs
+        .get_or_insert_with(|| Arc::new(vec![prefix.join("logs/access.log")]));
+    Ok(http_files)
 }
 
 fn check_fastcgi_budget(http: &Directive, files: &[StaticFiles]) -> Result<(), ConfigError> {
@@ -849,7 +885,8 @@ fn http_block(nodes: &[Directive]) -> Result<Option<&Directive>, ConfigError> {
     let mut events = None;
     for node in nodes {
         match node.name.value.as_slice() {
-            b"barbican_compat"
+            b"stream"
+            | b"barbican_compat"
             | b"barbican_acme"
             | b"barbican_acme_email"
             | b"barbican_sandbox"
@@ -1815,7 +1852,7 @@ fn wrong_context(node: &Directive) -> ConfigError {
     error(node, "use only directives supported in this context")
 }
 
-fn block(node: &Directive) -> Result<&[Directive], ConfigError> {
+pub(crate) fn block(node: &Directive) -> Result<&[Directive], ConfigError> {
     if !node.arguments.is_empty() {
         return Err(error(node, "use a block with no arguments"));
     }
@@ -1824,7 +1861,7 @@ fn block(node: &Directive) -> Result<&[Directive], ConfigError> {
         .ok_or_else(|| error(node, "use an opening and closing brace for this block"))
 }
 
-fn argument(node: &Directive) -> Result<&[u8], ConfigError> {
+pub(crate) fn argument(node: &Directive) -> Result<&[u8], ConfigError> {
     if let [value] = node.arguments.as_slice()
         && node.children.is_none()
     {
@@ -1837,7 +1874,11 @@ fn argument(node: &Directive) -> Result<&[u8], ConfigError> {
     }
 }
 
-fn set_once<T>(slot: &mut Option<T>, value: T, node: &Directive) -> Result<(), ConfigError> {
+pub(crate) fn set_once<T>(
+    slot: &mut Option<T>,
+    value: T,
+    node: &Directive,
+) -> Result<(), ConfigError> {
     if slot.is_some() {
         return Err(error(node, "use one declaration in this context"));
     }

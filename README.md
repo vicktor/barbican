@@ -140,6 +140,9 @@ Use `rewrite` for internal URI changes or HTTP redirects. Fifteen cases
 matched nginx, including paths received by proxied origins after `break` and
 `last`. [Rewrite comparison](docs/validation.md#uri-rewrite-flags)
 
+
+Dedicated TCP reverse proxies can use a numeric loopback listener and origin, alone or alongside HTTP. The serving generation retains active streams on reload. [Transport status](docs/roadmap.md#phase-7-transport-verification)
+
 ## TLS and certificates
 
 Phase 4 is complete. Native ACME issued, renewed and revoked against Let’s Encrypt staging in GitHub Actions. A native renewal also replaced a certificate imported from a real Certbot installation. [Acceptance evidence](docs/validation.md#phase-4-acceptance)

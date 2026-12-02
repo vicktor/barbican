@@ -59,9 +59,14 @@ pub(crate) fn prepare(config: &StaticConfig, serving: bool) -> io::Result<Startu
                         .transpose()?
                         .map(|s| s.local_addr())
                         .transpose()?;
-                    for endpoint in config.listeners() {
-                        if Some(endpoint.listen) != inherited {
-                            listeners.push(TcpListener::bind(endpoint.listen)?);
+                    for address in config
+                        .listeners()
+                        .iter()
+                        .map(|l| l.listen)
+                        .chain(config.streams.iter().map(|s| s.listen))
+                    {
+                        if Some(address) != inherited {
+                            listeners.push(TcpListener::bind(address)?);
                         }
                     }
                 }

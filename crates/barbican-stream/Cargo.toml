@@ -10,3 +10,7 @@ description = "Barbican: TCP/UDP proxy and TLS ClientHello inspection"
 
 [lints]
 workspace = true
+
+[dependencies]
+barbican-config = { path = "../barbican-config", version = "0.1.0-dev" }
+tokio = { version = "1.54.1", features = ["net", "time", "io-util", "macros", "sync"] }

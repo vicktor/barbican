@@ -42,3 +42,7 @@ version = "0.1.0-dev"
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock = "0.4.8"
 seccompiler = { version = "0.5.0", default-features = false }
+
+[dependencies.barbican-stream]
+path = "../barbican-stream"
+version = "0.1.0-dev"

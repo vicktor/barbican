@@ -99,7 +99,7 @@ Startup always validates the complete serving configuration.
 | `proxy_set_header` | Supported within the stated scope | Replace, repeat or suppress literal request fields. Inherits the nearest declared list. Supports whole HTTP map variables, static request variables and whole $http_field, $remote_addr, $proxy_host and $proxy_add_x_forwarded_for values. Explicit Upgrade websocket or $http_upgrade and Connection upgrade enable negotiated WebSocket tunnels over HTTP/1.1. Framing remains reserved. |
 | `proxy_ssl_*` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `proxy_temp_path` | Supported within the stated scope | Temporary directory relative to prefix or absolute, optionally with one to three numeric directory levels. |
-| `proxy_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `proxy_timeout` | Supported within the stated scope | Stream and stream server contexts: inactivity in both directions ends a TCP relay. |
 | `quic` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `real_ip_header` | Supported within the stated scope | Select the HTTP header containing the client address, or proxy_protocol for the advertised source on a trusted connection. Defaults to X-Real-IP. X-Forwarded-For supports repeated fields; custom fields use their first value. |
 | `real_ip_recursive` | Supported within the stated scope | Walk the address chain from the trusted end when enabled, or take the last address when disabled. |
@@ -135,7 +135,7 @@ Startup always validates the complete serving configuration.
 | `ssl_stapling_verify` | Supported within the stated scope | Require a valid server certificate path to the configured trusted CA bundle before enabling stapling. |
 | `ssl_trusted_certificate` | Supported within the stated scope | Absolute PEM path to additional trust anchors for client verification, excluded from the advertised CA list. |
 | `ssl_verify_client` | Supported within the stated scope | off, optional or on. Required sites reject missing client certificates with HTTP 400. Untrusted chains fail during the TLS handshake. |
-| `stream` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `stream` | Supported within the stated scope | Dedicated numeric loopback TCP listeners with literal upstreams, access rules and timeouts. See the transport differential. |
 | `stub_status` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `sub_filter` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `tcp_nodelay` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |

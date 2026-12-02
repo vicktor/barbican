@@ -71,3 +71,6 @@ pub use static_config::{
     AcmePolicy, ClientAuth, ClientVerification, SessionZone, StaticConfig, StaticFiles,
     StaticListener, TlsCipher, TlsIdentity, TlsPolicy, TlsVersions, compile_static,
 };
+
+mod stream;
+pub use stream::StreamServer;

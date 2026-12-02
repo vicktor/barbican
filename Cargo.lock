@@ -196,6 +196,7 @@ dependencies = [
  "barbican-log",
  "barbican-proxy",
  "barbican-static",
+ "barbican-stream",
  "barbican-tls",
  "barbican-uwsgi",
  "base64 0.22.1",
@@ -248,6 +249,10 @@ dependencies = [
 [[package]]
 name = "barbican-stream"
 version = "0.1.0-dev"
+dependencies = [
+ "barbican-config",
+ "tokio",
+]
 
 [[package]]
 name = "barbican-tls"

@@ -84,6 +84,12 @@ pub fn registry() -> Vec<Entry> {
         status: Status::Supported,
         note: "Barbican extension. Main context, once. Accepts one of strict or lenient.",
     });
+    entries.push(Entry {name:"stream", status:Status::Supported, note:"Dedicated numeric loopback TCP listeners with literal upstreams, access rules and timeouts. See the transport differential."});
+    entries.push(Entry {
+        name: "proxy_timeout",
+        status: Status::Supported,
+        note: "Stream and stream server contexts: inactivity in both directions ends a TCP relay.",
+    });
     entries.extend(STATIC_RULES.iter().map(|&(name, note)| Entry {
         name,
         status: Status::Supported,
@@ -195,6 +201,9 @@ fn visit(
     let mut ignored_settings = std::collections::BTreeSet::new();
     for node in nodes {
         let name = node.name.value.as_slice();
+        if name == b"stream" && parent.is_none() {
+            continue; // Its context-specific grammar is checked by the stream compiler.
+        }
         if name == b"include" {
             return Err(ConfigError::new(
                 "unexpanded include: load the configuration before validating it",
@@ -766,4 +775,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";

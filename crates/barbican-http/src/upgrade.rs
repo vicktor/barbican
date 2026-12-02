@@ -94,6 +94,7 @@ pub(super) fn receive(
         .listeners()
         .iter()
         .map(|l| (l.listen, l.listen_backlog))
+        .chain(config.streams.iter().map(|s| (s.listen, None)))
         .collect();
     let mut activated = None;
     while let Some(inherited) = sockets::receive_listener(&input)? {
@@ -151,8 +152,8 @@ impl Successor {
             .map(|bound| {
                 (
                     Arc::clone(&bound.socket),
-                    bound.site.routes.listener().listen_backlog,
-                    Some(bound.site.routes.listener().listen) == activated,
+                    bound.target.backlog(),
+                    Some(bound.target.address()) == activated,
                 )
             })
             .collect();

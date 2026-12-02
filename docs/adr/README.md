@@ -46,6 +46,7 @@
 | [042](042-sandbox-unix-php-pools.md) | Pin the PHP-FPM Unix socket inode in the Linux sandbox |
 | [043](043-sandbox-systemd-control.md) | Prepare systemd control descriptors before installing the daemon sandbox |
 | [044](044-cloudflare-edge-cache.md) | Validate and cache Cloudflare edge ranges before applying per-site trust |
+| [047](047-stream-listeners.md) | Share TCP listener ownership and process lifecycle across HTTP and stream |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.

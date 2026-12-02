@@ -21,15 +21,20 @@ struct Generation {
     logs: Arc<Logs>,
     pid_path: PathBuf,
     sites: Vec<Arc<Site>>,
+    targets: Vec<super::listeners::Target>,
+    routes: Routes,
+    reads: Arc<Semaphore>,
+    responses: Arc<Semaphore>,
+    challenges: super::acme_http::Challenges,
 }
 
 impl Generation {
     fn connection_limit(&self) -> usize {
         connection_limit(
-            self.sites[0].routes.root_count
+            self.routes.root_count
                 + barbican_config::MAX_FASTCGI_IDLE
                 + self.logs.file_count()
-                + self.sites.len(),
+                + self.targets.len(),
         )
     }
 
@@ -72,7 +77,10 @@ impl Generation {
             );
         }
         let mut zones = barbican_tls::SessionZones::default();
-        let sites = Routes::open(config, previous)?
+        let streams = config.streams.clone();
+        let routes = Routes::open(config, previous)?;
+        let sites = routes
+            .clone()
             .for_listeners()
             .map(|routes| {
                 Ok(Arc::new(Site {
@@ -86,7 +94,22 @@ impl Generation {
                 }))
             })
             .collect::<Result<Vec<_>, ServeError>>()?;
+        let targets = sites
+            .iter()
+            .cloned()
+            .map(super::listeners::Target::Http)
+            .chain(
+                streams
+                    .into_iter()
+                    .map(|s| super::listeners::Target::Tcp(Arc::new(s))),
+            )
+            .collect();
         Ok(Self {
+            routes,
+            targets,
+            reads: Arc::clone(reads),
+            responses: Arc::clone(responses),
+            challenges: challenges.clone(),
             acme,
             logs,
             pid_path,
@@ -133,7 +156,7 @@ pub async fn verify_offline(
         .into_iter()
         .map(|s| Ok((s.local_addr()?, s)))
         .collect::<io::Result<_>>()?;
-    let bound = super::listeners::prepare(&generation.sites, &[], prebound, None).await?;
+    let bound = super::listeners::prepare(&generation.targets, &[], prebound, None).await?;
     let (_shutdown, draining) = watch::channel(());
     let budget = Arc::new(Semaphore::new(generation.connection_limit()));
     tokio::select! {
@@ -335,7 +358,8 @@ impl Live {
                 return Err(io::Error::other("duplicate activated listener").into());
             }
         }
-        let listeners = super::listeners::prepare(&initial.sites, &[], prebound, activated).await?;
+        let listeners =
+            super::listeners::prepare(&initial.targets, &[], prebound, activated).await?;
         Ok(Self {
             listeners,
             activated,
@@ -355,10 +379,10 @@ impl Live {
             tracing::warn!(%error,"notifying reload start");
         }
         let load = Arc::clone(load);
-        let reads = Arc::clone(&self.generation.sites[0].file_reads);
-        let responses = Arc::clone(&self.generation.sites[0].responses);
-        let challenges = self.generation.sites[0].challenges.clone();
-        let previous = self.generation.sites[0].routes.clone();
+        let reads = Arc::clone(&self.generation.reads);
+        let responses = Arc::clone(&self.generation.responses);
+        let challenges = self.generation.challenges.clone();
+        let previous = self.generation.routes.clone();
         preparing.spawn_blocking(move || {
             Generation::prepare(load()?, Some(&previous), &challenges, &reads, &responses)
         });
@@ -497,7 +521,7 @@ impl Live {
 
     async fn switch(&mut self, next: Generation) -> Result<(), ServeError> {
         let listeners = super::listeners::prepare(
-            &next.sites,
+            &next.targets,
             &self.listeners,
             super::listeners::Prebound::new(),
             self.activated,
@@ -511,7 +535,7 @@ impl Live {
             self.pid = pid;
         }
         self.listeners = listeners;
-        self.generation.sites[0].routes.retire_fastcgi_caches();
+        self.generation.routes.retire_fastcgi_caches();
         self.generation = next;
         self.drain.send_replace(());
         Ok(())

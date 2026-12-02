@@ -20,7 +20,7 @@ fn single_static_server_compiles_with_nginx_defaults() {
     let prefix = Path::new("/srv/demo");
     let config = compile_static(&nodes, prefix).unwrap();
     assert_eq!(config.files()[0].root, Some(prefix.join("html")));
-    assert_eq!(config.listen.to_string(), "127.0.0.1:18081");
+    assert_eq!(config.listeners()[0].listen.to_string(), "127.0.0.1:18081");
     assert_eq!(config.files()[0].index, "index.html");
     assert_eq!(config.files()[0].default_type, "text/plain");
     let checked = compatibility::validate_for_test(&nodes, prefix).unwrap();
@@ -210,7 +210,7 @@ fn nested_parenthesis_match_obeys_the_interpreter_depth_budget() {
         Path::new("/"),
     )
     .unwrap();
-    let server = cfg.server("").unwrap();
+    let server = cfg.listeners()[0].server("").unwrap();
     let nested = format!("/{}{}", "(".repeat(512), ")".repeat(512));
     assert_ne!(server.select(b"/(())").unwrap(), server.files);
     assert!(server.select(nested.as_bytes()).is_err());

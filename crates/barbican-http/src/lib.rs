@@ -180,7 +180,22 @@ async fn accept_connections(
             Err(e) => return Err(e.into()),
         };
         start = (idx + 1) % listeners.len();
-        let site = &listeners[idx].site;
+        let site = match &listeners[idx].target {
+            listeners::Target::Http(site) => site,
+            listeners::Target::Tcp(server) => {
+                if server.access.as_ref().is_none_or(|a| a.permits(peer.ip())) {
+                    let server = Arc::clone(server);
+                    tokio::spawn(async move {
+                        let _connection = permit;
+                        if let Err(error) = Box::pin(barbican_stream::relay(stream, &server)).await
+                        {
+                            tracing::debug!(%error, "TCP stream ended");
+                        }
+                    });
+                }
+                continue;
+            }
+        };
         if let Some(size) = site.routes.listener().send_buffer
             && let Err(error) = rustix::net::sockopt::set_socket_send_buffer_size(&stream, size)
         {
