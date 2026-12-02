@@ -24,7 +24,7 @@ Startup always validates the complete serving configuration.
 | `barbican_security_headers` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `brotli_static` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `client_body_timeout` | Supported within the stated scope | Positive idle interval up to 10s between application gateway body reads at http, server or location scope. The independent frontend deadline still bounds the whole upload. |
-| `client_header_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `client_header_timeout` | Supported within the stated scope | Positive header deadline up to 10s in http or server, identical across virtual hosts sharing one listener. Covers initial HTTP/1 headers and the initial HTTP/2 request after TLS. |
 | `client_max_body_size` | Supported within the stated scope | Positive request body ceilings up to 1 MiB at http, server and location scope. Oversized uploads receive 413. Use nginx for larger or unlimited request bodies. |
 | `daemon` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `default_type` | Supported within the stated scope | One type/subtype in http, server or location, inherited unless replaced. Defaults to text/plain for unmapped extensions. |

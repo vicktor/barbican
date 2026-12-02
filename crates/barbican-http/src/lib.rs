@@ -539,7 +539,9 @@ async fn framed_request(
     peer: IpAddr,
 ) -> Option<(usize, usize)> {
     let read = read_request_head(stream, pending, draining, first);
-    let status = match timeout(HEAD_TIMEOUT, read).await {
+    let default = site.routes.listener().default_files();
+    let configured = site.routes.config.files()[default].client_header_timeout;
+    let status = match timeout(configured.unwrap_or(HEAD_TIMEOUT), read).await {
         Ok(Ok(Some((end, length)))) => {
             let length = if site.routes.has_gateway || site.routes.body_limits {
                 length
@@ -590,7 +592,13 @@ async fn reject_head(
     let logs = &site.logs;
     let default = site.routes.listener().default_files();
     logs.connection_info(default, peer, detail).await;
-    let _ = timeout(RESPONSE_TIMEOUT, reject(stream, status)).await;
+    if status != StatusCode::REQUEST_TIMEOUT
+        || site.routes.config.files()[default]
+            .client_header_timeout
+            .is_none()
+    {
+        let _ = timeout(RESPONSE_TIMEOUT, reject(stream, status)).await;
+    }
     logs.record(default, peer, pending, status.as_u16(), 0)
         .await;
 }

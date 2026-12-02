@@ -217,6 +217,30 @@ impl StaticConfig {
 }
 
 impl StaticListener {
+    fn add_server(
+        &mut self,
+        server: &Arc<StaticServer>,
+        files: &[StaticFiles],
+        node: &Directive,
+    ) -> Result<(), ConfigError> {
+        if let Some(first) = self.servers.first()
+            && files[first.files].client_header_timeout != files[server.files].client_header_timeout
+        {
+            let setting = node
+                .children
+                .iter()
+                .flatten()
+                .find(|d| d.name.value == b"client_header_timeout")
+                .unwrap_or(node);
+            return Err(error(
+                setting,
+                "use the same client_header_timeout on hosts sharing a listener, or set it once in http",
+            ));
+        }
+        self.servers.push(Arc::clone(server));
+        Ok(())
+    }
+
     /// File policy of the default virtual server before request routing.
     #[must_use]
     pub fn default_files(&self) -> usize {
@@ -267,6 +291,8 @@ pub struct StaticFiles {
     pub address_access: Option<Arc<crate::AddressAccess>>,
     /// Effective literal HTTP Basic challenge and password file.
     pub basic_auth: Option<Arc<BasicAuth>>,
+    /// Explicit header deadline shared by the virtual hosts on this listener.
+    pub client_header_timeout: Option<std::time::Duration>,
     /// Maximum idle interval between request body reads at an application gateway.
     pub client_body_timeout: Option<std::time::Duration>,
     /// Optional per-location ceiling for accepted request body bytes.
@@ -571,7 +597,7 @@ pub(crate) fn compile_optional(
         routes.primary_name = primary_name.unwrap_or_default();
         let routes = Arc::new(routes);
         for idx in addresses {
-            listeners[idx].servers.push(Arc::clone(&routes));
+            listeners[idx].add_server(&routes, &files, node)?;
         }
     }
     check_fastcgi_budget(http, &files)?;
@@ -952,6 +978,7 @@ fn compile_locations(
         response_headers: effective.response_headers.clone(),
         address_access: effective.address_access.clone(),
         basic_auth: effective.basic_auth.compile(node)?,
+        client_header_timeout: effective.client_header_timeout,
         client_body_timeout: effective.client_body_timeout,
         client_max_body_size: effective.client_max_body_size,
         limit_req: effective.limit_req,
@@ -1066,7 +1093,7 @@ fn settings(
                 b"expires" | b"gzip_static" | b"gzip_vary" | b"add_header" | b"server_tokens"
             ) {
                 files.static_policy(node, &mut server_tokens)?;
-            } else if let Some(result) = files.access_setting(node, state) {
+            } else if let Some(result) = files.access_setting(node, state, location.is_some()) {
                 result?;
             } else if node.name.value == b"fastcgi_param" {
                 crate::fastcgi::param(
@@ -1178,6 +1205,7 @@ struct FileSettings {
     basic_auth: basic_auth::Settings,
     response_headers: Option<Arc<Vec<crate::ResponseHeader>>>,
     address_access: Option<Arc<crate::AddressAccess>>,
+    client_header_timeout: Option<std::time::Duration>,
     client_body_timeout: Option<std::time::Duration>,
     client_max_body_size: Option<usize>,
     limit_req: Option<crate::LimitReq>,
@@ -1302,6 +1330,7 @@ impl FileSettings {
             address_access: self
                 .address_access
                 .or_else(|| parent.address_access.clone()),
+            client_header_timeout: self.client_header_timeout.or(parent.client_header_timeout),
             client_body_timeout: self.client_body_timeout.or(parent.client_body_timeout),
             client_max_body_size: self.client_max_body_size.or(parent.client_max_body_size),
             limit_req: self.limit_req.or(parent.limit_req),
@@ -1540,10 +1569,14 @@ impl FileSettings {
         &mut self,
         node: &Directive,
         state: &CompileState,
+        in_location: bool,
     ) -> Option<Result<(), ConfigError>> {
         Some(match node.name.value.as_slice() {
             b"allow" | b"deny" => crate::AddressAccess::add(&mut self.address_access, node),
             b"auth_basic" | b"auth_basic_user_file" => self.basic_auth.set(node, &state.config_dir),
+            b"client_header_timeout" if !in_location => {
+                set_read_timeout(&mut self.client_header_timeout, node)
+            }
             b"client_body_timeout" => set_read_timeout(&mut self.client_body_timeout, node),
             b"client_max_body_size" => argument(node).and_then(|v|{
                 let size=crate::proxy_pass::parse_size(v).filter(|v|(1..=1024*1024).contains(v))

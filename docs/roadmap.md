@@ -440,6 +440,8 @@ otherwise emits 1 MiB. [Body size comparison](../tests/compat/client_body_size.p
 
 Both servers silently closed a stalled upload and recorded 408 with zero response body bytes. Three uploads that continued within the configured interval reached the origin intact, including HTTP and location overrides. [Read timeout comparison](../tests/compat/client_read_timeouts.py)
 
+Plain HTTP, authenticated TLS and the first HTTP/2 request matched nginx with explicit header deadlines on two listeners. A healthy request to a second virtual host still succeeded. [Header deadline comparison](../tests/compat/client_header_timeout.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

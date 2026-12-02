@@ -641,6 +641,10 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "Positive idle interval up to 10s between application gateway body reads at http, server or location scope. The independent frontend deadline still bounds the whole upload.",
     ),
     (
+        "client_header_timeout",
+        "Positive header deadline up to 10s in http or server, identical across virtual hosts sharing one listener. Covers initial HTTP/1 headers and the initial HTTP/2 request after TLS.",
+    ),
+    (
         "client_max_body_size",
         "Positive request body ceilings up to 1 MiB at http, server and location scope. Oversized uploads receive 413. Use nginx for larger or unlimited request bodies.",
     ),
@@ -758,4 +762,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex client_header_timeout send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env autoindex send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";

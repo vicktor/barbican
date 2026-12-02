@@ -77,9 +77,13 @@ pub(super) async fn serve(
     mut drain: watch::Receiver<()>,
     identity: TlsPeer,
 ) {
+    let default = site.routes.listener().default_files();
+    let initial = site.routes.config.files()[default]
+        .client_header_timeout
+        .unwrap_or(HEAD_TIMEOUT);
     let (activity, mut changes) = watch::channel(Activity {
         count: 0,
-        idle: Instant::now() + HEAD_TIMEOUT,
+        idle: Instant::now() + initial,
         streams: BTreeMap::new(),
     });
     let service = hyper::service::service_fn(move |request| {
