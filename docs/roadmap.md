@@ -423,6 +423,8 @@ with a temporary CA on loopback. It identified HSTS and nosniff changes in ten
 policy snapshots on both servers and failed for an untrusted CA and a wrong SNI
 name. [Observation differential](../tests/admin/secure_hsts.py)
 
+The owner accepted local file canaries against nginx and authenticated HTTPS root observations as the phase 6 evidence for sensitive paths and live TLS.
+
 Local policy checks now evaluate the serving rewrite and access decisions for six
 synthetic private or backup paths and for a canonical HTTPS redirect carrying a
 query. A temporary site containing harmless files returned 404 for all six paths
