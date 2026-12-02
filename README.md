@@ -237,7 +237,7 @@ To request only the first 32 bytes of the running example, use
 `curl -i -H 'Range: bytes=0-31' http://127.0.0.1:18081/`.
 The response carries status 206 and a Content-Range header.
 
-The latest phase 8 tests measured 2.63 KiB per idle HTTP/1 connection on a Debian arm64 VM, down from 8.02 KiB. nginx used 1.84 KiB. The native gallery comparison cleared 90% of nginx on both architectures. The native rerun still missed the targets for 1 KiB throughput, incremental connection memory and proxy p99 on both architectures. Its amd64 benchmark executable measured 10.36 MB against a 10 MB limit. [Native throughput and resource results](docs/validation.md#phase-8-native-rerun-after-the-http1-memory-reduction)
+The native Debian release benchmarks at `40f4877` passed executable size, memory per idle connection, startup and idle RSS on amd64 and arm64. The 1 KiB static throughput and reverse proxy p99 thresholds remain open. [Native results](docs/validation.md#native-release-thresholds-at-40f4877)
 
 ## Phase 2 progress
 

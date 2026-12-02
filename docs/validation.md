@@ -1269,3 +1269,17 @@ Both runners completed the gallery, 1 KiB static and local reverse proxy workloa
 | Benchmark executable, bytes | 10,364,680 | 8,337,664 |
 
 Both passed startup and idle RSS. Both exceeded the per-connection memory and proxy p99 allowances and fell below the 1 KiB throughput threshold. The amd64 benchmark executable also exceeded 10,000,000 bytes. The local arm64 proxy latency result did not carry over to either native runner. [amd64 throughput](../benches/results/2026-12-02-debian13-2f57c40-amd64.json) · [amd64 resources](../benches/results/2026-12-02-debian13-2f57c40-amd64-resources.json) · [arm64 throughput](../benches/results/2026-12-02-debian13-2f57c40-arm64.json) · [arm64 resources](../benches/results/2026-12-02-debian13-2f57c40-arm64-resources.json)
+
+### Native release thresholds at 40f4877
+
+The native Debian 13 runners measured the same gallery and 1 KiB files over HTTP/1.1 at 32, 128 and 256 clients. Idle connection memory used 256 independently reused connections. [Benchmark](https://github.com/vicktor/barbican/actions/runs/46925926085) · [Reproducible packages and SBOMs](https://github.com/vicktor/barbican/actions/runs/46925923071)
+
+| Metric | amd64 | arm64 |
+| --- | ---: | ---: |
+| Executable size (bytes) | 9,839,312 | 7,747,920 |
+| Incremental idle KiB/connection (Barbican / nginx) | 1.81 / 1.54 | 1.78 / 1.59 |
+| Proxy p99 ms (Barbican / nginx) | 1.30 / 1.13 | 2.64 / 2.26 |
+| Gallery throughput relative to nginx | 100.6% / 96.8% / 97.9% | 105.1% / 98.7% / 96.5% |
+| 1 KiB throughput relative to nginx | 70.5% / 71.2% / 69.8% | 52.4% / 57.1% / 55.8% |
+
+Size, idle memory, startup and idle RSS passed on both architectures. Static 1 KiB throughput and proxy p99 remain open. [amd64 throughput](../benches/results/2026-12-02-debian13-40f4877-amd64.json) · [amd64 resources](../benches/results/2026-12-02-debian13-40f4877-amd64-resources.json) · [arm64 throughput](../benches/results/2026-12-02-debian13-40f4877-arm64.json) · [arm64 resources](../benches/results/2026-12-02-debian13-40f4877-arm64-resources.json)

@@ -500,6 +500,8 @@ The native benchmark uploads the full trials before checking size, startup, idle
 
 The native rerun of the smaller HTTP/1 task passed startup and idle RSS on both architectures. Remaining gates are 1 KiB throughput, incremental idle memory, proxy p99 and the size of the amd64 executable (10,364,680 bytes). [Native results and raw trials](validation.md#phase-8-native-rerun-after-the-http1-memory-reduction)
 
+At `40f4877`, the native amd64 and arm64 executables and idle connection memory passed their release limits. The 1 KiB throughput and proxy p99 targets remain open. Both package builds were reproducible and passed installation and log rotation. [Measurements](validation.md#native-release-thresholds-at-40f4877)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including
