@@ -29,6 +29,8 @@ for i in $(seq 1 30); do
 done
 test -s /var/log/barbican/access.log.1
 test -s /var/log/barbican/access.log
+python3 -B "$(dirname "$0")/debian-reload.py"
+fetch
 barbican -s quit
 wait "$daemon"
 trap - EXIT

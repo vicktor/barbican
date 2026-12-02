@@ -1,5 +1,5 @@
 """Reconfigure a live foreground process and prove failed preparation preserves service."""
-from contextlib import closing
+from contextlib import ExitStack, closing
 from http.client import HTTPConnection, HTTPResponse
 from pathlib import Path
 import signal
@@ -44,6 +44,20 @@ def wait_for_root(port, root, name):
     until(switched, f"{name} did not serve the new root on port {port}")
 
 
+def downloads_across_reload(port, activate, server):
+    """Hold verified response bodies open until a fresh client sees the new root."""
+    with ExitStack() as stack:
+        responses = []
+        for _ in range(8):
+            sock, response = download(port)
+            stack.enter_context(sock)
+            responses.append(stack.enter_context(closing(response)))
+        activate()
+        wait_for_root(port, b"new", server)
+        for response in responses:
+            assert response.read() == BODY[1:], "in-flight download changed or was truncated"
+
+
 def compare(nginx, barbican, running):
     with tempfile.TemporaryDirectory(prefix="barbican-reload-") as tmp:
         prefix = Path(tmp)
@@ -76,20 +90,19 @@ def compare(nginx, barbican, running):
                 def reload_cli():
                     subprocess.run(args + ["-s", "reload"], check=True, capture_output=True, timeout=3)
 
-                # Accept the first socket before the download confirms admission on the same listener.
+                # Accept an idle socket before the downloads confirm admission on the listener.
                 with socket.create_connection(("127.0.0.1", port), timeout=3) as fresh:
-                    sock, response = download(port)
-                    with sock, closing(response):
+                    def activate():
                         write("new", port)
                         reload_cli()
-                        wait_for_root(port, b"new", name)
-                        assert response.read() == BODY[1:]
-                        if name == "barbican":
-                            fresh.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
-                            with HTTPResponse(fresh) as first:
-                                first.begin()
-                                assert first.status == 200 and first.read() == b"old"
-                            assert fresh.recv(1) == b""
+
+                    downloads_across_reload(port, activate, name)
+                    if name == "barbican":
+                        fresh.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                        with HTTPResponse(fresh) as first:
+                            first.begin()
+                            assert first.status == 200 and first.read() == b"old"
+                        assert fresh.recv(1) == b""
                 for invalid in ("parse", "log"):
                     marker = "bad_reload_directive" if invalid == "parse" else "unavailable-dir"
                     if invalid == "parse":
@@ -119,4 +132,4 @@ def compare(nginx, barbican, running):
                 closed_listener(port)
                 assert pidfile.read_bytes() == pid and process.poll() is None
             assert not pidfile.exists()
-    print("Matched nginx reload during a download, failed parse/log/bind rollback and listener migration.")
+    print("Matched nginx reload during eight simultaneous downloads, failed parse/log/bind rollback and listener migration.")

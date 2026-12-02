@@ -41,7 +41,7 @@ jobs:
           FROM debian:trixie-slim
           RUN apt-get update && apt-get install -y --no-install-recommends systemd python3 logrotate
           DOCKER
-          docker run --rm --network none -v "$RUNNER_TEMP/first:/dist:ro" -v "$PWD/tests/packaging:/checks:ro" barbican-package-check sh -ec 'dpkg -i /dist/*.deb && sh /checks/debian-install.sh'
+          docker run --rm --network none -v "$RUNNER_TEMP/first:/dist:ro" -v "$PWD/tests:/checks:ro" barbican-package-check sh -ec 'dpkg -i /dist/*.deb && sh /checks/packaging/debian-install.sh'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: barbican-debian-${{ matrix.arch }}
