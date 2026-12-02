@@ -1101,19 +1101,26 @@ async fn serve_file(
             site.routes.needs_host().then(|| format!("{host}{path}"))
         };
         let group = site.pending.join(key.as_deref().unwrap_or(path));
-        return group
-            .get_or_init(|| async {
-                read_response(
-                    parts,
-                    site,
-                    host,
-                    Some((Arc::clone(&group), key)),
-                    &mut None,
-                )
-                .await
+        group
+            .get_or_init(|| {
+                Box::pin(async {
+                    read_response(
+                        parts,
+                        site,
+                        host,
+                        Some((Arc::clone(&group), key)),
+                        &mut None,
+                    )
+                    .await
+                })
             })
-            .await
-            .clone();
+            .await;
+        // The last consumer takes ownership of the response header map.
+        return match Arc::try_unwrap(group) {
+            Ok(cell) => cell.into_inner(),
+            Err(shared) => shared.get().cloned(),
+        }
+        .unwrap_or_else(|| empty(StatusCode::INTERNAL_SERVER_ERROR));
     }
     read_response(parts, site, host, None, &mut None).await
 }
@@ -1232,7 +1239,8 @@ async fn read_response(
                 if let Some(tx) = &origin {
                     tx.send_replace(true);
                 }
-                let (response, resume) = upstream.execute(&site, scope).await;
+                // Only gateway requests need the origin protocol state.
+                let (response, resume) = Box::pin(upstream.execute(&site, scope)).await;
                 if let Some(tx) = &origin {
                     tx.send_replace(false);
                 }

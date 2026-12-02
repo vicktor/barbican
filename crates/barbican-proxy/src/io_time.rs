@@ -98,13 +98,19 @@ pub(super) struct Timeouts {
     deadline: Instant,
 }
 
+fn deadline(interval: Duration) -> Instant {
+    Instant::now()
+        .checked_add(interval)
+        .unwrap_or_else(|| sleep(interval).deadline())
+}
+
 impl Timeouts {
     pub(super) fn new(send: Duration, read: Duration) -> Self {
         Self {
             send,
             read,
             reading: false,
-            deadline: sleep(send).deadline(),
+            deadline: deadline(send),
         }
     }
 
@@ -147,7 +153,7 @@ impl Timeouts {
             let state = clock();
             if previous != Some(state) {
                 previous = Some(state);
-                let next = sleep(if state.0 { self.read } else { self.send }).deadline();
+                let next = deadline(if state.0 { self.read } else { self.send });
                 if self.reading != state.0
                     || next.saturating_duration_since(self.deadline) >= Duration::from_millis(300)
                 {

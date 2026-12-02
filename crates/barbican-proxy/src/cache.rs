@@ -31,17 +31,20 @@ impl Driver {
     }
 
     pub(super) async fn drive<F: Future>(&mut self, operation: F) -> F::Output {
-        if self.finished {
-            return operation.await;
-        }
         tokio::pin!(operation);
-        tokio::select! {
-            result = &mut operation => result,
-            _ = &mut self.connection => {
-                self.finished = true;
-                operation.await
+        std::future::poll_fn(|cx| {
+            let result = operation.as_mut().poll(cx);
+            if result.is_ready() || self.finished {
+                return result;
             }
-        }
+            if std::pin::Pin::new(&mut self.connection).poll(cx).is_ready() {
+                self.finished = true;
+            }
+            // Hyper can deliver the response to this operation during the
+            // socket poll. Consume it before yielding the frontend task.
+            operation.as_mut().poll(cx)
+        })
+        .await
     }
 }
 
