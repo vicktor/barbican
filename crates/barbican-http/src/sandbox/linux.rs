@@ -376,6 +376,43 @@ mod tests {
         .map_err(|_| io::Error::other("PHP port check thread panicked"))?
     }
     #[test]
+    #[ignore = "requires Landlock ABI 9; exercised by the kernel guest"]
+    fn notified_tcp_service_keeps_its_connected_manager() -> io::Result<()> {
+        use std::os::unix::net::UnixDatagram;
+        let dir = crate::support::TempDir::new();
+        let manager = UnixDatagram::bind(dir.path().join("notify"))?;
+        let other_path = dir.path().join("other");
+        let _other = UnixDatagram::bind(&other_path)?;
+        let notify = UnixDatagram::unbound()?;
+        notify.connect(dir.path().join("notify"))?;
+        let upstream = TcpListener::bind(("127.0.0.1", 0))?;
+        let address = upstream.local_addr()?;
+        let policy = Policy {
+            notified: true,
+            ipv4: true,
+            upstreams: [address].into(),
+            ..Policy::default()
+        };
+        std::thread::spawn(move || -> io::Result<()> {
+            policy.restrict_thread()?;
+            TcpStream::connect(address)?;
+            assert_eq!(
+                notify.connect(other_path).unwrap_err().raw_os_error(),
+                Some(libc::EACCES)
+            );
+            notify.send(b"READY=1")?;
+            Ok(())
+        })
+        .join()
+        .map_err(|_| io::Error::other("manager socket check thread panicked"))??;
+        manager.set_nonblocking(true)?;
+        let mut message = [0; 8];
+        let count = manager.recv(&mut message)?;
+        assert_eq!(&message[..count], b"READY=1");
+        Ok(())
+    }
+
+    #[test]
     #[ignore = "requires Landlock ABI 9; exercised by the Unix PHP-FPM CI gate"]
     fn unix_pool_grant_follows_the_socket_inode() -> io::Result<()> {
         use std::os::{

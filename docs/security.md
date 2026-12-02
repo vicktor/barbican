@@ -139,8 +139,19 @@ it separate from logs, PID, configuration and content. Use
 `proxy_max_temp_file_size 0;` to run without a spool grant.
 [Proxy isolation](adr/041-sandbox-tcp-http-proxy.md)
 
-This profile serves static HTTP, TLS, HTTP reverse proxies and local PHP-FPM with signal control. Use an external
-renewal process and a foreground supervisor. The packaged notification and
-control-socket setup, online OCSP, in-process ACME and
-offline deployment probes require further sandbox profiles. Use a supervised
-restart for binary upgrades. [Permission model](adr/039-linux-static-sandbox.md)
+The packaged systemd service can publish its authenticated control socket with
+`barbican_sandbox on;`. Use `barbican control status --json` to read the live
+generation and `barbican control reload --json` to wait for the next one.
+Changing a resource grant requires a restart. The packaged endpoint retains mode
+`0660` and checks peer credentials. Supplementary members of the local
+`barbican` group are resolved using read grants on `/etc/passwd` and
+`/etc/group`. Restart after replacing either account file. A custom endpoint
+uses mode `0600` in a protected directory owned by the daemon.
+[Control socket isolation](adr/043-sandbox-systemd-control.md)
+
+The manager notification datagram and private control listener are opened before
+confinement. A notified daemon with outbound upstream connections requires
+Landlock ABI 9, including TCP-only backends. Static sites retain the ABI 3
+minimum. Use an external renewal process and a supervised restart for binary
+upgrades. Online OCSP, in-process ACME and offline deployment probes require
+further sandbox profiles. [Permission model](adr/039-linux-static-sandbox.md)

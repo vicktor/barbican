@@ -372,7 +372,7 @@ The first Linux sandbox profile covers foreground static HTTP and TLS, signal-ba
 
 Literal Unix-domain HTTP proxy origins use the same inode-specific grants as PHP-FPM. The differential checks GET and binary POST with URI rewriting, replaces the socket with a second live origin, checks reload refusal and restores the original socket. [Unix proxy differential](../tests/compat/proxy_unix_sandbox.py)
 
-The packaged systemd control socket and scheduled renewal remain open. [Design and scope](adr/039-linux-static-sandbox.md)
+The packaged systemd control socket supports authenticated status and reload under the Linux sandbox. The service test checks the live HTTP generation, group access, refusal of a wider filesystem grant and a manager-initiated reload. Scheduled renewal under confinement remains open. [Packaged control test](../tests/service/systemd_control.py) [Design and scope](adr/039-linux-static-sandbox.md)
 
 Literal HTTP Basic authentication with bcrypt matched nginx 1.28.0 on Debian
 13 ARM64 for 31 cases plus 32 concurrent requests per server. The comparison

@@ -6,7 +6,7 @@ php_fpm=$2
 test_binary=$(cargo test --locked -p barbican-http --lib --no-run --message-format=json |
     jq -r 'select(.target.name? == "barbican_http" and .executable != null) | .executable' | tail -1)
 test -x "$test_binary"
-guest_args=("$test_binary" --ignored --exact sandbox::linux::tests::unix_pool_grant_follows_the_socket_inode)
+guest_args=("$test_binary" --ignored sandbox::linux::tests::)
 php_args=(python3 tests/compat/php_fpm.py --sandbox-unix --barbican "$PWD/target/debug/barbican"
           --nginx "$nginx" --php-fpm "$php_fpm")
 proxy_args=(python3 tests/compat/proxy_unix_sandbox.py --sandbox --barbican "$PWD/target/debug/barbican" --nginx "$nginx")

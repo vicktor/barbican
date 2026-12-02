@@ -44,6 +44,7 @@
 | [040](040-sandbox-tcp-php-pools.md) | Grant configured TCP pool ports to confined PHP frontends |
 | [041](041-sandbox-tcp-http-proxy.md) | Confine TCP HTTP upstreams and response spooling |
 | [042](042-sandbox-unix-php-pools.md) | Pin the PHP-FPM Unix socket inode in the Linux sandbox |
+| [043](043-sandbox-systemd-control.md) | Prepare systemd control descriptors before installing the daemon sandbox |
 
 Phases 0–1 established the baseline. The first phase 2 listener uses Tokio,
 Hyper and descriptor-relative file access.
