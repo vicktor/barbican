@@ -66,7 +66,7 @@ Create a protected static site with `barbican site new DOMAIN --type static --se
 
 Check the TLS handshake and root response seen by a client with `barbican audit --external https://example.org --json`. [Observe the HTTPS endpoint](docs/administration.md#observe-the-https-endpoint)
 
-Run `barbican audit --all --json --fail-on high` to check the active local configuration, including private-path guards, metrics access, HTTPS redirection, TLS, certificate names and dates, browser permissions, framing, referrer policy, CSP, file permissions and plaintext upstream addresses. [Audit the local configuration](docs/administration.md#audit-the-local-configuration)
+Run `barbican audit --all --json --fail-on high` to check the active local configuration, including private-path guards, metrics access, HTTPS redirection, TLS versions and cipher suites, certificate names, dates and issuer signatures, browser permissions, framing, referrer policy, CSP, file permissions and plaintext upstream addresses. [Audit the local configuration](docs/administration.md#audit-the-local-configuration)
 
 Before migrating an nginx installation, run `barbican migrate --from /etc/nginx --json` to see each directive's matrix entry and the first strict compilation blocker with its source location. [Assess an nginx configuration](docs/administration.md#assess-an-nginx-configuration)
 

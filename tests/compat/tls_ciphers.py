@@ -1,5 +1,6 @@
 """Measure TLS 1.2 suite selection, per-SNI overrides and TLS 1.3 independence."""
 import argparse
+import json
 from pathlib import Path
 import socket
 import ssl
@@ -31,6 +32,16 @@ def exercise(binary, name, algorithm):
         check = subprocess.run([*args, "-t"], check=True, capture_output=True, timeout=5)
         if name == "barbican":
             assert check.stderr.count(b"finite-field DH parameter file") == 2
+            for host in ("default.test", "client.test", "chacha.test"):
+                audited = subprocess.run([binary, "audit", host, "-p", base, "-c", config, "--json"],
+                                         check=True,capture_output=True,timeout=5)
+                site, = json.loads(audited.stdout)["sites"]
+                suites = site["configured_suites"][f"127.0.0.1:{port}"]
+                v12 = [v["cipher"] for v in suites if v["version"] == "TLSv1.2"]
+                want = ["CHACHA20_POLY1305_SHA256"] if host == "chacha.test" else ["AES_256_GCM_SHA384","AES_128_GCM_SHA256"]
+                assert v12 == [f"TLS_ECDHE_{algorithm}_WITH_{v}" for v in want], suites
+                assert len([v for v in suites if v["version"] == "TLSv1.3"]) == 3
+                assert "tls_ciphers" not in {f["rule"] for f in site["findings"]}
         with running(args + (["-g", "daemon off;"] if name == "nginx" else []), port):
             for host, expected in (("default.test", aes256), ("client.test", aes128), ("chacha.test", chacha)):
                 for offer, version, want in ((f"{aes128}:{aes256}:{chacha}", ssl.TLSVersion.TLSv1_2, expected),

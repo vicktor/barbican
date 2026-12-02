@@ -181,7 +181,7 @@ pub(super) fn resolver(
         .chain(&trusted)
         .find_map(|der| {
             let issuer = proof::parse(der)?;
-            proof::issued_by(&leaf, &issuer).then_some((der, issuer))
+            crate::inventory::issued_by(&leaf, &issuer).then_some((der, issuer))
         })
         .ok_or(Error::Ocsp)?;
     let (initial, remote) = if let Some(file) = &policy.file {

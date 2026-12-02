@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from secure_hsts import issue_local_certificate
+
 
 def run(binary):
     with tempfile.TemporaryDirectory() as tmp:
@@ -84,6 +86,18 @@ def run(binary):
             tls_site.write_text(original.replace("max-age=300", f'"max-age={age}"'))
             row = audit("safe.test")[0]
             assert [f["rule"] for f in row["findings"]] == ["hsts"], row
+        tls_site.write_text(original)
+        stored = base / "test.pem"
+        first, second = base / "first", base / "second"
+        first.mkdir()
+        second.mkdir()
+        ca, leaf, _ = issue_local_certificate(first, "safe.test")
+        wrong_ca, _, _ = issue_local_certificate(second, "safe.test")
+        for supplied, expected in [(ca, True), (wrong_ca, False)]:
+            stored.write_bytes(leaf.read_bytes()+supplied.read_bytes())
+            row = audit("safe.test")[0]
+            assert "certificate_issuer_links" in row["rules"]
+            assert ("certificate_issuer_links" not in {f["rule"] for f in row["findings"]}) == expected
         snapshot = {p.name: p.read_bytes() for p in base.iterdir() if p.is_file()}
         audit()
         assert {p.name: p.read_bytes() for p in base.iterdir() if p.is_file()} == snapshot

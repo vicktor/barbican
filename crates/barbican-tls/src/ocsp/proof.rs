@@ -1,4 +1,5 @@
 //! RFC 6960 binding of a signed status to the configured certificate and issuer.
+use crate::inventory::issued_by;
 use aws_lc_rs::digest::{self, SHA1_FOR_LEGACY_USE_ONLY, SHA256};
 use x509_cert::der::{
     Decode, Encode,
@@ -16,15 +17,6 @@ const BASIC: Oid = Oid::new_unwrap("1.3.6.1.5.5.7.48.1.1");
 pub(super) fn parse(der: &[u8]) -> Option<X509Certificate<'_>> {
     let (tail, cert) = parse_x509_certificate(der).ok()?;
     tail.is_empty().then_some(cert)
-}
-
-pub(super) fn issued_by(cert: &X509Certificate<'_>, issuer: &X509Certificate<'_>) -> bool {
-    issuer.is_ca()
-        && cert.issuer() == issuer.subject()
-        && issuer
-            .key_usage()
-            .is_ok_and(|ku| ku.is_none_or(|ku| ku.value.key_cert_sign()))
-        && cert.verify_signature(Some(issuer.public_key())).is_ok()
 }
 
 pub(super) fn id(

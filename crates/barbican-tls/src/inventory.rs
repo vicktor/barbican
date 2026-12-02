@@ -44,10 +44,24 @@ pub struct Chain {
     pub path: PathBuf,
     /// Leaf first, followed by any supplied issuers.
     pub chain: Vec<Entry>,
+    /// Signature and issuing-CA checks for supplied adjacent certificates.
+    pub issuer_links_valid: Option<bool>,
     /// Whole days until leaf expiry, zero after expiry.
     pub remaining_days: i64,
     /// Local expiry threshold, independent of any CA recommendation.
     pub expiry_renewal_threshold: i64,
+}
+
+pub(crate) fn issued_by(
+    cert: &x509_parser::prelude::X509Certificate<'_>,
+    issuer: &x509_parser::prelude::X509Certificate<'_>,
+) -> bool {
+    issuer.is_ca()
+        && cert.issuer() == issuer.subject()
+        && issuer
+            .key_usage()
+            .is_ok_and(|ku| ku.is_none_or(|ku| ku.value.key_cert_sign()))
+        && cert.verify_signature(Some(issuer.public_key())).is_ok()
 }
 
 fn entry(path: &Path, der: &[u8]) -> Result<Entry, Error> {
@@ -131,6 +145,8 @@ pub fn inspect(path: &Path, name: Option<&str>, now: i64) -> Result<(Chain, bool
     let bytes = pem(path)?;
     let mut chain = Vec::new();
     let mut matched = name.is_none();
+    let mut previous: Option<CertificateDer> = None;
+    let mut issuer_links_valid = None;
     for cert in CertificateDer::pem_slice_iter(&bytes) {
         let der = cert.map_err(|_| Error::Invalid(path.to_owned()))?;
         if chain.is_empty()
@@ -140,7 +156,18 @@ pub fn inspect(path: &Path, name: Option<&str>, now: i64) -> Result<(Chain, bool
                 ParsedCertificate::try_from(&der).map_err(|_| Error::Invalid(path.to_owned()))?;
             matched = verify_server_name(&leaf, filter).is_ok();
         }
+        if let Some(child) = previous.as_ref() {
+            let links = issuer_links_valid.get_or_insert(true);
+            if *links {
+                let (_, child) = x509_parser::parse_x509_certificate(child)
+                    .map_err(|_| Error::Invalid(path.into()))?;
+                let (_, issuer) = x509_parser::parse_x509_certificate(&der)
+                    .map_err(|_| Error::Invalid(path.into()))?;
+                *links = child.as_raw() != issuer.as_raw() && issued_by(&child, &issuer);
+            }
+        }
         chain.push(entry(path, &der)?);
+        previous = Some(der);
     }
     let expiry = chain
         .first()
@@ -150,6 +177,7 @@ pub fn inspect(path: &Path, name: Option<&str>, now: i64) -> Result<(Chain, bool
         Chain {
             path: path.to_owned(),
             chain,
+            issuer_links_valid,
             remaining_days: expiry.saturating_sub(now).max(0) / 86400,
             expiry_renewal_threshold: expiry.saturating_sub(30 * 86400),
         },

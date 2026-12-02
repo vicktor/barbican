@@ -452,6 +452,8 @@ A Debian 7.3.6 ARM64 kernel emulated on the Mac verified pathname uwsgi and SCGI
 
 Report-only CSP, same-origin reporting and explicit enforcement matched nginx at the site root and in a child location. Opt-in COOP, CORP and COEP survived reapplication. The neighbouring site retained its original fields and selective undo preserved a later application edit. [Browser policy differential](../tests/admin/secure_headers.py)
 
+The audit lists the configured TLS versions and ordered suites for each listener. Eighteen RSA and ECDSA negotiation cases per server checked SNI overrides, offered suites and client/server preference. Local chain checks rejected an issuer with the same subject and a different signing key. [Cipher comparison](../tests/compat/tls_ciphers.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

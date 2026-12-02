@@ -547,7 +547,7 @@ The auditor evaluates in-memory rewrite and access decisions for six private fil
 Other rules cover HTTPS availability, TLS 1.3, a positive HSTS max-age and
 nosniff on success and error responses, certificate validity dates, leaf hostname
 coverage, key and site file permissions and non-loopback plaintext upstreams.
-The certificate check uses the configured chain and local clock. Public trust and live responses are checked separately.
+The certificate check uses the configured chain and local clock. Each adjacent pair must have a valid issuer signature, matching issuer name and signing CA permissions. The JSON report lists the effective cipher suites by listener before certificate and client selection. Public trust and live responses are checked separately.
 
 ### Observe the HTTPS endpoint
 

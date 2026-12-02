@@ -121,6 +121,12 @@ const TLS13: Rule = Rule {
     description: "Every TLS listener for the site must offer TLS 1.3.",
     remedy: "tls",
 };
+const CIPHERS: Rule = Rule {
+    id: "tls_ciphers",
+    level: Severity::High,
+    description: "TLS suites must meet the managed AEAD baseline.",
+    remedy: "tls",
+};
 const HSTS: Rule = Rule {
     id: "hsts",
     level: Severity::Medium,
@@ -170,6 +176,12 @@ const CERT: Rule = Rule {
     description: "The public chain must be readable and each supplied certificate must be within its validity period.",
     remedy: "Install a current PEM certificate chain for this listener.",
 };
+const CHAIN: Rule = Rule {
+    id: "certificate_issuer_links",
+    level: Severity::High,
+    description: "Each supplied issuer must be a distinct signing CA for the preceding certificate.",
+    remedy: "Install the leaf followed by its issuing intermediates, in order.",
+};
 const CERT_NAME: Rule = Rule {
     id: "certificate_name",
     level: Severity::High,
@@ -193,6 +205,7 @@ const CONFIG_MODE: Rule = Rule {
 struct Site {
     checks: BTreeMap<&'static str, (&'static Rule, bool)>,
     tls: bool,
+    suites: BTreeMap<std::net::SocketAddr, Vec<Value>>,
     tls_ports: std::collections::BTreeSet<u16>,
     redirect_ports: std::collections::BTreeSet<Option<u16>>,
     sources: std::collections::BTreeSet<std::path::PathBuf>,
@@ -256,6 +269,24 @@ impl Site {
             barbican_http::policy_check::telemetry_guarded(config, server, domain, tls),
         );
     }
+    fn ciphers(
+        &mut self,
+        listener: &barbican_config::StaticListener,
+        id: &barbican_config::TlsIdentity,
+    ) {
+        let suites = barbican_tls::configured_suites(&id.policy, listener.tls_versions);
+        self.check(
+            &CIPHERS,
+            !suites.is_empty() && suites.iter().all(|s| s.approved),
+        );
+        self.suites.insert(
+            listener.listen,
+            suites
+                .iter()
+                .map(|s| json!({"version":s.version,"cipher":s.name}))
+                .collect(),
+        );
+    }
     fn certificate(&mut self, id: &barbican_config::TlsIdentity, name: &str, now: i64) {
         let literal = barbican_admin::sites::name(name).ok();
         let chain = barbican_tls::inventory::inspect(&id.certificate, literal.as_deref(), now);
@@ -267,6 +298,11 @@ impl Site {
                     .all(|crt| crt.not_before <= now && now < crt.not_after)
             }),
         );
+        if let Ok((info, _)) = &chain
+            && let Some(valid) = info.issuer_links_valid
+        {
+            self.check(&CHAIN, valid);
+        }
         if literal.is_some() {
             self.check(&CERT_NAME, chain.is_ok_and(|(_, matched)| matched));
         }
@@ -384,11 +420,23 @@ fn report(domain: &str, site: &Site, req: &Request) -> (Value, bool) {
         }
         findings.push(json!({"rule":rule.id,"severity":rule.level.name(),"description":rule.description,"remediation":remediation}));
     }
-    (
-        json!({"site":domain,"sources":site.sources,"passed":passed,"evaluated":site.checks.len(),"rules":site.checks.keys().collect::<Vec<_>>(),
-        "score":score,"findings":findings}),
-        failed,
-    )
+    let mut row = json!({"site":domain,"sources":site.sources,"passed":passed,"evaluated":site.checks.len(),"rules":site.checks.keys().collect::<Vec<_>>(),
+        "score":score,"findings":findings});
+    if !site.suites.is_empty() {
+        row["configured_suites"] = json!(site.suites);
+        if !req.json {
+            for (addr, suites) in &site.suites {
+                for suite in suites {
+                    println!(
+                        "  {addr} {} {}",
+                        suite["version"].as_str().unwrap_or_default(),
+                        suite["cipher"].as_str().unwrap_or_default()
+                    );
+                }
+            }
+        }
+    }
+    (row, failed)
 }
 
 const LIVE_HTTPS: Rule = Rule {
@@ -441,6 +489,7 @@ fn external(url: &str, req: &Request) -> Result<(), String> {
                     let value = values.next()?.to_str().ok()?;
                     values.next().is_none().then_some(value)
                 };
+                site.check(&CIPHERS, observed.approved);
                 browser::check(&mut site, field);
                 site.check(
                     &LIVE_HSTS,
@@ -518,6 +567,7 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<(), String> {
             site.check(&CONFIG_MODE, protected_file(source, 0o022));
             if let Some(id) = identity {
                 site.certificate(id, domain, now);
+                site.ciphers(listener, id);
                 site.tls = true;
                 site.check(&TLS13, listener.tls_versions != TlsVersions::V12);
                 for files in policies {

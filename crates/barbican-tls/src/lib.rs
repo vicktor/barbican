@@ -167,21 +167,84 @@ fn client_verifier(
         .map_err(|_| Error::ClientTrust)
 }
 
+fn configured_provider(policy: &barbican_config::TlsPolicy) -> rustls::crypto::CryptoProvider {
+    let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+    if !policy.ciphers.is_empty() {
+        provider
+            .cipher_suites
+            .retain(|suite| suite.version() == &rustls::version::TLS13);
+        provider
+            .cipher_suites
+            .extend(policy.ciphers.iter().copied().map(suite));
+    }
+    provider
+}
+
+/// A cipher suite enabled by this virtual host's protocol and provider policy.
+pub struct ConfiguredSuite {
+    /// Name used for reporting rustls handshakes.
+    pub name: String,
+    /// Protocol version that negotiates this suite.
+    pub version: &'static str,
+    /// Whether this suite meets the managed AEAD policy.
+    pub approved: bool,
+}
+
+fn approved(suite: rustls::CipherSuite) -> bool {
+    use rustls::CipherSuite as C;
+    matches!(
+        suite,
+        C::TLS13_AES_128_GCM_SHA256
+            | C::TLS13_AES_256_GCM_SHA384
+            | C::TLS13_CHACHA20_POLY1305_SHA256
+            | C::TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+            | C::TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+            | C::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+            | C::TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+            | C::TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256
+            | C::TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256
+    )
+}
+
+/// Describe the effective provider list before certificate and client selection.
+#[must_use]
+pub fn configured_suites(
+    policy: &barbican_config::TlsPolicy,
+    versions: barbican_config::TlsVersions,
+) -> Vec<ConfiguredSuite> {
+    use barbican_config::TlsVersions;
+    configured_provider(policy)
+        .cipher_suites
+        .into_iter()
+        .filter_map(|s| {
+            let version = if s.version() == &rustls::version::TLS13 {
+                if versions == TlsVersions::V12 {
+                    return None;
+                }
+                "TLSv1.3"
+            } else {
+                if versions == TlsVersions::V13 {
+                    return None;
+                }
+                "TLSv1.2"
+            };
+            let cipher = s.suite();
+            Some(ConfiguredSuite {
+                name: format!("{cipher:?}"),
+                version,
+                approved: approved(cipher),
+            })
+        })
+        .collect()
+}
+
 fn server(
     identity: &barbican_config::TlsIdentity,
     versions: barbican_config::TlsVersions,
     zones: &mut SessionZones,
 ) -> Result<Arc<ServerConfig>, Error> {
     let key = certificate(&identity.certificate, &identity.key)?;
-    let mut provider = rustls::crypto::aws_lc_rs::default_provider();
-    if !identity.policy.ciphers.is_empty() {
-        provider
-            .cipher_suites
-            .retain(|suite| suite.version() == &rustls::version::TLS13);
-        provider
-            .cipher_suites
-            .extend(identity.policy.ciphers.iter().copied().map(suite));
-    }
+    let provider = configured_provider(&identity.policy);
     let v12 = [&rustls::version::TLS12];
     let v13 = [&rustls::version::TLS13];
     let provider = Arc::new(provider);

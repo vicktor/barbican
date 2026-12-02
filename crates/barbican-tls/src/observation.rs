@@ -23,6 +23,8 @@ pub struct Observation {
     pub peer: SocketAddr,
     /// Negotiated cipher suite.
     pub cipher: String,
+    /// Whether the negotiated suite meets the managed AEAD baseline.
+    pub approved: bool,
     /// HTTP status of the response.
     pub status: u16,
     /// Collected policy fields, preserving duplicates.
@@ -94,6 +96,7 @@ async fn inspect(
     Ok(Observation {
         peer,
         cipher: format!("{cipher:?}"),
+        approved: super::approved(cipher),
         status: response.status().as_u16(),
         headers: response.into_parts().0.headers,
     })
