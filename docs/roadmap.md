@@ -388,6 +388,10 @@ served alias through a parent symlink, unsafe Unix modes, missing files and
 unexpected links. It reports metadata without reading account entries.
 [Local diagnostic test](../tests/admin/doctor.py)
 
+The managed TLS measure has a dedicated-listener differential for intermediate
+(TLS 1.2/1.3), modern and strict (TLS 1.3). It protects neighbouring sites
+during apply and undo. [TLS profile handshakes](../tests/admin/secure_tls.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

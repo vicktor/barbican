@@ -269,6 +269,21 @@ Import reads stable Certbot archive revisions and copies the key and chain. Webr
 
 ## Security profiles and auditing (phase 6)
 
+### Apply or undo a TLS policy
+
+Preview `barbican secure DOMAIN --only tls --profile intermediate --dry-run` and
+apply with `--yes`. The intermediate setting enables TLS 1.2 and 1.3 using the
+six ECDHE/AEAD TLS 1.2 suites supported by rustls. The modern and strict settings
+enable TLS 1.3 only. All three configure stateful resumption and disable TLS
+session tickets. Operator-defined client certificate and OCSP settings are
+preserved. Supplying a client CA and choosing an mTLS verification mode remain
+operator decisions. [Server-side TLS guidance](https://docs.tlsref.org/server-side-tls.html)
+
+The command refuses conflicting server-level directives and protocol changes
+that would affect a neighbour on the same socket. Apply, selective undo and
+full undo use the managed site's ordinary verification and journal.
+[Handshake and undo checks](../tests/admin/secure_tls.py)
+
 ### Apply or undo security headers
 
 Preview one managed application with `barbican secure DOMAIN --only headers --dry-run`.

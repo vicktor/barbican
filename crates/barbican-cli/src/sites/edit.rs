@@ -190,6 +190,30 @@ fn plan(
         .prefix
         .join("sites-enabled")
         .join(format!("{name}.conf"));
+    if matches!(
+        req.operation,
+        Operation::Secure(Measure::Tls) | Operation::Undo(Measure::Tls) | Operation::UndoAll
+    ) {
+        let old = candidate_document(opts, path, &before, &link)?.compile(&opts.prefix)?;
+        let new = candidate_document(opts, path, &candidate, &link)?.compile(&opts.prefix)?;
+        for shared in old
+            .listeners()
+            .iter()
+            .filter(|l| !l.tls.is_empty() && l.multiple_servers())
+        {
+            if new
+                .listeners()
+                .iter()
+                .any(|l| l.listen == shared.listen && l.tls_versions != shared.tls_versions)
+            {
+                return Err(format!(
+                    "shared TLS listener {} would change other sites' protocol versions",
+                    shared.listen
+                )
+                .into());
+            }
+        }
+    }
     validate_candidate(opts, path, &candidate, &link, &req.state)?;
     let preceding = before[..range.start]
         .split_inclusive(|&b| b == b'\n')

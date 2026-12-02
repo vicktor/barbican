@@ -62,6 +62,8 @@ Protect a site or location with `auth_basic` and a bcrypt `auth_basic_user_file`
 
 On Linux, static sites, HTTP reverse proxies and local PHP-FPM sites can opt into Landlock and seccomp with `barbican_sandbox on;`. The kernel restricts outbound TCP to configured upstream ports. For a pathname Unix HTTP origin or PHP-FPM pool, start the backend first. Barbican grants its socket inode on Landlock ABI 9 or later. Buffered proxies use a dedicated temporary directory. The packaged systemd unit supports authenticated `control status` and `control reload` under confinement. Use separate configuration, content and writable runtime directories. [Sandbox setup and limits](docs/security.md#linux-static-sandbox)
 
+Preview managed TLS settings with `barbican secure DOMAIN --only tls --profile intermediate --dry-run`. Modern and strict use TLS 1.3. [TLS policy and undo](docs/administration.md#apply-or-undo-a-tls-policy)
+
 Run `barbican doctor --json` to check the local daemon, listener reachability, managed TLS key ownership against the live service UID, htpasswd permissions and placement, document-root and alias directory modes, certificate expiry, renewal scheduling and pending site recovery. The command reports a stopped service without starting it. [Operational diagnostics](docs/administration.md#check-the-local-installation)
 
 Named HTTP upstreams support weighted round robin, `least_conn`, `ip_hash`,

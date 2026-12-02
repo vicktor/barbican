@@ -3,12 +3,14 @@ pub(super) mod fs;
 pub(super) mod headers;
 mod php;
 pub(super) mod redirect;
+pub(super) mod tls;
 use super::{Options, Path, Result};
 use barbican_config::{Directive, LoadedConfig};
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Measure {
+    Tls,
     Headers,
     Hsts,
     Fs,
@@ -21,6 +23,7 @@ pub(super) enum Measure {
 impl Measure {
     pub(super) fn parse(value: Option<&str>) -> std::result::Result<Self, String> {
         [
+            Self::Tls,
             Self::Headers,
             Self::Hsts,
             Self::Hide,
@@ -31,11 +34,12 @@ impl Measure {
         ]
         .into_iter()
         .find(|measure| Some(measure.name()) == value)
-        .ok_or_else(|| "select fs, headers, hsts, methods, hide, php or redirect".into())
+        .ok_or_else(|| "select tls, fs, headers, hsts, methods, hide, php or redirect".into())
     }
 
     fn name(self) -> &'static str {
         match self {
+            Self::Tls => "tls",
             Self::Headers => "headers",
             Self::Fs => "fs",
             Self::Php => "php",
@@ -89,6 +93,7 @@ fn validate_block(path: &Path, content: &[u8], measure: Measure) -> Result<()> {
         Measure::Fs | Measure::Headers | Measure::Hsts => {
             return Err("expected a standalone guard".into());
         }
+        Measure::Tls => tls::validate(content)?,
         Measure::Php => php::validate(path, content)?,
         Measure::Redirect => redirect::validate(content)?,
         Measure::Hide => {
@@ -187,6 +192,7 @@ fn undo_all(path: &Path, original: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
         .flatten()
         .collect();
     for measure in [
+        Measure::Tls,
         Measure::Redirect,
         Measure::Methods,
         Measure::Hide,
@@ -284,7 +290,12 @@ fn server_guard(
             }
             method_guard(allowed.ok_or("missing method list")?)
         }
-        Measure::Fs | Measure::Headers | Measure::Hsts | Measure::Redirect | Measure::Php => {
+        Measure::Fs
+        | Measure::Headers
+        | Measure::Hsts
+        | Measure::Redirect
+        | Measure::Tls
+        | Measure::Php => {
             return Err("expected a site guard".into());
         }
     };
@@ -350,6 +361,17 @@ pub(super) fn apply(
         redirect::insert(&servers, &mut bytes, name)?;
         return Ok(bytes);
     }
+    if measure == Measure::Tls {
+        let config =
+            super::edit::candidate_document(opts, path, original, &link)?.compile(&opts.prefix)?;
+        tls::plan(
+            &config,
+            &servers,
+            &mut bytes,
+            req.tls_profile.unwrap_or(tls::Profile::Intermediate),
+        )?;
+        return Ok(bytes);
+    }
     let inherited = headers::fields(http);
     let mut edits = Vec::new();
     for server in &servers {
@@ -367,7 +389,9 @@ pub(super) fn apply(
                 }
                 Measure::Fs => return Err("expected a filesystem permission plan".into()),
                 Measure::Php => php::plan(&doc, path, &bytes, http, server, &mut edits)?,
-                Measure::Redirect => return Err("unexpected redirect in application scope".into()),
+                Measure::Tls | Measure::Redirect => {
+                    return Err("unexpected server policy in application scope".into());
+                }
                 Measure::Methods | Measure::Hide => {
                     edits.push(server_guard(
                         server,
