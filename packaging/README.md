@@ -71,4 +71,4 @@ managed-certificates directory. Provision that directory with mode 0700,
 owned by the service account, before installing managed certificates. First
 deployment also needs write access to the site configuration directory for
 the atomic configuration edit. Subsequent renewal updates the certificate
-material in the managed directory.
+material in the managed directory. The timer worker shares the daemon log mount so its configuration checker can reopen access logs under DynamicUser. The checker installs the configured Landlock and seccomp restrictions before requesting the live reload.
