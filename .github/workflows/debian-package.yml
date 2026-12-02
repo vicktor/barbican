@@ -1,7 +1,14 @@
 name: Debian release verification
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      control_package_run:
+        description: Optional successful Debian package run ID for a paired nginx benchmark
+        type: string
+        required: false
 permissions:
   contents: read
+  actions: read
 jobs:
   package:
     strategy:
@@ -40,3 +47,43 @@ jobs:
           name: barbican-debian-${{ matrix.arch }}
           path: ${{ runner.temp }}/first/
           if-no-files-found: error
+
+      - name: Fetch the previous native package
+        if: inputs.control_package_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.control_package_run }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/control-run.json"
+          jq -e '.path == ".github/workflows/debian-package.yml" and .event == "workflow_dispatch" and .conclusion == "success"' "$RUNNER_TEMP/control-run.json"
+          gh run download "$RUN_ID" -n "barbican-debian-$ARCH" -D "$RUNNER_TEMP/control"
+      - name: Measure both package executables and nginx
+        if: inputs.control_package_run != ''
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          docker build --target reference -f benches/debian/Dockerfile -t barbican-package-reference .
+          mkdir -p "$RUNNER_TEMP/elf" paired-results
+          for variant in first control; do
+            dir="$RUNNER_TEMP/$variant"
+            dpkg-deb -x "$dir/barbican-web_$ARCH.deb" "$RUNNER_TEMP/$variant-root"
+            cp "$RUNNER_TEMP/$variant-root/usr/sbin/barbican" "$RUNNER_TEMP/elf/$variant"
+            hash=$(jq -er '.metadata.component.hashes[] | select(.alg == "SHA-256") | .content' "$dir/barbican-web_$ARCH.cdx.json")
+            echo "$hash  $RUNNER_TEMP/elf/$variant" | sha256sum --check
+          done
+          control=$(jq -er .head_sha "$RUNNER_TEMP/control-run.json")
+          run=(docker run --rm --network none --user 65534:65534 -v "$PWD:/src:ro" -v "$RUNNER_TEMP/elf:/elf:ro" -e BARBICAN_BENCH_REVISION="$GITHUB_SHA" -e BARBICAN_CONTROL_REVISION="$control" barbican-package-reference python3 -B)
+          args=(--barbican /elf/first --control /elf/control --nginx /opt/reference/nginx-1.28.0/objs/nginx)
+          "${run[@]}" benches/debian/measure.py "${args[@]}" > paired-results/results.json
+          "${run[@]}" benches/debian/release_metrics.py "${args[@]}" > paired-results/release-metrics.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.control_package_run != ''
+        with:
+          name: paired-packages-${{ matrix.arch }}
+          path: paired-results/
+          if-no-files-found: error
+      - name: Evaluate the candidate against the release thresholds
+        if: inputs.control_package_run != ''
+        run: python3 benches/debian/check_release.py paired-results/results.json paired-results/release-metrics.json

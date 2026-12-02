@@ -2,6 +2,7 @@
 import argparse
 from contextlib import ExitStack, closing
 from http.client import HTTPConnection
+from itertools import permutations
 import json
 import os
 from pathlib import Path
@@ -92,8 +93,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--nginx",type=Path,required=True)
     parser.add_argument("--barbican",type=Path,required=True)
+    parser.add_argument("--control", type=Path, help="previous packaged executable for a same-host comparison")
     args = parser.parse_args()
     binaries = {"nginx":args.nginx, "barbican":args.barbican}
+    if args.control:
+        binaries["control"] = args.control
+    names = tuple(binaries)
+    orders = list(permutations(names)) if args.control else [names, names[::-1]] * 2
     os.environ["TOKIO_WORKER_THREADS"] = "2"
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         base=Path(tmp)
@@ -104,14 +110,16 @@ def main():
         config = f"worker_processes 2; events {{}} http {{access_log off; server {{listen 127.0.0.1:{origin}; root {html};}}}}"
         launch(stack,args.nginx,base/"origin",config,origin,True)
         rows = {name:[] for name in binaries}
-        for run in range(4):
-            for name in (binaries if run%2 == 0 else reversed(binaries)):
+        for run, order in enumerate(orders):
+            for name in order:
                 rows[name].append(trial(binaries[name],name,base/f"{name}-{run}",html,origin,2,256))
         summary = {k:{name:statistics.median(r[k] for r in results) for name,results in rows.items()}
                    for k in ("startup_ms","idle_rss_kib","incremental_kib_per_connection")}
         summary["proxy_p99_ms"] = {name:statistics.median(r["proxy"]["p99_ms"] for r in results) for name,results in rows.items()}
         print(json.dumps({"arch":platform.machine(),"revision":source_revision(),
                           "bytes":args.barbican.stat().st_size,"binary_sha256":sha256(args.barbican),
+                          "binary_sha256_by_server":{name:sha256(exe) for name,exe in binaries.items()},
+                          "orders":orders,
                           "workers":2,"idle_connections":256,"proxy_concurrency":32,
                           "summary":summary,"trials":rows},indent=2))
 
