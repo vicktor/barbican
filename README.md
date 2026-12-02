@@ -56,7 +56,7 @@ Preview `barbican secure DOMAIN --only fs --dry-run` to see which document roots
 
 For a site behind Cloudflare, refresh the private range cache with `barbican secure --update-cloudflare-ips`, then preview `barbican secure DOMAIN --only realip --dry-run`. [Cloudflare client addresses](docs/administration.md#trust-cloudflare-client-addresses)
 
-Preview per-client request and connection limits with `barbican secure DOMAIN --only limits --dry-run`. [Site admission limits](docs/administration.md#apply-site-admission-limits)
+Preview request body, rate and connection limits with `barbican secure DOMAIN --only limits --dry-run`. [Site admission limits](docs/administration.md#apply-site-admission-limits)
 
 Create a protected static site with `barbican site new DOMAIN --type static --secure intermediate --dry-run`. Review the generated policy and replace `--dry-run` with `--yes` to issue the certificate and activate the site in one recoverable transaction. [Site security profiles](docs/administration.md#apply-a-named-site-profile)
 

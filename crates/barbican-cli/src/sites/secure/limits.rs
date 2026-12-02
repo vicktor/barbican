@@ -39,13 +39,14 @@ pub(super) fn validate(path: &Path, content: &[u8]) -> Result<()> {
         .file_stem()
         .and_then(|v| v.to_str())
         .ok_or("missing site name")?;
-    let allowed: BTreeSet<_> = Zone::ALL
+    let mut allowed: BTreeSet<_> = Zone::ALL
         .into_iter()
         .flat_map(|z| {
             let (declaration, rule) = z.statements(domain);
             [declaration, format!("    {rule}")]
         })
         .collect();
+    allowed.insert("    client_max_body_size 1m;".to_owned());
     let text = std::str::from_utf8(content)?;
     if text.is_empty() || !text.ends_with('\n') || text.lines().any(|line| !allowed.contains(line))
     {
@@ -140,6 +141,10 @@ pub(super) fn plan(
             continue;
         }
         let mut rules = String::new();
+        if !contains(http, b"client_max_body_size") && !contains(children, b"client_max_body_size")
+        {
+            rules.push_str("    client_max_body_size 1m;\n");
+        }
         for (zone, key) in [
             (Zone::Requests, b"limit_req".as_slice()),
             (Zone::Connections, b"limit_conn"),

@@ -37,6 +37,7 @@ pub(super) struct Routes {
     pub(super) rewrites: RewriteMode,
     pub(super) client: ClientPolicy,
     pub(super) has_gateway: bool,
+    pub(super) body_limits: bool,
     connection_zones: Arc<[Arc<barbican_limits::ConnectionZone>]>,
     pub(super) rate_zones: Arc<[Arc<barbican_limits::Zone>]>,
     pub(super) negotiates_gzip: bool,
@@ -339,6 +340,10 @@ impl Routes {
                 .iter()
                 .any(|f| f.gzip_static == barbican_config::GzipStatic::On),
             client: ClientPolicy::for_config(&config),
+            body_limits: config
+                .files()
+                .iter()
+                .any(|f| f.client_max_body_size.is_some()),
             has_gateway: config
                 .files()
                 .iter()
@@ -433,6 +438,19 @@ impl Routes {
                 }
                 Phase::Content => {}
             }
+        }
+        if let Some(limit) = config.files()[route.scope].client_max_body_size
+            && (parts
+                .headers
+                .get(hyper::header::CONTENT_LENGTH)
+                .and_then(|h| h.to_str().ok()?.parse::<u64>().ok())
+                .is_some_and(|len| len > limit as u64)
+                || parts
+                    .extensions
+                    .get::<super::proxy::Payload>()
+                    .is_some_and(|p| p.0.len() > limit))
+        {
+            return Err(StatusCode::PAYLOAD_TOO_LARGE);
         }
         if route.scope == server_scope {
             return Ok(Phase::Content);
@@ -599,6 +617,13 @@ impl Routes {
         Ok(None)
     }
 
+    fn needs_policy_check(&self, parts: &hyper::http::request::Parts) -> bool {
+        self.rewrites != RewriteMode::None
+            || (self.body_limits
+                && (parts.headers.contains_key(hyper::header::CONTENT_LENGTH)
+                    || parts.extensions.get::<super::proxy::Payload>().is_some()))
+    }
+
     pub(super) fn lookup(
         &self,
         route: &mut RouteState<'_>,
@@ -616,7 +641,7 @@ impl Routes {
         while authorized || route.remaining > 0 {
             if !std::mem::take(&mut authorized) {
                 route.remaining -= 1;
-                if self.rewrites != RewriteMode::None {
+                if self.needs_policy_check(parts) {
                     match Self::rewrite_phase(&self.config, route, parts, forced)? {
                         super::returned::Phase::Response(response) => {
                             return Ok(Target::Return(response));

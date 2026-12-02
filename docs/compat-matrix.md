@@ -25,7 +25,7 @@ Startup always validates the complete serving configuration.
 | `brotli_static` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `client_body_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `client_header_timeout` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
-| `client_max_body_size` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
+| `client_max_body_size` | Supported within the stated scope | Positive request body ceilings up to 1 MiB at http, server and location scope. Oversized uploads receive 413. Use nginx for larger or unlimited request bodies. |
 | `daemon` | Unsupported | Use nginx for configurations that need this directive. Explicit lenient mode checks syntax/loading only. |
 | `default_type` | Supported within the stated scope | One type/subtype in http, server or location, inherited unless replaced. Defaults to text/plain for unmapped extensions. |
 | `deny` | Supported within the stated scope | Return 403 for a matching client address. Scope-local allow or deny rules replace the inherited list. |

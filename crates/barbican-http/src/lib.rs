@@ -536,7 +536,11 @@ async fn framed_request(
     let read = read_request_head(stream, pending, draining, first);
     let status = match timeout(HEAD_TIMEOUT, read).await {
         Ok(Ok(Some((end, length)))) => {
-            let length = if site.routes.has_gateway { length } else { 0 };
+            let length = if site.routes.has_gateway || site.routes.body_limits {
+                length
+            } else {
+                0
+            };
             if length <= barbican_proxy::MAX_BODY {
                 return Some((end, length));
             }
@@ -756,8 +760,8 @@ async fn handle(
                     || (parts.version == Version::HTTP_2
                         && !hyper::body::Body::is_end_stream(&incoming));
                 let mut response = if body_expected
-                    && site.routes.client.admission
-                    && site.routes.has_gateway
+                    && (site.routes.body_limits
+                        || (site.routes.client.admission && site.routes.has_gateway))
                 {
                     parts.extensions.insert(error_page::AwaitUpload);
                     let mut upload = Some(incoming);
@@ -773,7 +777,7 @@ async fn handle(
                         if !site.routes.has_gateway {
                             return empty(StatusCode::BAD_REQUEST);
                         }
-                        match read_upload(incoming).await {
+                        match read_upload(incoming, barbican_proxy::MAX_BODY).await {
                             Ok(body) => {
                                 parts.extensions.insert(proxy::Payload(body));
                             }
@@ -912,12 +916,14 @@ fn validate_request(
     }
     if routes.rewrites == routing::RewriteMode::None
         && !routes.client.admission
+        && !routes.body_limits
         && !routes.has_gateway
         && !matches!(*request.method(), Method::GET | Method::HEAD)
     {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
     if !routes.has_gateway
+        && !routes.body_limits
         && request
             .headers()
             .get(CONTENT_LENGTH)
@@ -937,8 +943,8 @@ fn validate_request(
 #[derive(Clone, Copy)]
 struct BodyReadFailed;
 
-async fn read_upload(incoming: Incoming) -> Result<Bytes, StatusCode> {
-    Limited::new(incoming, barbican_proxy::MAX_BODY)
+async fn read_upload(incoming: Incoming, maximum: usize) -> Result<Bytes, StatusCode> {
+    Limited::new(incoming, maximum)
         .collect()
         .await
         .map(http_body_util::Collected::to_bytes)
@@ -1068,7 +1074,10 @@ async fn read_response(
                 let Some(incoming) = upload.take() else {
                     break empty(StatusCode::INTERNAL_SERVER_ERROR);
                 };
-                match read_upload(incoming).await {
+                let max = site.routes.config.files()[scope]
+                    .client_max_body_size
+                    .unwrap_or(barbican_proxy::MAX_BODY);
+                match read_upload(incoming, max).await {
                     Ok(bytes) => {
                         resume.attach_body(bytes);
                         resume

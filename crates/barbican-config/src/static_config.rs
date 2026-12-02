@@ -267,6 +267,8 @@ pub struct StaticFiles {
     pub address_access: Option<Arc<crate::AddressAccess>>,
     /// Effective literal HTTP Basic challenge and password file.
     pub basic_auth: Option<Arc<BasicAuth>>,
+    /// Optional per-location ceiling for accepted request body bytes.
+    pub client_max_body_size: Option<usize>,
     /// Effective immediate rate limit.
     pub limit_req: Option<crate::LimitReq>,
     /// Inherited per-client concurrent request limit.
@@ -948,6 +950,7 @@ fn compile_locations(
         response_headers: effective.response_headers.clone(),
         address_access: effective.address_access.clone(),
         basic_auth: effective.basic_auth.compile(node)?,
+        client_max_body_size: effective.client_max_body_size,
         limit_req: effective.limit_req,
         limit_conn: effective.limit_conn.clone(),
         expires: effective.expires.unwrap_or_default(),
@@ -1172,6 +1175,7 @@ struct FileSettings {
     basic_auth: basic_auth::Settings,
     response_headers: Option<Arc<Vec<crate::ResponseHeader>>>,
     address_access: Option<Arc<crate::AddressAccess>>,
+    client_max_body_size: Option<usize>,
     limit_req: Option<crate::LimitReq>,
     limit_conn: Option<Arc<Vec<crate::LimitConn>>>,
     expires: Option<crate::Expires>,
@@ -1294,6 +1298,7 @@ impl FileSettings {
             address_access: self
                 .address_access
                 .or_else(|| parent.address_access.clone()),
+            client_max_body_size: self.client_max_body_size.or(parent.client_max_body_size),
             limit_req: self.limit_req.or(parent.limit_req),
             limit_conn: self.limit_conn.or_else(|| parent.limit_conn.clone()),
             expires: self.expires.or(parent.expires),
@@ -1534,6 +1539,11 @@ impl FileSettings {
         Some(match node.name.value.as_slice() {
             b"allow" | b"deny" => crate::AddressAccess::add(&mut self.address_access, node),
             b"auth_basic" | b"auth_basic_user_file" => self.basic_auth.set(node, &state.config_dir),
+            b"client_max_body_size" => argument(node).and_then(|v|{
+                let size=crate::proxy_pass::parse_size(v).filter(|v|(1..=1024*1024).contains(v))
+                    .ok_or_else(||error(node,"use a positive client_max_body_size up to 1m; retain nginx for larger or unlimited request bodies"))?;
+                set_once(&mut self.client_max_body_size,size,node)
+            }),
             b"limit_conn" | b"limit_req" => self.set_limit(node, state),
             _ => return None,
         })

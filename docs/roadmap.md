@@ -432,6 +432,12 @@ and 200 for its well-known fixture under both servers. The intermediate HTTPS
 creation test passed with the additional audit rules.
 [Local file fixtures](../tests/admin/audit_routes.py)
 
+Positive `client_max_body_size` settings up to the existing 1 MiB upload cap
+matched nginx across HTTP, host and location inheritance. Twelve cases covered
+the exact limits, HTTP/2 streams without a declared length, 413 responses, upstream payload integrity and server
+redirect precedence. The limits measure preserves existing ceilings and
+otherwise emits 1 MiB. [Body size comparison](../tests/compat/client_body_size.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

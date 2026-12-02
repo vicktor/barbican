@@ -494,7 +494,7 @@ metadata and preserve the operator's profile.
 
 ### Apply site admission limits
 
-`barbican secure DOMAIN --only limits --dry-run` previews per-address zones for the selected site. The initial limits are 100 requests per second, with a burst of 50 admitted immediately, and 32 concurrent requests. Existing explicit or inherited limits keep their configuration. Literal login locations at `/login` or `/wp-login.php` receive a separate five-requests-per-minute bucket with a burst of two when the application has no prior request policy. Generated zone declarations and uses are removed by `secure DOMAIN --undo limits --yes`. Request body size and client deadlines remain separate controls.
+`barbican secure DOMAIN --only limits --dry-run` previews per-address zones for the selected site. The initial limits are 100 requests per second, with a burst of 50 admitted immediately, and 32 concurrent requests. Existing explicit or inherited limits keep their configuration. Literal login locations at `/login` or `/wp-login.php` receive a separate five-requests-per-minute bucket with a burst of two when the application has no prior request policy. Generated zone declarations and uses are removed by `secure DOMAIN --undo limits --yes`. The measure also sets a 1 MiB body ceiling when no operator ceiling is inherited. A site or location may lower it with `client_max_body_size`.
 
 ### Apply a named site profile
 
