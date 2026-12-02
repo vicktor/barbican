@@ -67,6 +67,8 @@ On an isolated Debian 13 host, install the resulting local .deb with `apt instal
 
 The verification workflow builds twice with the same compiler, package inputs and timestamp in separate offline containers. It compares both artifacts byte for byte, installs the package, checks a real HTTP response and log rotation, and retains the verified files. [Release verification](../.github/workflows/debian-package.yml)
 
+CI artifacts for development revision `b9a323a` include the package and inventory. Download the matching architecture from the verified run. [amd64](https://github.com/vicktor/barbican/actions/runs/46910122624/artifacts/15619897120) · [arm64](https://github.com/vicktor/barbican/actions/runs/46910122624/artifacts/15622591240)
+
 For binary upgrades, send SIGUSR2 to the running instance, verify the successor,
 then SIGQUIT the PID recorded in `.oldbin`. The retiring MainPID transfers
 supervision to the successor so the unit can reload it normally. Both direct
