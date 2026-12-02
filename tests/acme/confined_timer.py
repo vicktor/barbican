@@ -67,10 +67,21 @@ http {{ access_log /var/log/{name}/access.log combined; include sites-enabled/*.
         def command(*op):
             env = dict(os.environ, BARBICAN_CONTROL_SOCKET=f"/run/{name}/control.sock",
                        BARBICAN_STATE_DIR=f"/var/lib/{name}/state")
-            config_args = ["-p", prefix, "-c", main] if op[0] == "cert" else []
-            result = subprocess.run([exe, *op, "--json", *config_args], env=env,
-                                    user=account.pw_uid, group=account.pw_gid, extra_groups=[],
-                                    capture_output=True, timeout=60)
+            if op[0] == "cert":
+                # DynamicUser state is mounted for units declaring the same StateDirectory.
+                # Bootstrap with the serving UID and the same state and network as the timer.
+                cmd = ["systemd-run", "--quiet", "--wait", "--pipe", "--collect",
+                       "-p", "DynamicUser=yes", "-p", "User=barbican", "-p", f"StateDirectory={name}",
+                       "-p", f"LogsDirectory={name}", "-p", "StateDirectoryMode=0700",
+                       "-p", f"NetworkNamespacePath=/proc/{os.getpid()}/ns/net",
+                       "-p", f"ReadWritePaths={prefix} /run/{name}",
+                       "--setenv=BARBICAN_STATE_DIR=" + env["BARBICAN_STATE_DIR"],
+                       "--setenv=BARBICAN_CONTROL_SOCKET=" + env["BARBICAN_CONTROL_SOCKET"],
+                       exe, *op, "--json", "-p", prefix, "-c", main]
+                result = subprocess.run(cmd, capture_output=True, timeout=60)
+            else:
+                result = subprocess.run([exe, *op, "--json"], env=env, user=account.pw_uid,
+                                        group=account.pw_gid, extra_groups=[], capture_output=True, timeout=8)
             assert result.returncode == 0, (op[0:2], result.stderr)
             return json.loads(result.stdout)
 
