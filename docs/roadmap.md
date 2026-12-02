@@ -490,6 +490,8 @@ The first phase 8 native static runs completed on both architectures. Gallery me
 
 The arm64 package passed the local size, idle RSS, startup and reverse proxy p99 thresholds. Incremental idle connection memory exceeded the target. [Method and measurements](../benches/README.md#release-resources-and-reverse-proxy-latency)
 
+The HTTP/1 connection task now releases active response state while waiting for the next request. Four paired rounds on Debian arm64 reduced incremental idle RSS from 8.02 to 2.63 KiB per connection. The memory and 1 KiB throughput gates remain open. [Paired results](validation.md#http1-idle-memory-on-debian-arm64)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

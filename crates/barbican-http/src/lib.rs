@@ -261,7 +261,7 @@ async fn serve_connection(
     peer: std::net::SocketAddr,
     draining: watch::Receiver<()>,
 ) {
-    let mut pending = Vec::with_capacity(1024);
+    let mut pending = Vec::with_capacity(256);
     let metadata = if site.routes.listener().proxy_protocol {
         // Allocate the preamble buffer only for listeners that consume it.
         let Ok(value) = Box::pin(proxy_protocol::receive(
@@ -277,40 +277,52 @@ async fn serve_connection(
     } else {
         None
     };
-    if let Some(acceptor) = &site.tls {
-        let session = tokio::select! {
-            biased;
-            () = process_shutdown(&draining) => return,
-            result = timeout(HEAD_TIMEOUT, acceptor.accept(stream)) => result,
-        };
-        if let Ok(Ok(mut session)) = session {
-            let conn = session.get_ref().1;
-            let tls_peer = TlsPeer {
-                name: conn
-                    .server_name()
-                    .map(|n| Arc::from(n.trim_end_matches('.').to_ascii_lowercase())),
-                verified: conn
-                    .peer_certificates()
-                    .is_some_and(|chain| !chain.is_empty()),
-            };
-            if conn.alpn_protocol() == Some(b"h2") {
-                http2::serve(&mut session, site, peer, draining, tls_peer).await;
-            } else {
-                serve_requests(
-                    &mut session,
-                    site,
-                    peer,
-                    draining,
-                    pending,
-                    metadata,
-                    Some(tls_peer),
-                )
-                .await;
-            }
-            let _ = timeout(HEAD_TIMEOUT, session.shutdown()).await;
-        }
+    if site.tls.is_some() {
+        Box::pin(serve_tls(stream, site, peer, draining, pending, metadata)).await;
     } else {
         serve_requests(&mut stream, site, peer, draining, pending, metadata, None).await;
+    }
+}
+
+async fn serve_tls(
+    stream: TcpStream,
+    site: Arc<Site>,
+    peer: std::net::SocketAddr,
+    draining: watch::Receiver<()>,
+    pending: Vec<u8>,
+    metadata: Option<Arc<proxy_protocol::Addresses>>,
+) {
+    let Some(acceptor) = &site.tls else { return };
+    let session = tokio::select! {
+        biased;
+        () = process_shutdown(&draining) => return,
+        result = timeout(HEAD_TIMEOUT, acceptor.accept(stream)) => result,
+    };
+    if let Ok(Ok(mut session)) = session {
+        let conn = session.get_ref().1;
+        let tls_peer = TlsPeer {
+            name: conn
+                .server_name()
+                .map(|n| Arc::from(n.trim_end_matches('.').to_ascii_lowercase())),
+            verified: conn
+                .peer_certificates()
+                .is_some_and(|chain| !chain.is_empty()),
+        };
+        if conn.alpn_protocol() == Some(b"h2") {
+            http2::serve(&mut session, site, peer, draining, tls_peer).await;
+        } else {
+            serve_requests(
+                &mut session,
+                site,
+                peer,
+                draining,
+                pending,
+                metadata,
+                Some(tls_peer),
+            )
+            .await;
+        }
+        let _ = timeout(HEAD_TIMEOUT, session.shutdown()).await;
     }
 }
 
@@ -350,105 +362,135 @@ async fn serve_requests(
     metadata: Option<Arc<proxy_protocol::Addresses>>,
     tls_peer: Option<TlsPeer>,
 ) {
-    let peer = transport_peer.ip();
-    let http = http1_builder();
-    let scope = AtomicUsize::new(site.routes.listener().default_files());
+    let client = Http1Peer {
+        address: transport_peer,
+        metadata,
+        tls: tls_peer,
+        scope: AtomicUsize::new(site.routes.listener().default_files()),
+    };
     for number in 1..=MAX_REQUESTS {
-        if number > 1 && draining.has_changed().unwrap_or(true) {
-            return;
+        if number > 1 {
+            if draining.has_changed().unwrap_or(true) {
+                return;
+            }
+            if pending.is_empty()
+                && !read_idle(
+                    stream,
+                    &mut pending,
+                    &mut draining,
+                    &site.logs,
+                    client.scope.load(Ordering::Relaxed),
+                    client.address.ip(),
+                )
+                .await
+            {
+                return;
+            }
         }
-        if number > 1
-            && pending.is_empty()
-            && !read_idle(
-                stream,
-                &mut pending,
-                &mut draining,
-                &site.logs,
-                scope.load(Ordering::Relaxed),
-                peer,
-            )
-            .await
-        {
-            return;
-        }
-        let Some((end, body_bytes)) = framed_request(
+        // Keep active response state out of the allocation retained by an idle socket.
+        if !Box::pin(http_exchange(
             stream,
+            &site,
+            &client,
             &mut pending,
             &mut draining,
-            number == 1,
-            &site,
-            peer,
-        )
+            number,
+        ))
         .await
-        else {
-            return;
-        };
-        let buffered = pending.len().min(end + body_bytes);
-        let head = &pending[..end];
-        let mut reply = Reply::new(&site, peer);
-        scope.store(site.routes.listener().default_files(), Ordering::Relaxed);
-        let mut sent = access::Sent::default();
-        let timing = site.routes.has_gateway.then(exchange::Timing::new);
-        let service = service_fn(|mut request: Request<Incoming>| {
-            attach_connection(
-                request.extensions_mut(),
-                tls_peer.as_ref(),
-                metadata.as_ref(),
-                timing.as_ref(),
-            );
-            reply.serve(
-                request,
-                &site,
-                transport_peer,
-                head,
-                &scope,
-                number < MAX_REQUESTS,
-            )
-        });
-        let send_response = async {
-            let admission = site.responses.acquire().await.map_err(io::Error::other)?;
-            let (read, mut write) = stream.halves();
-            let meter = access::Meter {
-                inner: &mut write,
-                sent: &mut sent,
-                logging: site.logs.has_access,
-                incomplete: &reply.incomplete,
-                blocked: timing.as_ref().map(|t| &t.pressure),
-            };
-            // Expose exactly one request to Hyper and retain any pipelined bytes.
-            let prefix = &pending[..buffered];
-            let tail = read.take((end + body_bytes - buffered) as u64);
-            let io = tokio::io::join(prefix.chain(tail), meter);
-            http.serve_connection(TokioIo::new(io), service)
-                .without_shutdown()
-                .await
-                .map_err(io::Error::other)?;
-            Ok::<_, io::Error>(admission)
-        };
-        let result = exchange::frontend(send_response, timing.as_ref(), RESPONSE_TIMEOUT).await;
-        if matches!(&result, Ok(Ok(_)))
-            && let Some(tunnel) = reply.tunnel.take()
         {
-            let _ = tunnel
-                .relay(stream, &pending[buffered..], &mut sent.body)
-                .await;
-        }
-        let status = reply.logged_status(sent.status, result.is_err());
-        let client = reply.client(peer);
-        site.logs
-            .record(
-                scope.load(Ordering::Relaxed),
-                client,
-                head,
-                status,
-                sent.body,
-            )
-            .await;
-        if !matches!(result, Ok(Ok(_))) || !reply.reuse.load(Ordering::Relaxed) {
             return;
         }
-        pending.drain(..buffered);
     }
+}
+
+struct Http1Peer {
+    address: std::net::SocketAddr,
+    metadata: Option<Arc<proxy_protocol::Addresses>>,
+    tls: Option<TlsPeer>,
+    scope: AtomicUsize,
+}
+
+async fn http_exchange(
+    stream: &mut impl Transport,
+    site: &Arc<Site>,
+    client: &Http1Peer,
+    pending: &mut Vec<u8>,
+    draining: &mut watch::Receiver<()>,
+    number: usize,
+) -> bool {
+    static HTTP: std::sync::LazyLock<http1::Builder> = std::sync::LazyLock::new(http1_builder);
+    let peer = client.address.ip();
+    let Some((end, body_bytes)) =
+        framed_request(stream, pending, draining, number == 1, site, peer).await
+    else {
+        return false;
+    };
+    let buffered = pending.len().min(end + body_bytes);
+    let head = &pending[..end];
+    let mut reply = Reply::new(site, peer);
+    client
+        .scope
+        .store(site.routes.listener().default_files(), Ordering::Relaxed);
+    let mut sent = access::Sent::default();
+    let timing = site.routes.has_gateway.then(exchange::Timing::new);
+    let service = service_fn(|mut request: Request<Incoming>| {
+        attach_connection(
+            request.extensions_mut(),
+            client.tls.as_ref(),
+            client.metadata.as_ref(),
+            timing.as_ref(),
+        );
+        reply.serve(
+            request,
+            site,
+            client.address,
+            head,
+            &client.scope,
+            number < MAX_REQUESTS,
+        )
+    });
+    let send_response = async {
+        let admission = site.responses.acquire().await.map_err(io::Error::other)?;
+        let (read, mut write) = stream.halves();
+        let meter = access::Meter {
+            inner: &mut write,
+            sent: &mut sent,
+            logging: site.logs.has_access,
+            incomplete: &reply.incomplete,
+            blocked: timing.as_ref().map(|t| &t.pressure),
+        };
+        // Expose exactly one request to Hyper and retain any pipelined bytes.
+        let prefix = &pending[..buffered];
+        let tail = read.take((end + body_bytes - buffered) as u64);
+        let io = tokio::io::join(prefix.chain(tail), meter);
+        HTTP.serve_connection(TokioIo::new(io), service)
+            .without_shutdown()
+            .await
+            .map_err(io::Error::other)?;
+        Ok::<_, io::Error>(admission)
+    };
+    let result = exchange::frontend(send_response, timing.as_ref(), RESPONSE_TIMEOUT).await;
+    if matches!(&result, Ok(Ok(_)))
+        && let Some(tunnel) = reply.tunnel.take()
+    {
+        let _ = Box::pin(tunnel.relay(stream, &pending[buffered..], &mut sent.body)).await;
+    }
+    let status = reply.logged_status(sent.status, result.is_err());
+    let client_ip = reply.client(peer);
+    site.logs
+        .record(
+            client.scope.load(Ordering::Relaxed),
+            client_ip,
+            head,
+            status,
+            sent.body,
+        )
+        .await;
+    if !matches!(result, Ok(Ok(_))) || !reply.reuse.load(Ordering::Relaxed) {
+        return false;
+    }
+    pending.drain(..buffered);
+    true
 }
 
 // Shared between route selection and the transport, which outlives header generation.
@@ -651,11 +693,11 @@ async fn read_idle(
     scope: usize,
     peer: IpAddr,
 ) -> bool {
-    let mut first = [0_u8; 1024];
+    let mut input = stream.take(1024);
     let read = tokio::select! {
         biased;
         _ = draining.changed() => return false,
-        read = timeout(IDLE_TIMEOUT, stream.read(&mut first)) => read,
+        read = timeout(IDLE_TIMEOUT, input.read_buf(pending)) => read,
     };
     match read {
         Ok(Ok(0)) => {
@@ -663,10 +705,7 @@ async fn read_idle(
                 .await;
             false
         }
-        Ok(Ok(n)) => {
-            pending.extend_from_slice(&first[..n]);
-            true
-        }
+        Ok(Ok(_)) => true,
         _ => false,
     }
 }
@@ -676,7 +715,6 @@ async fn read_head(
     bytes: &mut Vec<u8>,
     first: Option<&watch::Receiver<()>>,
 ) -> Result<Option<(usize, usize)>, StatusCode> {
-    let mut chunk = [0_u8; 1024];
     let mut start = 0;
     loop {
         if let Some(offset) = bytes[start..].windows(4).position(|s| s == b"\r\n\r\n") {
@@ -684,12 +722,14 @@ async fn read_head(
             let length = validate_framing(&bytes[..end])?;
             return Ok(Some((end, length)));
         }
-        let room = chunk.len().min(MAX_HEAD_BYTES - bytes.len());
+        let previous = bytes.len();
+        let room = 1024.min(MAX_HEAD_BYTES - previous);
         if room == 0 {
             return Err(StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE);
         }
-        let read = stream.read(&mut chunk[..room]);
-        let n = if let Some(generation) = first.filter(|_| bytes.is_empty()) {
+        let mut input = (&mut *stream).take(room as u64);
+        let read = input.read_buf(bytes);
+        let n = if let Some(generation) = first.filter(|_| previous == 0) {
             tokio::select! {
                 biased;
                 () = process_shutdown(generation) => return Ok(None),
@@ -706,8 +746,7 @@ async fn read_head(
                 Err(StatusCode::BAD_REQUEST)
             };
         }
-        start = bytes.len().saturating_sub(3);
-        bytes.extend_from_slice(&chunk[..n]);
+        start = previous.saturating_sub(3);
     }
 }
 

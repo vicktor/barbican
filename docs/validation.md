@@ -1239,3 +1239,17 @@ The phase 7 binary at `02cfc24` completed six alternating rounds on each native 
 
 
 For the separately built arm64 development package at `02cfc24`, a local Debian VM measured 8,337,552 executable bytes, 6,982 KiB median idle RSS and 1.76 ms to the first verified response. Median proxy p99 was 1.92 ms against nginx's 2.42 ms at 32 clients. Incremental RSS per established idle HTTP connection measured 7.95 KiB against nginx's 1.58 KiB, above the 20% allowance. All 1,005,856 timed responses matched the reference body. These four-round VM measurements are distinct from the native CI throughput comparison. [Raw resource trials](../benches/results/2026-12-02-debian13-package-arm64-resources.json)
+
+### HTTP/1 idle memory on Debian arm64
+
+Four alternating rounds on one local Debian VM compared the previous HTTP implementation, the smaller HTTP/1 connection task and nginx 1.28. Each used two workers. All 256 connections served a second request on the original socket. Static and proxy measurements validated every response. The table shows medians. [Trial data and executable hashes](../benches/results/2026-12-02-debian13-arm64-http1-idle.json)
+
+| Metric | Previous Barbican | Updated Barbican | nginx |
+| --- | ---: | ---: | ---: |
+| Incremental RSS per idle connection, KiB | 8.02 | 2.63 | 1.84 |
+| Local proxy p99, ms | 1.33 | 1.47 | 1.56 |
+| 1 KiB responses/s, 32 clients | 222,140 | 220,424 | 303,931 |
+| 1 KiB responses/s, 128 clients | 257,034 | 242,245 | 301,294 |
+| 1 KiB responses/s, 256 clients | 230,681 | 247,714 | 331,439 |
+
+The change reduced idle connection memory by 67%. It remained 43% above nginx against a 20% allowance. Static throughput improved at 256 clients and declined at 32 and 128. All three remained below the 90% target. Proxy p99 increased relative to the previous Barbican, and remained within the nginx allowance.
