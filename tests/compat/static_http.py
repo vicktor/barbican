@@ -86,6 +86,25 @@ def running(args, port, expected_server, output=None):
                     proc.wait()
 
 
+def check_header_limit(port, server):
+    for count in (64, 65):
+        conn = HTTPConnection("127.0.0.1", port, timeout=3)
+        try:
+            conn.putrequest("GET", "/", skip_host=True, skip_accept_encoding=True)
+            conn.putheader("Host", "localhost")
+            for number in range(1, count):
+                conn.putheader(f"X-Field-{number}", "v")
+            conn.endheaders()
+            response = conn.getresponse()
+            expected = 431 if server == "barbican" and count == 65 else 200
+            assert response.status == expected, (server, count, response.status)
+            body = response.read()
+            if expected == 200:
+                assert body == INDEX
+        finally:
+            conn.close()
+
+
 def check_reuse(port):
     conn = HTTPConnection("127.0.0.1", port, timeout=3)
     try:
@@ -105,6 +124,17 @@ def check_reuse(port):
         assert conn.sock is None
     finally:
         conn.close()
+    # Stalled headers and an early disconnect on sibling sockets must not
+    # delay another client, even while the generation is accepting connections.
+    with socket.create_connection(("127.0.0.1", port), timeout=3) as stalled:
+        stalled.sendall(b"GET / HTTP/1.1\r\nHost:")
+        with socket.create_connection(("127.0.0.1", port), timeout=3):
+            assert fetch(port, "GET", "/")[2] == INDEX
+        assert fetch(port, "GET", "/")[2] == INDEX
+        stalled.sendall(b" localhost\r\nConnection: close\r\n\r\n")
+        with stalled.makefile("rb") as wire:
+            head, body = wire.read().split(b"\r\n\r\n", 1)
+            assert head.startswith(b"HTTP/1.1 200 ") and body == INDEX
     # Two ordinary requests in one write exercise buffered next-request bytes.
     with socket.create_connection(("127.0.0.1", port), timeout=3) as stream:
         stream.sendall(b"HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n"
@@ -207,6 +237,7 @@ def compare(nginx, barbican):
                             assert observed.keys() == reference.keys()
                             for key, actual in observed.items():
                                 assert actual == reference[key], (key, actual, reference[key])
+                        check_header_limit(port, server)
                         check_reuse(port)
                         assert fetch(port, "GET", "/missing.html")[0] == 404
                         (html / "index.html").write_bytes(b"changed on disk\n")

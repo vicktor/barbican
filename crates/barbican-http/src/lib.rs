@@ -63,7 +63,7 @@ use hyper::{
     server::conn::http1,
     service::service_fn,
 };
-use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::rt::TokioIo;
 use routing::Routes;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -338,10 +338,10 @@ async fn serve_tls(stream: TcpStream, connection: &mut HttpConnection) {
 
 fn http1_builder() -> http1::Builder {
     let mut http = http1::Builder::new();
+    // framed_request enforces the header count and deadline before passing one
+    // complete head to Hyper. Keep Hyper’s header scratch space on the stack.
     http.half_close(true)
-        .timer(TokioTimer::new())
-        .header_read_timeout(HEAD_TIMEOUT)
-        .max_headers(MAX_HEADERS)
+        .header_read_timeout(None)
         .max_buf_size(MAX_HEAD_BYTES);
     http
 }
@@ -376,13 +376,15 @@ async fn serve_requests(stream: &mut impl Transport, connection: &mut HttpConnec
                 return;
             }
             if pending.is_empty() {
-                // A quiet socket only needs its readiness and deadline registrations.
-                *pending = Vec::new();
+                // Active sockets can reuse the request buffer. An idle read drops it.
                 let read = tokio::select! {
                     biased;
-                    _ = draining.changed() => return,
                     read = timeout(IDLE_TIMEOUT, read_ready(stream, pending)) => read,
+                    _ = draining.changed() => return,
                 };
+                if draining.has_changed().unwrap_or(true) {
+                    return;
+                }
                 match read {
                     Ok(Ok(0)) => {
                         site.logs
@@ -700,7 +702,13 @@ fn read_ready<'a>(
     std::future::poll_fn(move |cx| {
         let mut scratch = [0; 512];
         let mut input = tokio::io::ReadBuf::new(&mut scratch);
-        std::task::ready!(std::pin::Pin::new(&mut *stream).poll_read(cx, &mut input))?;
+        match std::pin::Pin::new(&mut *stream).poll_read(cx, &mut input) {
+            std::task::Poll::Ready(result) => result?,
+            std::task::Poll::Pending => {
+                *pending = Vec::new();
+                return std::task::Poll::Pending;
+            }
+        }
         pending.extend_from_slice(input.filled());
         std::task::Poll::Ready(Ok(input.filled().len()))
     })
