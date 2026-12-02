@@ -1105,9 +1105,8 @@ async fn serve_file(
         #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
         if site.routes.rewrites == routing::RewriteMode::None
             && !site.routes.body_limits
-            && let Some(delivery) =
-                static_batch::submit(&site, key.as_deref().unwrap_or(path), &host, &parts)
-            && let Some(response) = delivery.receive().await
+            && let Some(response) =
+                static_batch::lookup(&site, key.as_deref().unwrap_or(path), &host, &parts).await
         {
             return response;
         }
@@ -1376,17 +1375,14 @@ mod concurrent_tests {
         task::{Context, Waker},
     };
 
-    #[test]
-    fn queued_gets_survive_cancellation_and_keep_range_and_file_replacements_independent() {
-        let root = support::TempDir::new();
-        root.write("photo.jpg", b"first");
+    pub(super) fn static_site(root: &support::TempDir) -> Arc<Site> {
         let ast = barbican_config::parse(
             std::path::Path::new("local.conf"),
             b"error_log stderr; events {} http { access_log off; server { listen 127.0.0.1:18081; root .; } }",
         )
         .unwrap();
         let config = barbican_config::compile_static(&ast.directives, root.path()).unwrap();
-        let site = Arc::new(Site {
+        Arc::new(Site {
             challenges: acme_http::Challenges::default(),
             tls: None,
             logs: Arc::new(access::Logs::open(&config).unwrap()),
@@ -1394,7 +1390,14 @@ mod concurrent_tests {
             file_reads: Arc::new(Semaphore::new(1)),
             responses: Arc::new(Semaphore::new(MAX_RESPONSES)),
             pending: pending::PendingGets::default(),
-        });
+        })
+    }
+
+    #[test]
+    fn queued_gets_survive_cancellation_and_keep_range_and_file_replacements_independent() {
+        let root = support::TempDir::new();
+        root.write("photo.jpg", b"first");
+        let site = static_site(&root);
         let get = |range| {
             let mut request = Request::builder().uri("/photo.jpg");
             if range {

@@ -5,16 +5,16 @@ use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock, PoisonError},
 };
-use tokio::sync::Notify;
+use tokio::sync::{Notify, Semaphore};
 
 #[derive(Default)]
-pub(super) struct Delivery {
+struct Delivery {
     result: OnceLock<Option<StaticResponse>>,
     ready: Notify,
 }
 
 impl Delivery {
-    pub(super) async fn receive(self: Arc<Self>) -> Option<StaticResponse> {
+    async fn receive(self: Arc<Self>) -> Option<StaticResponse> {
         {
             // Register before checking the result so publication between
             // this check and the first poll cannot strand a waiter.
@@ -83,8 +83,22 @@ impl Batch {
     }
 }
 
-#[derive(Default)]
-pub(super) struct Batches(Mutex<HashMap<String, Option<Batch>>>);
+// A waiting connection holds a slot only until it receives the worker's result.
+const MAX_WAITING_GETS: usize = 24;
+
+pub(super) struct Batches {
+    keys: Mutex<HashMap<String, Option<Batch>>>,
+    receivers: Semaphore,
+}
+
+impl Default for Batches {
+    fn default() -> Self {
+        Self {
+            keys: Mutex::default(),
+            receivers: Semaphore::new(MAX_WAITING_GETS),
+        }
+    }
+}
 
 struct Reader {
     site: Arc<Site>,
@@ -97,7 +111,7 @@ impl Reader {
         self.site
             .pending
             .batches
-            .0
+            .keys
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&key)
@@ -109,7 +123,7 @@ impl Reader {
             self.site
                 .pending
                 .batches
-                .0
+                .keys
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get_mut(key)
@@ -132,14 +146,23 @@ impl Drop for Reader {
     }
 }
 
-pub(super) fn submit(
+pub(super) async fn lookup(
     site: &Arc<Site>,
     key: &str,
     host: &str,
     parts: &Parts,
-) -> Option<Arc<Delivery>> {
+) -> Option<StaticResponse> {
+    let _slot = if site.tls.is_none() {
+        Some(site.pending.batches.receivers.acquire().await.ok()?)
+    } else {
+        None
+    };
+    submit(site, key, host, parts)?.receive().await
+}
+
+fn submit(site: &Arc<Site>, key: &str, host: &str, parts: &Parts) -> Option<Arc<Delivery>> {
     let batches = &site.pending.batches;
-    let mut keys = batches.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut keys = batches.keys.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(slot) = keys.get_mut(key) {
         if let Some(batch) = slot {
             return Some(Arc::clone(&batch.publisher.0));
@@ -173,6 +196,44 @@ mod tests {
         pin::pin,
         task::{Context, Poll, Waker},
     };
+
+    #[test]
+    fn cancelled_lookup_releases_admission_before_another_response_is_written() {
+        let root = crate::support::TempDir::new();
+        root.write("photo.jpg", b"first");
+        let site = crate::concurrent_tests::static_site(&root);
+        let parts = hyper::Request::builder()
+            .uri("/photo.jpg")
+            .body(())
+            .unwrap()
+            .into_parts()
+            .0;
+        tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap()
+            .block_on(async {
+                let slots = &site.pending.batches.receivers;
+                let _occupied = slots
+                    .try_acquire_many(u32::try_from(MAX_WAITING_GETS - 1).unwrap())
+                    .unwrap();
+                let (release, parked) = std::sync::mpsc::channel();
+                let worker = tokio::task::spawn_blocking(move || parked.recv());
+                let mut first = Box::pin(lookup(&site, "/photo.jpg", "", &parts));
+                let mut next = Box::pin(lookup(&site, "/photo.jpg", "", &parts));
+                let mut context = Context::from_waker(Waker::noop());
+                assert!(first.as_mut().poll(&mut context).is_pending());
+                assert!(next.as_mut().poll(&mut context).is_pending());
+                assert_eq!(slots.available_permits(), 0);
+                drop(first);
+                assert!(next.as_mut().poll(&mut context).is_pending());
+                release.send(()).unwrap();
+                worker.await.unwrap().unwrap();
+                let response = next.await.unwrap();
+                assert_eq!(slots.available_permits(), 1);
+                assert_eq!(response.status(), hyper::StatusCode::OK);
+            });
+    }
 
     #[tokio::test]
     async fn early_and_late_receivers_observe_one_publication() {
