@@ -488,6 +488,8 @@ Two clean, network-isolated Debian 13 arm64 builds of the same transport revisio
 
 The arm64 package with a statically linked GCC unwinder passed two further byte-for-byte package and SBOM comparisons, installation, HTTP, log rotation and graceful stop. Its ELF dynamic dependencies were libm and libc from glibc. The build checks these dependencies on the extracted executable and records the unwinder archive hash in the inventory.
 
+Both native runners verified the optimized Debian package at `da646d6`. The two independent builds on each host produced byte-identical .deb and SBOM files. The packaged executables measured 10,398,856 bytes on amd64 and 8,403,200 on arm64. Both hashes matched the published inventories. [Verified packages](https://github.com/vicktor/barbican/actions/runs/46913909266)
+
 The first phase 8 native static runs completed on both architectures. Gallery medians ranged from 94.7% to 105.0% of nginx; the 1 KiB medians ranged from 51.9% to 77.0%, below the required 90%. [Native results](validation.md#phase-8-native-debian-static-comparison)
 
 The arm64 package passed the local size, idle RSS, startup and reverse proxy p99 thresholds. Incremental idle connection memory exceeded the target. [Method and measurements](../benches/README.md#release-resources-and-reverse-proxy-latency)

@@ -69,7 +69,7 @@ The verification workflow builds twice with the same compiler, package inputs an
 
 On Debian the build links the GCC unwinder statically and records the archive version and SHA-256 in the SBOM. The package check inspects the installed ELF image and rejects runtime libraries outside glibc.
 
-CI artifacts for development revision `b9a323a` include the package and inventory. Download the matching architecture from the verified run. [amd64](https://github.com/vicktor/barbican/actions/runs/46910122624/artifacts/15619897120) · [arm64](https://github.com/vicktor/barbican/actions/runs/46910122624/artifacts/15622591240)
+CI artifacts for development revision `da646d6` include the package and inventory. Download the matching architecture from the verified run. [amd64](https://github.com/vicktor/barbican/actions/runs/46913909266/artifacts/15624022738) · [arm64](https://github.com/vicktor/barbican/actions/runs/46913909266/artifacts/15622844013)
 
 For binary upgrades, send SIGUSR2 to the running instance, verify the successor,
 then SIGQUIT the PID recorded in `.oldbin`. The retiring MainPID transfers
