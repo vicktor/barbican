@@ -64,7 +64,7 @@ macOS is development-only. On Linux the serving process sets
 `PR_SET_DUMPABLE=0` and `PR_SET_NO_NEW_PRIVS` before reading the configuration.
 It disables dumps again after a UID change and on entry to a replacement
 process after exec. These protections apply to direct starts and systemd.
-The packaged units also restrict paths, capabilities and address families. The owner selected private email for disclosure. The address must be supplied and published before v1.0.
+The packaged units also restrict paths, capabilities and address families. Report suspected vulnerabilities privately to [bauber.xyz@gmail.com](mailto:bauber.xyz@gmail.com).
 
 ### Client certificate authentication
 
