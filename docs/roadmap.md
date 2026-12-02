@@ -392,6 +392,12 @@ The managed TLS measure has a dedicated-listener differential for intermediate
 (TLS 1.2/1.3), modern and strict (TLS 1.3). It protects neighbouring sites
 during apply and undo. [TLS profile handshakes](../tests/admin/secure_tls.py)
 
+The release owner approved separate HSTS checks for phase 6. A newly secured
+site must send `max-age=300`. On the isolated public test host, advance through
+the week, month and year stages before recording the SSL Labs grade. Record the
+actual grade and date. The [SSL Labs rating guide](https://github.com/ssllabs/research/wiki/SSL-Server-Rating-Guide)
+requires at least six months of HSTS for A+.
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

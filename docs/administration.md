@@ -269,6 +269,11 @@ Import reads stable Certbot archive revisions and copies the key and chain. Webr
 
 ## Security profiles and auditing (phase 6)
 
+Pass a comma-separated selection to apply measures in one transaction, for
+example `barbican secure DOMAIN --only tls,headers,hsts --dry-run`. Review the
+combined diff and use `--yes` to apply it. The daemon reloads once. A failed
+measure leaves the previous configuration active.
+
 ### Apply or undo a TLS policy
 
 Preview `barbican secure DOMAIN --only tls --profile intermediate --dry-run` and
@@ -560,7 +565,7 @@ as an error. The command leaves the daemon, state and configuration unchanged.
 [Local operational checks](../tests/admin/doctor.py)
 
 The phase gate requires maximum local score for a new intermediate-profile site,
-externally demonstrated A+ on appropriate public services and byte-exact undo.
+byte-exact undo, and externally demonstrated A+ on appropriate public services. A new site starts HSTS at five minutes. Evaluate A+ after moving the isolated test site through the week, month and year HSTS stages.
 External service criteria must be recorded; local scores cannot substitute for
 live external evidence. A terminal wizard is optional after v1.0 and only composes
 the same commands.

@@ -65,6 +65,27 @@ pub(super) fn validate(bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+pub(in crate::sites) fn check_neighbors(old: &StaticConfig, new: &StaticConfig) -> Result<()> {
+    for shared in old
+        .listeners()
+        .iter()
+        .filter(|l| !l.tls.is_empty() && l.multiple_servers())
+    {
+        if new
+            .listeners()
+            .iter()
+            .any(|l| l.listen == shared.listen && l.tls_versions != shared.tls_versions)
+        {
+            return Err(format!(
+                "shared TLS listener {} would change other sites' protocol versions",
+                shared.listen
+            )
+            .into());
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn plan(
     config: &StaticConfig,
     servers: &[&Directive],

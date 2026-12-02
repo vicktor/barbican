@@ -6,7 +6,7 @@ use std::fmt::Write;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
-    Secure(Measure),
+    Secure,
     Undo(Measure),
     UndoAll,
     Enable,
@@ -18,6 +18,7 @@ pub(super) enum Operation {
 pub(crate) struct ChangeSite {
     pub(super) name: String,
     pub(super) operation: Operation,
+    pub(super) measures: Vec<Measure>,
     pub(super) tls_profile: Option<super::secure::tls::Profile>,
     pub(super) methods: Option<String>,
     pub(super) hsts_stage: Option<super::secure::headers::Stage>,
@@ -40,7 +41,7 @@ impl ChangeSite {
             .ok_or("expected site name")?;
         let (state, socket) = crate::managed::administration_paths();
         let operation = match op {
-            "secure" => Operation::Secure(Measure::Headers),
+            "secure" => Operation::Secure,
             "edit" => Operation::Edit,
             "enable" => Operation::Enable,
             "disable" => Operation::Disable,
@@ -54,6 +55,7 @@ impl ChangeSite {
                 sites::name(&name).map_err(|e| e.to_string())?
             },
             operation,
+            measures: Vec::new(),
             tls_profile: None,
             methods: None,
             hsts_stage: None,
@@ -85,13 +87,13 @@ impl ChangeSite {
             };
             match flag.to_str() {
                 Some("--only" | "--undo") if op == "secure" && !feature => {
-                    let measure = Measure::parse(value()?.to_str())?;
+                    let list = value()?;
                     feature = true;
-                    req.operation = if flag == "--undo" {
-                        Operation::Undo(measure)
+                    if flag == "--undo" {
+                        req.operation = Operation::Undo(Measure::parse(list.to_str())?);
                     } else {
-                        Operation::Secure(measure)
-                    };
+                        req.measures = Measure::list(list.to_str())?;
+                    }
                 }
                 Some("--profile") if op == "secure" && req.tls_profile.is_none() => {
                     req.tls_profile = Some(super::secure::tls::Profile::parse(value()?.to_str())?);
@@ -124,15 +126,13 @@ impl ChangeSite {
     }
 
     fn check_measure_options(&self) -> std::result::Result<(), String> {
-        if self.tls_profile.is_some() && self.operation != Operation::Secure(Measure::Tls) {
+        if self.tls_profile.is_some() && !self.measures.contains(&Measure::Tls) {
             return Err("select --only tls to set the TLS profile".into());
         }
-        if (self.operation == Operation::Secure(Measure::Methods)) != self.methods.is_some() {
+        if self.measures.contains(&Measure::Methods) != self.methods.is_some() {
             return Err("use --allow-methods with --only methods".into());
         }
-        if (self.hsts_stage.is_some() || self.preload)
-            && self.operation != Operation::Secure(Measure::Hsts)
-        {
+        if (self.hsts_stage.is_some() || self.preload) && !self.measures.contains(&Measure::Hsts) {
             return Err("select --only hsts to set the stage or preload flag".into());
         }
         if self.preload {
@@ -165,8 +165,8 @@ impl ChangeSite {
 
     pub(super) fn action(&self) -> Result<&'static str> {
         Ok(match (self.operation, self.dry) {
-            (Operation::Secure(_), true) => "would_secure",
-            (Operation::Secure(_), false) => "secured",
+            (Operation::Secure, true) => "would_secure",
+            (Operation::Secure, false) => "secured",
             (Operation::Undo(_) | Operation::UndoAll, true) => "would_undo",
             (Operation::Undo(_) | Operation::UndoAll, false) => "undone",
             (Operation::Edit, _) => return Err("unexpected edit operation".into()),
@@ -185,7 +185,7 @@ impl ChangeSite {
         let link = Path::new("sites-enabled").join(&filename);
         if matches!(
             self.operation,
-            Operation::Edit | Operation::Secure(_) | Operation::Undo(_) | Operation::UndoAll
+            Operation::Edit | Operation::Secure | Operation::Undo(_) | Operation::UndoAll
         ) {
             return super::edit::run(opts, self);
         }

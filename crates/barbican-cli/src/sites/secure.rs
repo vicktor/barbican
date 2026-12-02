@@ -37,6 +37,21 @@ impl Measure {
         .ok_or_else(|| "select tls, fs, headers, hsts, methods, hide, php or redirect".into())
     }
 
+    pub(super) fn list(value: Option<&str>) -> std::result::Result<Vec<Self>, String> {
+        let mut measures = Vec::new();
+        for word in value
+            .ok_or("expected a list of security measures")?
+            .split(',')
+        {
+            let measure = Self::parse(Some(word))?;
+            if measures.contains(&measure) {
+                return Err(format!("duplicate security measure {word}"));
+            }
+            measures.push(measure);
+        }
+        Ok(measures)
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Tls => "tls",
@@ -186,7 +201,7 @@ fn block_ranges(
     Ok(result)
 }
 
-fn undo_all(path: &Path, original: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+pub(super) fn undo_all(path: &Path, original: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     let mut ranges: Vec<_> = headers::ranges(path, original)?
         .into_iter()
         .flatten()
@@ -313,16 +328,9 @@ pub(super) fn apply(
     original: &[u8],
     req: &super::ChangeSite,
     name: &str,
+    measure: Measure,
+    undo: bool,
 ) -> Result<Zeroizing<Vec<u8>>> {
-    use super::change::Operation;
-    if req.operation == Operation::UndoAll {
-        return undo_all(path, original);
-    }
-    let (measure, undo) = match req.operation {
-        Operation::Undo(m) => (m, true),
-        Operation::Secure(m) => (m, false),
-        _ => return Err("expected a security measure".into()),
-    };
     if undo && matches!(measure, Measure::Headers | Measure::Hsts) {
         return headers::undo(path, original, measure);
     }

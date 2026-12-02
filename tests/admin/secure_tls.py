@@ -82,6 +82,18 @@ def run(args):
             secure(*flag, "--yes")
             secure("--undo", "--yes")
             assert site.read_bytes() == original
+            batch = ["--only", "tls,headers,hsts"]
+            first = secure(*batch, "--yes")
+            assert first["action"] == "secured" and first["id"]
+            active = site.read_bytes()
+            assert b"max-age=300" in active
+            assert secure(*batch, "--yes")["action"] == "unchanged" and site.read_bytes() == active
+            secure("--undo", "--yes")
+            assert site.read_bytes() == original
+            neighbor.write_text(app.replace("app.test;", "neighbor.test;"))
+            secure("--only", "headers,tls", "--profile", "modern", "--yes", ok=False)
+            assert site.read_bytes() == original
+            neighbor.unlink()
         for profile, data in policies.items():
             site.write_bytes(data)
             subprocess.run([args.nginx, *common, "-t"], check=True, capture_output=True)

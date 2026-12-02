@@ -21,10 +21,12 @@ impl<'a> Transaction<'a> {
     pub(in crate::sites) fn new(req: &ChangeSite, journal: Option<&'a Journal>) -> Result<Self> {
         let id = if req.dry {
             "tx-00000000000000000000000000000000".to_owned()
-        } else if matches!(
-            req.operation,
-            Operation::Secure(Measure::Fs) | Operation::Undo(Measure::Fs) | Operation::UndoAll
-        ) {
+        } else if req.measures.contains(&Measure::Fs)
+            || matches!(
+                req.operation,
+                Operation::Undo(Measure::Fs) | Operation::UndoAll
+            )
+        {
             Journal::new_id()?
         } else {
             String::new()
@@ -44,7 +46,7 @@ impl<'a> Transaction<'a> {
         original: &[u8],
         name: &str,
     ) -> Result<Zeroizing<Vec<u8>>> {
-        let applying = req.operation == Operation::Secure(Measure::Fs);
+        let applying = req.operation == Operation::Secure;
         let mut marker = None;
         let ranges = block_ranges(path, original, "fs", |content| {
             let id = std::str::from_utf8(content)?

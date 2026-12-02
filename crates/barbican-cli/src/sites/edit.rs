@@ -165,14 +165,26 @@ fn plan(
         Endpoint::snapshot(path, &before)?;
         let original = &before[range.clone()];
         match req.operation {
-            Operation::Secure(Measure::Fs) | Operation::Undo(Measure::Fs) => {
-                txn.plan(req, opts, path, original, name)?
+            Operation::Secure => {
+                let mut bytes = Zeroizing::new(original.to_vec());
+                for &measure in &req.measures {
+                    bytes = if measure == Measure::Fs {
+                        txn.plan(req, opts, path, &bytes, name)?
+                    } else {
+                        super::secure::apply(opts, path, &bytes, req, name, measure, false)?
+                    };
+                }
+                bytes
             }
+            Operation::Undo(Measure::Fs) => txn.plan(req, opts, path, original, name)?,
             Operation::UndoAll => {
                 let clean = txn.plan(req, opts, path, original, name)?;
-                super::secure::apply(opts, path, &clean, req, name)?
+                super::secure::undo_all(path, &clean)?
             }
-            _ => super::secure::apply(opts, path, original, req, name)?,
+            Operation::Undo(measure) => {
+                super::secure::apply(opts, path, original, req, name, measure, true)?
+            }
+            _ => return Err("expected a managed security operation".into()),
         }
     } else {
         working_copy(&before[range.clone()])?
@@ -190,29 +202,15 @@ fn plan(
         .prefix
         .join("sites-enabled")
         .join(format!("{name}.conf"));
-    if matches!(
-        req.operation,
-        Operation::Secure(Measure::Tls) | Operation::Undo(Measure::Tls) | Operation::UndoAll
-    ) {
+    if req.measures.contains(&Measure::Tls)
+        || matches!(
+            req.operation,
+            Operation::Undo(Measure::Tls) | Operation::UndoAll
+        )
+    {
         let old = candidate_document(opts, path, &before, &link)?.compile(&opts.prefix)?;
         let new = candidate_document(opts, path, &candidate, &link)?.compile(&opts.prefix)?;
-        for shared in old
-            .listeners()
-            .iter()
-            .filter(|l| !l.tls.is_empty() && l.multiple_servers())
-        {
-            if new
-                .listeners()
-                .iter()
-                .any(|l| l.listen == shared.listen && l.tls_versions != shared.tls_versions)
-            {
-                return Err(format!(
-                    "shared TLS listener {} would change other sites' protocol versions",
-                    shared.listen
-                )
-                .into());
-            }
-        }
+        super::secure::tls::check_neighbors(&old, &new)?;
     }
     validate_candidate(opts, path, &candidate, &link, &req.state)?;
     let preceding = before[..range.start]
