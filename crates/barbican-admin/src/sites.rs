@@ -24,7 +24,11 @@ pub fn name(input: &str) -> Result<String, Error> {
     Ok(input.to_ascii_lowercase())
 }
 
-fn literal_path(path: &Path) -> Result<&str, Error> {
+/// Validate a path for use inside a double-quoted nginx argument.
+///
+/// # Errors
+/// Returns an error for relative paths or bytes that can change the nginx argument.
+pub fn literal_path(path: &Path) -> Result<&str, Error> {
     path.to_str()
         .filter(|s| {
             path.is_absolute()

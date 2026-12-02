@@ -11,6 +11,8 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "acme"))
 from certbot_webroot import ports, process
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compat"))
+from tls_clients import client
 
 
 def run(args):
@@ -58,6 +60,24 @@ def run(args):
                         with conn.makefile("rb") as stream:
                             assert stream.read().endswith(b"healthy")
 
+        ca, reader = client(base, "client-authority")
+        _, stranger = client(base, "other")
+        def verify_client(reference):
+            for identity in (None, reader, stranger):
+                ctx = ssl.create_default_context(cafile=str(cert))
+                ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion.TLSv1_3
+                if identity:
+                    ctx.load_cert_chain(*identity)
+                try:
+                    with socket.create_connection(("127.0.0.1",tls),timeout=4) as raw:
+                        with ctx.wrap_socket(raw,server_hostname="app.test") as conn:
+                            conn.sendall(b"GET / HTTP/1.1\r\nHost: app.test\r\nConnection: close\r\n\r\n")
+                            resp = conn.makefile("rb").read()
+                    status = int(resp.split(b" ",2)[1])
+                except ssl.SSLError:
+                    status = "TLS alert"
+                assert status == (200 if identity != stranger else 400 if reference else "TLS alert"), status
+
         policies = {}
         flag = ["--only", "tls"]
         with process([args.barbican, *common], http, base/"daemon.log", env):
@@ -79,6 +99,16 @@ def run(args):
             assert b"shared" in secure(*flag, "--profile", "modern", "--dry-run", ok=False)
             assert site.read_bytes() == original
             neighbor.unlink()
+            secure(*flag, "--profile", "modern", "--client-ca", ca, "--dry-run", ok=False)
+            select = [*flag, "--profile", "strict", "--client-ca", ca]
+            secure(*select, "--yes")
+            mtls = site.read_bytes()
+            verify_client(False)
+            assert secure(*select, "--yes")["action"] == "unchanged"
+            assert secure(*flag, "--yes")["action"] == "unchanged"
+            secure(*flag, "--profile", "intermediate", "--dry-run", ok=False)
+            secure("--undo", "tls", "--yes")
+            assert site.read_bytes() == original
             secure(*flag, "--yes")
             secure("--undo", "--yes")
             assert site.read_bytes() == original
@@ -99,6 +129,9 @@ def run(args):
             subprocess.run([args.nginx, *common, "-t"], check=True, capture_output=True)
             with process([args.nginx, *common, "-g", "daemon off;"], http, base/"nginx.log"):
                 check(profile == "intermediate")
+        site.write_bytes(mtls)
+        with process([args.nginx, *common, "-g", "daemon off;"], http, base/"nginx-mtls.log"):
+            verify_client(True)
         print("Three managed TLS policies matched nginx handshakes; shared socket refusal and byte-exact undo passed.")
 
 

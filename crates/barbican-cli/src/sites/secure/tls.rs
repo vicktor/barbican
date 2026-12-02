@@ -44,6 +44,10 @@ const SETTINGS: &[(&str, &str)] = &[
 ];
 
 pub(super) fn validate(bytes: &[u8]) -> Result<()> {
+    read(bytes, &mut None)
+}
+
+pub(super) fn read(bytes: &[u8], ca: &mut Option<std::path::PathBuf>) -> Result<()> {
     let text = std::str::from_utf8(bytes)?;
     if text.is_empty() || !text.ends_with('\n') {
         return Err("invalid managed TLS block".into());
@@ -55,12 +59,56 @@ pub(super) fn validate(bytes: &[u8]) -> Result<()> {
             .and_then(|s| s.strip_suffix(';'))
             .and_then(|s| s.split_once(' '))
             .ok_or("altered managed TLS directive")?;
+        let client = match key {
+            "ssl_verify_client" => value == "optional",
+            "ssl_client_certificate" => {
+                let path = value
+                    .strip_prefix('"')
+                    .and_then(|v| v.strip_suffix('"'))
+                    .ok_or("altered client CA path")?;
+                let path = std::path::Path::new(path);
+                barbican_admin::sites::literal_path(path)?;
+                if ca.as_deref().is_some_and(|old| old != path) {
+                    return Err("inconsistent client CA paths in managed TLS blocks".into());
+                }
+                *ca = Some(path.to_owned());
+                true
+            }
+            _ => false,
+        };
         if !(keys.insert(key)
-            && (SETTINGS.contains(&(key, value))
+            && (client
+                || SETTINGS.contains(&(key, value))
                 || key == "ssl_protocols" && matches!(value, "TLSv1.3" | "TLSv1.2 TLSv1.3")))
         {
             return Err("altered managed TLS directive".into());
         }
+    }
+    if keys.contains("ssl_client_certificate") != keys.contains("ssl_verify_client") {
+        return Err("incomplete managed client authentication directives".into());
+    }
+    Ok(())
+}
+
+pub(super) fn check_client_trust(
+    config: &StaticConfig,
+    name: &str,
+    ca: &std::path::Path,
+) -> Result<()> {
+    let mut conflict = false;
+    config.visit_servers(Some(name), |_, _, identity, _, _| {
+        if let Some(id) = identity {
+            let auth = &id.policy.client_auth;
+            conflict |= auth.mode != barbican_config::ClientVerification::Off
+                || auth.client_ca.is_some()
+                || auth.trusted_ca.as_deref().is_some_and(|path| path != ca);
+        }
+    });
+    if conflict {
+        return Err(
+            "review existing client authentication and CA trust before managing optional mTLS"
+                .into(),
+        );
     }
     Ok(())
 }
@@ -91,7 +139,14 @@ pub(super) fn plan(
     servers: &[&Directive],
     bytes: &mut Vec<u8>,
     profile: Profile,
+    client_ca: Option<&std::path::Path>,
 ) -> Result<()> {
+    if client_ca.is_some() && profile != Profile::Strict {
+        return Err(
+            "undo the managed strict TLS policy before changing the client authentication profile"
+                .into(),
+        );
+    }
     let (protocols, versions) = profile.protocols();
     let mut found = false;
     let mut edits = Vec::new();
@@ -137,6 +192,11 @@ pub(super) fn plan(
             } else {
                 writeln!(body, "    {key} {value};")?;
             }
+        }
+        if let Some(path) = client_ca {
+            let path = barbican_admin::sites::literal_path(path)?;
+            writeln!(body, "    ssl_client_certificate \"{path}\";")?;
+            writeln!(body, "    ssl_verify_client optional;")?;
         }
         if !body.is_empty() {
             edits.push((

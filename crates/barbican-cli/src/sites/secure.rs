@@ -40,6 +40,7 @@ pub(super) const PROFILE: &[Measure] = &[
 pub(super) struct Settings {
     pub(super) cloudflare: Vec<String>,
     pub(super) browser: browser::Options,
+    pub(super) client_ca: Option<std::path::PathBuf>,
     pub(super) tls_profile: Option<tls::Profile>,
     pub(super) methods: Option<String>,
     pub(super) hsts_stage: Option<headers::Stage>,
@@ -360,35 +361,10 @@ fn server_guard(
     ))
 }
 
-pub(super) fn apply(
-    opts: &Options,
+fn application_servers<'a>(
+    doc: &'a LoadedConfig,
     path: &Path,
-    original: &[u8],
-    req: &Settings,
-    name: &str,
-    measure: Measure,
-    undo: bool,
-) -> Result<Zeroizing<Vec<u8>>> {
-    if undo && matches!(measure, Measure::Headers | Measure::Hsts) {
-        return headers::undo(path, original, measure);
-    }
-    let (mut bytes, policy) = if matches!(measure, Measure::Headers | Measure::Hsts) {
-        let (bytes, policy) = headers::prepare(path, original, measure, req)?;
-        (bytes, Some(policy))
-    } else {
-        let clean = strip_blocks(path, original, measure.name(), |v| {
-            validate_block(path, v, measure)
-        })?;
-        if undo {
-            return Ok(clean);
-        }
-        (clean, None)
-    };
-    let link = opts
-        .prefix
-        .join("sites-enabled")
-        .join(format!("{name}.conf"));
-    let doc = super::edit::candidate_document(opts, path, &bytes, &link)?;
+) -> Result<(&'a [Directive], Vec<&'a Directive>)> {
     let http = doc
         .directives
         .iter()
@@ -402,6 +378,44 @@ pub(super) fn apply(
     if servers.is_empty() {
         return Err("managed site has no application server".into());
     }
+    Ok((http, servers))
+}
+
+pub(super) fn apply(
+    opts: &Options,
+    path: &Path,
+    original: &[u8],
+    req: &Settings,
+    name: &str,
+    measure: Measure,
+    undo: bool,
+) -> Result<Zeroizing<Vec<u8>>> {
+    if undo && matches!(measure, Measure::Headers | Measure::Hsts) {
+        return headers::undo(path, original, measure);
+    }
+    let mut previous_ca = None;
+    let (mut bytes, policy) = if matches!(measure, Measure::Headers | Measure::Hsts) {
+        let (bytes, policy) = headers::prepare(path, original, measure, req)?;
+        (bytes, Some(policy))
+    } else {
+        let clean = strip_blocks(path, original, measure.name(), |v| {
+            if measure == Measure::Tls {
+                tls::read(v, &mut previous_ca)
+            } else {
+                validate_block(path, v, measure)
+            }
+        })?;
+        if undo {
+            return Ok(clean);
+        }
+        (clean, None)
+    };
+    let link = opts
+        .prefix
+        .join("sites-enabled")
+        .join(format!("{name}.conf"));
+    let doc = super::edit::candidate_document(opts, path, &bytes, &link)?;
+    let (http, servers) = application_servers(&doc, path)?;
     if measure == Measure::Limits {
         limits::plan(path, name, http, &servers, &mut bytes)?;
         return Ok(bytes);
@@ -413,11 +427,20 @@ pub(super) fn apply(
     if measure == Measure::Tls {
         let config =
             super::edit::candidate_document(opts, path, original, &link)?.compile(&opts.prefix)?;
+        let ca = req.client_ca.as_deref().or(previous_ca.as_deref());
+        if let Some(ca) = ca {
+            tls::check_client_trust(&doc.compile(&opts.prefix)?, name, ca)?;
+        }
         tls::plan(
             &config,
             &servers,
             &mut bytes,
-            req.tls_profile.unwrap_or(tls::Profile::Intermediate),
+            req.tls_profile.unwrap_or(if ca.is_some() {
+                tls::Profile::Strict
+            } else {
+                tls::Profile::Intermediate
+            }),
+            ca,
         )?;
         return Ok(bytes);
     }

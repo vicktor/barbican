@@ -456,6 +456,8 @@ The audit lists the configured TLS versions and ordered suites for each listener
 
 Explicit `autoindex off` matched nginx for a directory with an index and one with only a non-index fixture. Strict validation rejects `autoindex on`. Live auditing also detected the versioned nginx Server header and the versionless Barbican header across ten TLS policy snapshots. [HTTP comparison](../tests/compat/security_headers.py)
 
+The strict TLS profile can request optional client certificates from an explicit CA. Both servers accepted anonymous clients and the trusted identity. An unrelated certificate received a TLS alert from Barbican and HTTP 400 from nginx. Reapplication preserved the option and undo restored the original site bytes. [Client CA integration](../tests/admin/secure_tls.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

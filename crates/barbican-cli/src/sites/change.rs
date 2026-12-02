@@ -36,29 +36,7 @@ impl ChangeSite {
             .next()
             .and_then(|v| v.into_string().ok())
             .ok_or("expected site name")?;
-        let (state, socket) = crate::managed::administration_paths();
-        let operation = match op {
-            "secure" => Operation::Secure,
-            "edit" => Operation::Edit,
-            "enable" => Operation::Enable,
-            "disable" => Operation::Disable,
-            "remove" => Operation::Remove,
-            _ => return Err("unknown site operation".into()),
-        };
-        let mut req = Self {
-            name: if op == "secure" && name == "--all" {
-                name
-            } else {
-                sites::name(&name).map_err(|e| e.to_string())?
-            },
-            operation,
-            measures: Vec::new(),
-            settings: super::secure::Settings::default(),
-            state,
-            socket,
-            dry: false,
-            json: false,
-        };
+        let mut req = Self::new(op, name)?;
         let mut args = args.peekable();
         let mut feature = false;
         let mut yes = false;
@@ -118,6 +96,11 @@ impl ChangeSite {
                     req.settings.browser.isolate = true;
                 }
                 Some("--hsts-preload") if op == "secure" => req.settings.preload = true,
+                Some("--client-ca") if op == "secure" && req.settings.client_ca.is_none() => {
+                    let path = PathBuf::from(value()?);
+                    sites::literal_path(&path).map_err(|e| e.to_string())?;
+                    req.settings.client_ca = Some(path);
+                }
                 Some("--yes") if op == "secure" => yes = true,
                 Some("-p") => opts.prefix = value()?.into(),
                 Some("-c") => opts.config = value()?.into(),
@@ -129,6 +112,32 @@ impl ChangeSite {
             }
         }
         req.finish(op, feature, yes)
+    }
+
+    fn new(op: &str, name: String) -> std::result::Result<Self, String> {
+        let (state, socket) = crate::managed::administration_paths();
+        let operation = match op {
+            "secure" => Operation::Secure,
+            "edit" => Operation::Edit,
+            "enable" => Operation::Enable,
+            "disable" => Operation::Disable,
+            "remove" => Operation::Remove,
+            _ => return Err("unknown site operation".into()),
+        };
+        Ok(Self {
+            name: if op == "secure" && name == "--all" {
+                name
+            } else {
+                sites::name(&name).map_err(|e| e.to_string())?
+            },
+            operation,
+            measures: Vec::new(),
+            settings: super::secure::Settings::default(),
+            state,
+            socket,
+            dry: false,
+            json: false,
+        })
     }
 
     fn finish(
@@ -158,6 +167,12 @@ impl ChangeSite {
     }
 
     fn check_measure_options(&self) -> std::result::Result<(), String> {
+        if self.settings.client_ca.is_some()
+            && (self.settings.tls_profile != Some(super::secure::tls::Profile::Strict)
+                || !self.measures.contains(&Measure::Tls))
+        {
+            return Err("select the strict TLS profile when choosing a client CA".into());
+        }
         if self.settings.tls_profile.is_some() && !self.measures.contains(&Measure::Tls) {
             return Err("select --only tls to set the TLS profile".into());
         }
