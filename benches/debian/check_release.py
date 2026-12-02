@@ -5,8 +5,14 @@ import sys
 
 
 def main(static_path, metrics_path):
-    static = json.loads(static_path.read_text())["summary"]
+    comparison = json.loads(static_path.read_text())
+    static = comparison["summary"]
     resources = json.loads(metrics_path.read_text())
+    meta = comparison["metadata"]
+    if (meta["smoke"] or not meta["revision"] or meta["revision"] != resources["revision"]
+            or meta["machine"] != resources["arch"]
+            or meta["binary_sha256"]["barbican"] != resources["binary_sha256"]):
+        raise SystemExit("release thresholds require full trials of the same revision, architecture and executable")
     medians = resources["summary"]
     failures = []
 

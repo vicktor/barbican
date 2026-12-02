@@ -9,7 +9,8 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY tests/support tests/support
-RUN cargo +1.100.1 build --release --locked --bin barbican
+COPY packaging/debian/link-release.sh /opt/
+RUN sh /opt/link-release.sh
 COPY examples/static examples/static
 COPY tests/compat tests/compat
 COPY benches benches

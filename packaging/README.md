@@ -67,7 +67,7 @@ On an isolated Debian 13 host, install the resulting local .deb with `apt instal
 
 The verification workflow builds twice with the same compiler, package inputs and timestamp in separate offline containers. It compares both artifacts byte for byte, installs the package, checks a real HTTP response and log rotation, and retains the verified files. [Release verification](../.github/workflows/debian-package.yml)
 
-On Debian the build links the GCC unwinder statically and records the archive version and SHA-256 in the SBOM. The package check inspects the installed ELF image and rejects runtime libraries outside glibc.
+On Debian the build links the GCC unwinder statically and records the archive version and SHA-256 in the SBOM. The package check extracts the ELF image, verifies its runtime dependencies are within glibc and enforces the release limit of less than 10,000,000 bytes. The native performance benchmark uses the same link command.
 
 CI artifacts for development revision `da646d6` include the package and inventory. Download the matching architecture from the verified run. [amd64](https://github.com/vicktor/barbican/actions/runs/46913909266/artifacts/15624022738) · [arm64](https://github.com/vicktor/barbican/actions/runs/46913909266/artifacts/15622844013)
 
