@@ -15,7 +15,7 @@ unsupported directives require errors, except explicit barbican_compat lenient.
 | 5 — complete | FastCGI, uwsgi, SCGI and site CLI with all seven templates and automatic HTTPS | Applications end to end; each site type works with HTTPS in one command; generated configs pass nginx -t |
 | 6 | Limits, auth, sandbox, migration, secure/audit/doctor | Maximum local audit score; undo restores original bytes; public A+ deferred by owner |
 | 7 — locally verified | TCP/UDP stream, ssl_preread, authenticated destination-restricted CONNECT | No open forward proxy; protocol tests |
-| 8 | Debian packaging, SBOM, reproducibility, migration docs, benchmarks | Measured release gates on both Linux architectures |
+| 8 — in progress | Debian packaging, SBOM, reproducibility, migration docs, benchmarks | Measured release gates on both Linux architectures |
 | Later | HTTP/3, caching, proxy-wasm, reverse tunnel, active health checks, additional DNS providers and wizard | Separate ADRs and acceptance tests |
 
 ### Phase 2 acceptance
@@ -481,6 +481,10 @@ The explicitly enabled HTTP/1.1 CONNECT extension requires a dedicated TLS liste
 Both servers accepted incoming PROXY v1/v2 on TCP, emitted a v1 upstream preamble with the actual frontend socket endpoints and preserved 3,200 bytes submitted with each incoming preamble. [Preamble comparison](../tests/compat/stream_preamble.py)
 
 TCP and UDP connection zones matched nginx. A live TCP reservation survived reload and released on close. A third UDP client exceeded its two-session zone while the two admitted clients continued receiving replies. These comparisons complete the local phase 7 protocol gate for the documented numeric loopback scope.
+
+### Phase 8 release verification
+
+Two clean, network-isolated Debian 13 arm64 builds of the same transport revision (`02cfc24`) and packaging inputs produced identical .deb and CycloneDX 1.6 files. The executable was 8,337,552 bytes. The install comparison served the packaged page under the service account, rotated a live access log, and shut down gracefully. The package is named `barbican-web` and declares a conflict with Debian OpenStack's `barbican-common`, which uses the same service identity and configuration namespace. The native amd64 package comparison and release performance thresholds are tracked separately. [Build and install](../packaging/README.md) · [Native CI](../.github/workflows/debian-package.yml)
 
 ## Release requirements
 

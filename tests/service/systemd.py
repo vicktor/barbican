@@ -43,10 +43,10 @@ def main(binary):
             another.bind(("127.0.0.1", 0))
             port, other = (sock.getsockname()[1] for sock in (reserve, another))
         config = (UNITS / "barbican.conf").read_text().replace("/run/barbican/", f"/run/{name}/").replace(
-            "/var/log/barbican/", f"/var/log/{name}/").replace("/srv/barbican", str(base)).replace("18081;", f"{port} sndbuf=32k; listen 127.0.0.1:{other};")
+            "/var/log/barbican/", f"/var/log/{name}/").replace("/usr/share/barbican/html", str(base)).replace("18081;", f"{port} sndbuf=32k; listen 127.0.0.1:{other};")
         path = base / "barbican.conf"
         path.write_text(config)
-        unit = (UNITS / "barbican.service").read_text().replace("/usr/local/bin/barbican", str(base / "barbican")).replace(
+        unit = (UNITS / "barbican.service").read_text().replace("/usr/sbin/barbican", str(base / "barbican")).replace(
             "/etc/barbican", str(base)).replace("=barbican\n", "=" + name + "\n")
         service_file = unitdir / service
         socket_file = unitdir / (name + ".socket")
@@ -60,7 +60,7 @@ def main(binary):
         timer_file = unitdir / renew_timer
         renew_file.write_text((UNITS / "barbican-renew.service").read_text()
                               .replace("barbican.service", service)
-                              .replace("/usr/local/bin/barbican", str(base / "barbican"))
+                              .replace("/usr/sbin/barbican", str(base / "barbican"))
                               .replace("%S/barbican/state", f"%S/{name}/state").replace("/etc/barbican", str(base))
                               .replace("=barbican\n", "=" + name + "\n")
                               .replace("/run/barbican", f"/run/{name}")

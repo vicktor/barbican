@@ -1,0 +1,42 @@
+name: Debian release verification
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: docker build -f packaging/debian/Dockerfile -t barbican-deb .
+      - name: Compare two independent offline builds
+        run: |
+          epoch=$(git show -s --format=%ct)
+          for dir in first second; do
+            mkdir "$RUNNER_TEMP/$dir"
+            docker run --rm --network none -e SOURCE_DATE_EPOCH="$epoch" -v "$RUNNER_TEMP/$dir:/out" barbican-deb
+          done
+          for suffix in deb cdx.json; do
+            file=barbican-web_${{ matrix.arch }}.$suffix
+            cmp "$RUNNER_TEMP/first/$file" "$RUNNER_TEMP/second/$file"
+          done
+      - name: Install, serve, rotate and stop in Debian
+        run: |
+          docker build -t barbican-package-check - <<'DOCKER'
+          FROM debian:trixie-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends systemd python3 logrotate
+          DOCKER
+          docker run --rm --network none -v "$RUNNER_TEMP/first:/dist:ro" -v "$PWD/tests/packaging:/checks:ro" barbican-package-check sh -ec 'dpkg -i /dist/*.deb && sh /checks/debian-install.sh'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: barbican-debian-${{ matrix.arch }}
+          path: ${{ runner.temp }}/first/
+          if-no-files-found: error

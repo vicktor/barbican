@@ -1,0 +1,16 @@
+/var/log/barbican/*.log {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    su barbican barbican
+    create 0640 barbican barbican
+    sharedscripts
+    postrotate
+        if [ -f /run/barbican/barbican.pid ]; then
+            runuser -u barbican -- /usr/sbin/barbican -p /etc/barbican -c barbican.conf -s reopen
+        fi
+    endscript
+}

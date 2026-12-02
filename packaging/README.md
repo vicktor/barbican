@@ -1,8 +1,8 @@
 # Running Barbican under systemd
 
 The service in `systemd/barbican.service` expects the release binary at
-`/usr/local/bin/barbican`, its configuration at `/etc/barbican/barbican.conf`
-and a readable document root at `/srv/barbican`. The sample serves loopback
+`/usr/sbin/barbican`, its configuration at `/etc/barbican/barbican.conf`
+and a readable document root at `/usr/share/barbican/html`. The sample serves loopback
 port 18081. Install the service under `/etc/systemd/system/` and reload the
 manager before starting it. It requires systemd 253 or newer for notify-reload.
 
@@ -52,7 +52,20 @@ standard error go to the journal. Change that address in
 both files and restart the socket and service together. Stop the socket when
 taking an activated site offline so incoming connections cannot reactivate it.
 
-The repository ships sample units. Debian package installation belongs to phase 8.
+## Build and test a Debian package
+
+In a clean checkout, build the release image and run the offline package step. The output directory receives the native `barbican-web` package and its CycloneDX 1.6 inventory. The inventory includes Cargo build dependencies, the statically linked PCRE2 library, and the SHA-256 of the installed executable.
+
+```sh
+docker build -f packaging/debian/Dockerfile -t barbican-deb .
+mkdir -p target/debian-dist
+docker run --rm --network none -e SOURCE_DATE_EPOCH="$(git show -s --format=%ct)" \
+  -v "$PWD/target/debian-dist:/out" barbican-deb
+```
+
+On an isolated Debian 13 host, install the resulting local .deb with `apt install ./barbican-web_arm64.deb` (use `amd64` on x86-64). Installation provisions the service account. Start the unit explicitly with `systemctl start barbican`. The shipped page listens on 127.0.0.1:18081. Debian preserves the main configuration and the logrotate file as conffiles. The package conflicts with OpenStack's `barbican-common` because both use the same local account and paths. Keep those applications on separate systems.
+
+The verification workflow builds twice with the same compiler, package inputs and timestamp in separate offline containers. It compares both artifacts byte for byte, installs the package, checks a real HTTP response and log rotation, and retains the verified files. [Release verification](../.github/workflows/debian-package.yml)
 
 For binary upgrades, send SIGUSR2 to the running instance, verify the successor,
 then SIGQUIT the PID recorded in `.oldbin`. The retiring MainPID transfers

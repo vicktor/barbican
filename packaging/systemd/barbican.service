@@ -5,7 +5,7 @@ After=network.target
 [Service]
 Type=notify-reload
 NotifyAccess=main
-ExecStart=/usr/local/bin/barbican -p /etc/barbican -c barbican.conf
+ExecStart=/usr/sbin/barbican -p /etc/barbican -c barbican.conf
 DynamicUser=yes
 User=barbican
 RuntimeDirectory=barbican

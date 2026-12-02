@@ -34,3 +34,30 @@ nix = { version = "0.32.0", default-features = false, features = ["user", "proce
 [dependencies.barbican-admin]
 path = "../barbican-admin"
 version = "0.1.0-dev"
+
+[package.metadata.deb]
+name = "barbican-web"
+conflicts = "barbican-common"
+maintainer = "Barbican maintainers <bauber.xyz@gmail.com>"
+copyright = "Barbican contributors"
+section = "httpd"
+priority = "optional"
+depends = "$auto, systemd (>= 253), util-linux"
+recommends = "logrotate"
+maintainer-scripts = "../../packaging/debian"
+conf-files = ["/etc/barbican/barbican.conf", "/etc/logrotate.d/barbican"]
+assets = [
+    ["target/release/barbican", "usr/sbin/barbican", "755"],
+    ["../../packaging/systemd/barbican.conf", "etc/barbican/barbican.conf", "644"],
+    ["../../packaging/debian/logrotate", "etc/logrotate.d/barbican", "644"],
+    ["../../packaging/debian/index.html", "usr/share/barbican/html/index.html", "644"],
+    ["../../packaging/systemd/barbican.service", "usr/lib/systemd/system/barbican.service", "644"],
+    ["../../packaging/systemd/barbican.socket", "usr/lib/systemd/system/barbican.socket", "644"],
+    ["../../packaging/systemd/barbican-renew.service", "usr/lib/systemd/system/barbican-renew.service", "644"],
+    ["../../packaging/systemd/barbican-renew.timer", "usr/lib/systemd/system/barbican-renew.timer", "644"],
+    ["../../packaging/sysusers.d/barbican.conf", "usr/lib/sysusers.d/barbican.conf", "644"],
+    ["../../packaging/certbot/barbican-nginx", "usr/sbin/barbican-nginx", "755"],
+    ["../../packaging/certbot/options-ssl-nginx.conf", "usr/share/barbican/certbot/options-ssl-nginx.conf", "644"],
+    ["../../LICENSE-MIT", "usr/share/doc/barbican/LICENSE-MIT", "644"],
+    ["../../LICENSE-APACHE", "usr/share/doc/barbican/LICENSE-APACHE", "644"],
+]

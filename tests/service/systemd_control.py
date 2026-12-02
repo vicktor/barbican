@@ -34,10 +34,10 @@ def exercise(binary):
         (base / "html/first.html").write_bytes(b"first")
         (base / "html/second.html").write_bytes(b"second")
         conf = base / "conf/barbican.conf"
-        config = (UNITS / "barbican.conf").read_text().replace("/srv/barbican", str(base / "html")).replace(
+        config = (UNITS / "barbican.conf").read_text().replace("/usr/share/barbican/html", str(base / "html")).replace(
             "/var/log/barbican/", f"/var/log/{name}/").replace("18081;", f"{listen};").replace("index.html;", "first.html;")
         conf.write_text("barbican_sandbox on;\n" + config)
-        unit.write_text((UNITS / "barbican.service").read_text().replace("/usr/local/bin/barbican", str(exe))
+        unit.write_text((UNITS / "barbican.service").read_text().replace("/usr/sbin/barbican", str(exe))
                         .replace("/etc/barbican", str(base / "conf")).replace("%t/%N/", "%t/barbican/")
                         .replace("LogsDirectory=barbican", f"LogsDirectory={name}")
                         .replace("StateDirectory=barbican", f"StateDirectory={name}"))
