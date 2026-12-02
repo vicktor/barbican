@@ -492,6 +492,8 @@ The arm64 package passed the local size, idle RSS, startup and reverse proxy p99
 
 The HTTP/1 connection task now releases active response state while waiting for the next request. Four paired rounds on Debian arm64 reduced incremental idle RSS from 8.02 to 2.63 KiB per connection. The memory and 1 KiB throughput gates remain open. [Paired results](validation.md#http1-idle-memory-on-debian-arm64)
 
+The native benchmark uploads the full trials before checking size, startup, idle RSS, incremental RSS per connection, proxy p99 and the three 1 KiB throughput targets. [Release threshold check](../benches/debian/check_release.py)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

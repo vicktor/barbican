@@ -67,15 +67,5 @@ jobs:
             results.json
             release-metrics.json
           if-no-files-found: error
-      - name: Check the 1 KiB throughput target
-        run: |
-          python3 - <<'PY'
-          import json
-          import sys
-          with open("results.json") as source:
-              data = json.load(source)
-          rows = data["summary"]
-          for row in rows:
-              print(f'{row["workload"]} {row["active"]} connections: {row["ratio"]:.1%} of nginx')
-          sys.exit(any(row["ratio"] < 0.90 for row in rows if row["workload"] == "1KiB"))
-          PY
+      - name: Check the release thresholds
+        run: python3 benches/debian/check_release.py results.json release-metrics.json
