@@ -637,6 +637,10 @@ const STATIC_RULES: &[(&str, &str)] = &[
         "HTTP context, binary remote address key, bounded named zones, literal rates in requests per second or minute.",
     ),
     (
+        "client_body_timeout",
+        "Positive idle interval up to 10s between application gateway body reads at http, server or location scope. The independent frontend deadline still bounds the whole upload.",
+    ),
+    (
         "client_max_body_size",
         "Positive request body ceilings up to 1 MiB at http, server and location scope. Oversized uploads receive 413. Use nginx for larger or unlimited request bodies.",
     ),
@@ -754,4 +758,4 @@ const STATIC_RULES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNSUPPORTED: &str = "daemon master_process env autoindex client_body_timeout client_header_timeout send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";
+const UNSUPPORTED: &str = "daemon master_process env autoindex client_header_timeout send_timeout large_client_header_buffers etag sendfile tcp_nopush tcp_nodelay gzip* brotli_static open_file_cache log_format stub_status proxy_cache* proxy_ssl_* fastcgi_read_timeout fastcgi_buffers fastcgi_intercept_errors stream proxy_timeout ssl_preread proxy_protocol sub_filter split_clients mirror secure_link auth_request http3 quic perl_* js_* lua_* mail load_module barbican_security_headers barbican_connect_allow";

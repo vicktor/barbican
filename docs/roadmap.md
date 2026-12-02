@@ -438,6 +438,8 @@ the exact limits, HTTP/2 streams without a declared length, 413 responses, upstr
 redirect precedence. The limits measure preserves existing ceilings and
 otherwise emits 1 MiB. [Body size comparison](../tests/compat/client_body_size.py)
 
+Both servers silently closed a stalled upload and recorded 408 with zero response body bytes. Three uploads that continued within the configured interval reached the origin intact, including HTTP and location overrides. [Read timeout comparison](../tests/compat/client_read_timeouts.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

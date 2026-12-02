@@ -185,11 +185,21 @@ async fn respond(
     let reply = Reply::new(&site, peer);
     req.extensions_mut().insert(identity);
     let mut response = match normalize(&mut req) {
-        Ok(()) => {
-            reply
-                .serve(req, &site, address, &head, &scope, true)
-                .await?
-        }
+        Ok(()) => match reply.serve(req, &site, address, &head, &scope, true).await {
+            Ok(response) => response,
+            Err(error) => {
+                site.logs
+                    .record(
+                        scope.load(Ordering::Relaxed),
+                        reply.client(peer),
+                        &head,
+                        reply.logged_status(0, false),
+                        0,
+                    )
+                    .await;
+                return Err(error);
+            }
+        },
         Err(status) => super::empty(status).map(|body| exchange::WireBody::Fixed {
             body,
             incomplete: false,

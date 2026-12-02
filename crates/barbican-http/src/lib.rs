@@ -44,7 +44,7 @@ use std::{
     net::IpAddr,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -428,7 +428,7 @@ struct Reply {
     connection: Option<ConnectionSlot>,
     identity: Option<real_ip::Identity>,
     reuse: AtomicBool,
-    silent_close: AtomicBool,
+    closed_status: AtomicU16,
     tunnel: std::sync::OnceLock<websocket::Tunnel>,
     incomplete: std::sync::OnceLock<usize>,
 }
@@ -447,8 +447,9 @@ impl Reply {
     }
 
     fn logged_status(&self, status: u16, timed_out: bool) -> u16 {
-        if self.silent_close.load(Ordering::Relaxed) {
-            444
+        let closed = self.closed_status.load(Ordering::Relaxed);
+        if closed != 0 {
+            closed
         } else if status != 0 {
             status
         } else if timed_out {
@@ -496,9 +497,13 @@ impl Reply {
                 .request_errors(issues, self.client(peer), head)
                 .await;
         }
-        if response.status().as_u16() == 444 {
-            self.silent_close.store(true, Ordering::Relaxed);
-            return Err(io::Error::other("connection closed by return 444"));
+        if response.status().as_u16() == 444
+            || (response.status() == StatusCode::REQUEST_TIMEOUT
+                && response.extensions().get::<BodyReadFailed>().is_some())
+        {
+            self.closed_status
+                .store(response.status().as_u16(), Ordering::Relaxed);
+            return Err(io::Error::other("closing request without a response"));
         }
         if let Some(tunnel) = response.extensions_mut().remove::<Arc<websocket::Tunnel>>()
             && response.status() == StatusCode::SWITCHING_PROTOCOLS
@@ -777,7 +782,7 @@ async fn handle(
                         if !site.routes.has_gateway {
                             return empty(StatusCode::BAD_REQUEST);
                         }
-                        match read_upload(incoming, barbican_proxy::MAX_BODY).await {
+                        match read_upload(incoming, barbican_proxy::MAX_BODY, None).await {
                             Ok(body) => {
                                 parts.extensions.insert(proxy::Payload(body));
                             }
@@ -943,18 +948,46 @@ fn validate_request(
 #[derive(Clone, Copy)]
 struct BodyReadFailed;
 
-async fn read_upload(incoming: Incoming, maximum: usize) -> Result<Bytes, StatusCode> {
-    Limited::new(incoming, maximum)
-        .collect()
+fn failed_upload(status: StatusCode) -> StaticResponse {
+    let mut response = empty(status);
+    response.extensions_mut().insert(BodyReadFailed);
+    response
+}
+
+async fn read_upload(
+    incoming: Incoming,
+    maximum: usize,
+    idle: Option<Duration>,
+) -> Result<Bytes, StatusCode> {
+    let mut body = Limited::new(incoming, maximum);
+    let status = |error: Box<dyn std::error::Error + Send + Sync>| {
+        if error.is::<http_body_util::LengthLimitError>() {
+            StatusCode::PAYLOAD_TOO_LARGE
+        } else {
+            StatusCode::BAD_REQUEST
+        }
+    };
+    let Some(interval) = idle else {
+        return body
+            .collect()
+            .await
+            .map(http_body_util::Collected::to_bytes)
+            .map_err(status);
+    };
+    let mut data = Vec::new();
+    let mut deadline = tokio::time::Instant::now() + interval;
+    while let Some(frame) = tokio::time::timeout_at(deadline, body.frame())
         .await
-        .map(http_body_util::Collected::to_bytes)
-        .map_err(|error| {
-            if error.is::<http_body_util::LengthLimitError>() {
-                StatusCode::PAYLOAD_TOO_LARGE
-            } else {
-                StatusCode::BAD_REQUEST
-            }
-        })
+        .map_err(|_| StatusCode::REQUEST_TIMEOUT)?
+    {
+        if let Ok(chunk) = frame.map_err(status)?.into_data()
+            && !chunk.is_empty()
+        {
+            data.extend_from_slice(&chunk);
+            deadline = tokio::time::Instant::now() + interval;
+        }
+    }
+    Ok(Bytes::from(data))
 }
 
 async fn serve_file(
@@ -1074,19 +1107,16 @@ async fn read_response(
                 let Some(incoming) = upload.take() else {
                     break empty(StatusCode::INTERNAL_SERVER_ERROR);
                 };
-                let max = site.routes.config.files()[scope]
+                let files = &site.routes.config.files()[scope];
+                let max = files
                     .client_max_body_size
                     .unwrap_or(barbican_proxy::MAX_BODY);
-                match read_upload(incoming, max).await {
+                match read_upload(incoming, max, files.client_body_timeout).await {
                     Ok(bytes) => {
                         resume.attach_body(bytes);
                         resume
                     }
-                    Err(status) => {
-                        let mut response = empty(status);
-                        response.extensions_mut().insert(BodyReadFailed);
-                        break response;
-                    }
+                    Err(status) => break failed_upload(status),
                 }
             }
         };

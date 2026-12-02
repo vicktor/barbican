@@ -46,6 +46,7 @@ pub(super) fn validate(path: &Path, content: &[u8]) -> Result<()> {
             [declaration, format!("    {rule}")]
         })
         .collect();
+    allowed.insert("    client_body_timeout 10s;".to_owned());
     allowed.insert("    client_max_body_size 1m;".to_owned());
     let text = std::str::from_utf8(content)?;
     if text.is_empty() || !text.ends_with('\n') || text.lines().any(|line| !allowed.contains(line))
@@ -144,6 +145,9 @@ pub(super) fn plan(
         if !contains(http, b"client_max_body_size") && !contains(children, b"client_max_body_size")
         {
             rules.push_str("    client_max_body_size 1m;\n");
+        }
+        if !contains(http, b"client_body_timeout") && !contains(children, b"client_body_timeout") {
+            rules.push_str("    client_body_timeout 10s;\n");
         }
         for (zone, key) in [
             (Zone::Requests, b"limit_req".as_slice()),

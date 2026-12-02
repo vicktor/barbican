@@ -343,7 +343,7 @@ impl Routes {
             body_limits: config
                 .files()
                 .iter()
-                .any(|f| f.client_max_body_size.is_some()),
+                .any(|f| f.client_max_body_size.is_some() || f.client_body_timeout.is_some()),
             has_gateway: config
                 .files()
                 .iter()

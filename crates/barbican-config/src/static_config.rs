@@ -267,6 +267,8 @@ pub struct StaticFiles {
     pub address_access: Option<Arc<crate::AddressAccess>>,
     /// Effective literal HTTP Basic challenge and password file.
     pub basic_auth: Option<Arc<BasicAuth>>,
+    /// Maximum idle interval between request body reads at an application gateway.
+    pub client_body_timeout: Option<std::time::Duration>,
     /// Optional per-location ceiling for accepted request body bytes.
     pub client_max_body_size: Option<usize>,
     /// Effective immediate rate limit.
@@ -950,6 +952,7 @@ fn compile_locations(
         response_headers: effective.response_headers.clone(),
         address_access: effective.address_access.clone(),
         basic_auth: effective.basic_auth.compile(node)?,
+        client_body_timeout: effective.client_body_timeout,
         client_max_body_size: effective.client_max_body_size,
         limit_req: effective.limit_req,
         limit_conn: effective.limit_conn.clone(),
@@ -1175,6 +1178,7 @@ struct FileSettings {
     basic_auth: basic_auth::Settings,
     response_headers: Option<Arc<Vec<crate::ResponseHeader>>>,
     address_access: Option<Arc<crate::AddressAccess>>,
+    client_body_timeout: Option<std::time::Duration>,
     client_max_body_size: Option<usize>,
     limit_req: Option<crate::LimitReq>,
     limit_conn: Option<Arc<Vec<crate::LimitConn>>>,
@@ -1298,6 +1302,7 @@ impl FileSettings {
             address_access: self
                 .address_access
                 .or_else(|| parent.address_access.clone()),
+            client_body_timeout: self.client_body_timeout.or(parent.client_body_timeout),
             client_max_body_size: self.client_max_body_size.or(parent.client_max_body_size),
             limit_req: self.limit_req.or(parent.limit_req),
             limit_conn: self.limit_conn.or_else(|| parent.limit_conn.clone()),
@@ -1539,6 +1544,7 @@ impl FileSettings {
         Some(match node.name.value.as_slice() {
             b"allow" | b"deny" => crate::AddressAccess::add(&mut self.address_access, node),
             b"auth_basic" | b"auth_basic_user_file" => self.basic_auth.set(node, &state.config_dir),
+            b"client_body_timeout" => set_read_timeout(&mut self.client_body_timeout, node),
             b"client_max_body_size" => argument(node).and_then(|v|{
                 let size=crate::proxy_pass::parse_size(v).filter(|v|(1..=1024*1024).contains(v))
                     .ok_or_else(||error(node,"use a positive client_max_body_size up to 1m; retain nginx for larger or unlimited request bodies"))?;
@@ -1729,6 +1735,21 @@ fn set_flag(slot: &mut Option<bool>, node: &Directive) -> Result<(), ConfigError
         _ => return Err(error(node, "specify on or off")),
     };
     set_once(slot, enabled, node)
+}
+
+fn set_read_timeout(
+    slot: &mut Option<std::time::Duration>,
+    node: &Directive,
+) -> Result<(), ConfigError> {
+    let interval = crate::duration::milliseconds(argument(node)?)
+        .filter(|value| !value.is_zero() && *value <= std::time::Duration::from_secs(10))
+        .ok_or_else(|| {
+            error(
+                node,
+                "specify a positive read interval up to 10s within the frontend deadline",
+            )
+        })?;
+    set_once(slot, interval, node)
 }
 
 fn set_duration(
