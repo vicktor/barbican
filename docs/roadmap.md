@@ -516,6 +516,8 @@ Polling three static connections per task reduced median arm64 wake latency unde
 
 At `f1e65ef`, reusing the keep-alive buffer on ready sockets and removing duplicate header setup improved arm64 1 KiB throughput in 17 of 18 paired trials. The selected package reached 57.6%, 61.5% and 62.0% of nginx at 32, 128 and 256 clients. At 256 clients, a separate 24-delivery limit reduced local median resumption from 65 to 45.5 µs and native HTTP p99 from 3.970 to 3.615 ms, but lost 7.7% of native throughput. A twenty-response limit also delayed small GETs behind slow downloads. The release keeps independent tasks and the existing admission limits. Reducing wake latency while sustaining throughput remains open. [Local timings, mixed downloads and package comparisons](validation.md#arm64-static-delivery-admission-and-keep-alive)
 
+The installed Debian 13 packages passed the graceful reload gate on native amd64 and arm64 with eight concurrent 1 MiB downloads per architecture. A fresh client must receive the new root before the test finishes the eight original responses and compares every byte. [Installed-package verification](validation.md#graceful-reload-of-the-installed-debian-package)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

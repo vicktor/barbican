@@ -290,6 +290,8 @@ Use `-s reload` to apply edited configuration and includes while existing
 downloads finish. A connection accepted just before reload can complete its
 first request under the previous configuration, within the header deadline.
 If loading fails, the current generation stays in service.
+The Debian release check holds eight 1 MiB downloads open during reload and verifies every byte after a fresh connection sees the new document root. [Packaged reload test](docs/validation.md#graceful-reload-of-the-installed-debian-package)
+
 An unprivileged standalone process supports binary replacement via SIGUSR2.
 The original process keeps its listeners open while the successor starts.
 The successor serves on the same ports while the original process finishes its
