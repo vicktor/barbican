@@ -21,7 +21,7 @@ def openssl(*command):
     return result.stdout
 
 
-def fixtures(base, responder):
+def fixtures(base, responder, hostname="site.test"):
     ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
     ca, ca_key = base / "ca.pem", base / "ca.key"
     openssl("req", "-x509", *ec, "-days", "2", "-subj", "/CN=OCSP CA", "-keyout", ca_key, "-out", ca,
@@ -30,7 +30,7 @@ def fixtures(base, responder):
         cert, key, csr, ext = (base / (name + suffix) for suffix in (".pem", ".key", ".csr", ".ext"))
         openssl("req", "-new", *ec, "-subj", "/CN=" + name, "-keyout", key, "-out", csr)
         ext.write_text(f"basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage={eku}\n"
-                       f"subjectAltName=DNS:site.test\nauthorityInfoAccess=OCSP;URI:http://127.0.0.1:{responder}/status\n")
+                       f"subjectAltName=DNS:{hostname}\nauthorityInfoAccess=OCSP;URI:http://127.0.0.1:{responder}/status\n")
         openssl("x509", "-req", "-in", csr, "-CA", ca, "-CAkey", ca_key, "-set_serial", str(serial),
                 "-days", "1", "-extfile", ext, "-out", cert)
         return cert, key

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "acme"))
 from certbot_webroot import ports, process
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "compat"))
 from tls_clients import client
+from tls_ocsp import fixtures
 
 
 def run(args):
@@ -132,6 +133,34 @@ def run(args):
         site.write_bytes(mtls)
         with process([args.nginx, *common, "-g", "daemon off;"], http, base/"nginx-mtls.log"):
             verify_client(True)
+        proofs = base / "ocsp"
+        proofs.mkdir()
+        issuer, leaf, proof_key, staple, _, invalid, _ = fixtures(proofs, 1, "app.test")
+        site.write_bytes(original)
+        def verify_staple():
+            observed = subprocess.run(["openssl", "s_client", "-connect", f"127.0.0.1:{tls}", "-servername", "app.test",
+                                       "-verify_hostname", "app.test", "-CAfile", issuer, "-verify_return_error", "-status", "-tls1_3"],
+                                      input=b"", check=True, capture_output=True, timeout=4)
+            assert b"Cert Status: good" in observed.stdout and b"Serial Number: 19" in observed.stdout
+        secure(*flag, "--staple-file", staple, "--dry-run", ok=False)
+        trust = original.replace(f"ssl_certificate {cert};".encode(),
+                                 f'ssl_certificate "{leaf}"; ssl_trusted_certificate "{issuer}";'.encode())
+        trust = trust.replace(f"ssl_certificate_key {key}".encode(), f'ssl_certificate_key "{proof_key}"'.encode())
+        site.write_bytes(trust)
+        with process([args.barbican, *common], http, base/"ocsp.log", env):
+            select = [*flag, "--profile", "modern", "--staple-file", staple]
+            secure(*select, "--yes")
+            staged = site.read_bytes()
+            verify_staple()
+            assert secure(*flag, "--yes")["action"] == "unchanged"
+            secure(*flag, "--staple-file", invalid[0], "--yes", ok=False)
+            assert site.read_bytes() == staged
+            verify_staple()
+            secure("--undo", "tls", "--yes")
+            assert site.read_bytes() == trust
+        site.write_bytes(staged)
+        with process([args.nginx, *common, "-g", "daemon off;"], http, base/"nginx-ocsp.log"):
+            verify_staple()
         print("Three managed TLS policies matched nginx handshakes; shared socket refusal and byte-exact undo passed.")
 
 

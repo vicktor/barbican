@@ -96,10 +96,18 @@ impl ChangeSite {
                     req.settings.browser.isolate = true;
                 }
                 Some("--hsts-preload") if op == "secure" => req.settings.preload = true,
-                Some("--client-ca") if op == "secure" && req.settings.client_ca.is_none() => {
+                Some("--client-ca" | "--staple-file") if op == "secure" => {
+                    let slot = if flag == "--client-ca" {
+                        &mut req.settings.tls_files.client_ca
+                    } else {
+                        &mut req.settings.tls_files.staple
+                    };
+                    if slot.is_some() {
+                        return Err("duplicate TLS file option".into());
+                    }
                     let path = PathBuf::from(value()?);
                     sites::literal_path(&path).map_err(|e| e.to_string())?;
-                    req.settings.client_ca = Some(path);
+                    *slot = Some(path);
                 }
                 Some("--yes") if op == "secure" => yes = true,
                 Some("-p") => opts.prefix = value()?.into(),
@@ -167,7 +175,10 @@ impl ChangeSite {
     }
 
     fn check_measure_options(&self) -> std::result::Result<(), String> {
-        if self.settings.client_ca.is_some()
+        if self.settings.tls_files.staple.is_some() && !self.measures.contains(&Measure::Tls) {
+            return Err("select the TLS measure to install an OCSP staple".into());
+        }
+        if self.settings.tls_files.client_ca.is_some()
             && (self.settings.tls_profile != Some(super::secure::tls::Profile::Strict)
                 || !self.measures.contains(&Measure::Tls))
         {

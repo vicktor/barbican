@@ -43,11 +43,60 @@ const SETTINGS: &[(&str, &str)] = &[
     ("ssl_session_tickets", "off"),
 ];
 
-pub(super) fn validate(bytes: &[u8]) -> Result<()> {
-    read(bytes, &mut None)
+#[derive(Default)]
+pub(in crate::sites) struct Files {
+    pub(in crate::sites) client_ca: Option<std::path::PathBuf>,
+    pub(in crate::sites) staple: Option<std::path::PathBuf>,
+    prior_profile: Option<Profile>,
+}
+impl Files {
+    pub(super) fn select(&mut self, requested: &Self, profile: Option<Profile>) -> Profile {
+        if let Some(path) = &requested.client_ca {
+            self.client_ca = Some(path.clone());
+        }
+        if let Some(path) = &requested.staple {
+            self.staple = Some(path.clone());
+        }
+        profile.unwrap_or_else(|| {
+            if self.client_ca.is_some() {
+                Profile::Strict
+            } else {
+                self.prior_profile.unwrap_or(Profile::Intermediate)
+            }
+        })
+    }
+
+    fn validate_staple(&self, config: &StaticConfig, name: &str) -> Result<()> {
+        if self.staple.is_none() {
+            return Ok(());
+        }
+        let mut valid = true;
+        config.visit_servers(Some(name), |_, _, identity, _, _| {
+            if let Some(id) = identity {
+                valid &=
+                    id.policy.client_auth.trusted_ca.is_some() && id.policy.stapling.file.is_none();
+            }
+        });
+        if !valid {
+            return Err("configure ssl_trusted_certificate and review any existing ssl_stapling_file before managing an OCSP response".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn check(&self, config: &StaticConfig, name: &str) -> Result<()> {
+        self.validate_staple(config, name)?;
+        if let Some(ca) = &self.client_ca {
+            check_client_trust(config, name, ca)?;
+        }
+        Ok(())
+    }
 }
 
-pub(super) fn read(bytes: &[u8], ca: &mut Option<std::path::PathBuf>) -> Result<()> {
+pub(super) fn validate(bytes: &[u8]) -> Result<()> {
+    read(bytes, &mut Files::default())
+}
+
+pub(super) fn read(bytes: &[u8], files: &mut Files) -> Result<()> {
     let text = std::str::from_utf8(bytes)?;
     if text.is_empty() || !text.ends_with('\n') {
         return Err("invalid managed TLS block".into());
@@ -59,25 +108,38 @@ pub(super) fn read(bytes: &[u8], ca: &mut Option<std::path::PathBuf>) -> Result<
             .and_then(|s| s.strip_suffix(';'))
             .and_then(|s| s.split_once(' '))
             .ok_or("altered managed TLS directive")?;
-        let client = match key {
+        let extra = match key {
+            "ssl_stapling" | "ssl_stapling_verify" => value == "on",
             "ssl_verify_client" => value == "optional",
-            "ssl_client_certificate" => {
+            "ssl_client_certificate" | "ssl_stapling_file" => {
+                let slot = if key == "ssl_client_certificate" {
+                    &mut files.client_ca
+                } else {
+                    &mut files.staple
+                };
                 let path = value
                     .strip_prefix('"')
                     .and_then(|v| v.strip_suffix('"'))
-                    .ok_or("altered client CA path")?;
+                    .ok_or("altered managed TLS file path")?;
                 let path = std::path::Path::new(path);
                 barbican_admin::sites::literal_path(path)?;
-                if ca.as_deref().is_some_and(|old| old != path) {
-                    return Err("inconsistent client CA paths in managed TLS blocks".into());
+                if slot.as_deref().is_some_and(|old| old != path) {
+                    return Err("inconsistent TLS file paths in managed TLS blocks".into());
                 }
-                *ca = Some(path.to_owned());
+                *slot = Some(path.to_owned());
                 true
             }
             _ => false,
         };
+        if key == "ssl_protocols" {
+            files.prior_profile = Some(if value == "TLSv1.3" {
+                Profile::Modern
+            } else {
+                Profile::Intermediate
+            });
+        }
         if !(keys.insert(key)
-            && (client
+            && (extra
                 || SETTINGS.contains(&(key, value))
                 || key == "ssl_protocols" && matches!(value, "TLSv1.3" | "TLSv1.2 TLSv1.3")))
         {
@@ -90,11 +152,7 @@ pub(super) fn read(bytes: &[u8], ca: &mut Option<std::path::PathBuf>) -> Result<
     Ok(())
 }
 
-pub(super) fn check_client_trust(
-    config: &StaticConfig,
-    name: &str,
-    ca: &std::path::Path,
-) -> Result<()> {
+fn check_client_trust(config: &StaticConfig, name: &str, ca: &std::path::Path) -> Result<()> {
     let mut conflict = false;
     config.visit_servers(Some(name), |_, _, identity, _, _| {
         if let Some(id) = identity {
@@ -139,9 +197,9 @@ pub(super) fn plan(
     servers: &[&Directive],
     bytes: &mut Vec<u8>,
     profile: Profile,
-    client_ca: Option<&std::path::Path>,
+    files: &Files,
 ) -> Result<()> {
-    if client_ca.is_some() && profile != Profile::Strict {
+    if files.client_ca.is_some() && profile != Profile::Strict {
         return Err(
             "undo the managed strict TLS policy before changing the client authentication profile"
                 .into(),
@@ -173,8 +231,10 @@ pub(super) fn plan(
         }
         found = true;
         let mut body = String::new();
-        for (key, value) in
-            std::iter::once(("ssl_protocols", protocols)).chain(SETTINGS.iter().copied())
+        let staple_flags = [("ssl_stapling", "on"), ("ssl_stapling_verify", "on")];
+        for (key, value) in std::iter::once(("ssl_protocols", protocols))
+            .chain(SETTINGS.iter().copied())
+            .chain(staple_flags.into_iter().filter(|_| files.staple.is_some()))
         {
             if let Some(node) = children.iter().find(|d| d.name.value == key.as_bytes()) {
                 if !node
@@ -193,7 +253,11 @@ pub(super) fn plan(
                 writeln!(body, "    {key} {value};")?;
             }
         }
-        if let Some(path) = client_ca {
+        if let Some(path) = &files.staple {
+            let path = barbican_admin::sites::literal_path(path)?;
+            writeln!(body, "    ssl_stapling_file \"{path}\";")?;
+        }
+        if let Some(path) = &files.client_ca {
             let path = barbican_admin::sites::literal_path(path)?;
             writeln!(body, "    ssl_client_certificate \"{path}\";")?;
             writeln!(body, "    ssl_verify_client optional;")?;

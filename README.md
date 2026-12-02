@@ -56,7 +56,7 @@ Preview `barbican secure DOMAIN --only fs --dry-run` to see which document roots
 
 For a site behind Cloudflare, refresh the private range cache with `barbican secure --update-cloudflare-ips`, then preview `barbican secure DOMAIN --only realip --dry-run`. [Cloudflare client addresses](docs/administration.md#trust-cloudflare-client-addresses)
 
-The strict TLS profile can request client certificates with `--client-ca /absolute/client-ca.pem`. [TLS policy](docs/administration.md#apply-or-undo-a-tls-policy)
+Use `--staple-file /absolute/status.der` with the TLS measure to serve a verified OCSP response. The strict TLS profile can request client certificates with `--client-ca /absolute/client-ca.pem`. [TLS policy](docs/administration.md#apply-or-undo-a-tls-policy)
 
 Browser security profiles start with report-only CSP. Use `--csp-report-path /csp-reports` to send reports to an application endpoint and `--csp-enforce` to promote the reviewed policy. [Browser policy options](docs/administration.md#select-browser-policy-options)
 

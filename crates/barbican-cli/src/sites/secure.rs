@@ -40,7 +40,7 @@ pub(super) const PROFILE: &[Measure] = &[
 pub(super) struct Settings {
     pub(super) cloudflare: Vec<String>,
     pub(super) browser: browser::Options,
-    pub(super) client_ca: Option<std::path::PathBuf>,
+    pub(super) tls_files: tls::Files,
     pub(super) tls_profile: Option<tls::Profile>,
     pub(super) methods: Option<String>,
     pub(super) hsts_stage: Option<headers::Stage>,
@@ -393,14 +393,14 @@ pub(super) fn apply(
     if undo && matches!(measure, Measure::Headers | Measure::Hsts) {
         return headers::undo(path, original, measure);
     }
-    let mut previous_ca = None;
+    let mut tls_files = tls::Files::default();
     let (mut bytes, policy) = if matches!(measure, Measure::Headers | Measure::Hsts) {
         let (bytes, policy) = headers::prepare(path, original, measure, req)?;
         (bytes, Some(policy))
     } else {
         let clean = strip_blocks(path, original, measure.name(), |v| {
             if measure == Measure::Tls {
-                tls::read(v, &mut previous_ca)
+                tls::read(v, &mut tls_files)
             } else {
                 validate_block(path, v, measure)
             }
@@ -427,21 +427,11 @@ pub(super) fn apply(
     if measure == Measure::Tls {
         let config =
             super::edit::candidate_document(opts, path, original, &link)?.compile(&opts.prefix)?;
-        let ca = req.client_ca.as_deref().or(previous_ca.as_deref());
-        if let Some(ca) = ca {
-            tls::check_client_trust(&doc.compile(&opts.prefix)?, name, ca)?;
+        let profile = tls_files.select(&req.tls_files, req.tls_profile);
+        if tls_files.client_ca.is_some() || tls_files.staple.is_some() {
+            tls_files.check(&doc.compile(&opts.prefix)?, name)?;
         }
-        tls::plan(
-            &config,
-            &servers,
-            &mut bytes,
-            req.tls_profile.unwrap_or(if ca.is_some() {
-                tls::Profile::Strict
-            } else {
-                tls::Profile::Intermediate
-            }),
-            ca,
-        )?;
+        tls::plan(&config, &servers, &mut bytes, profile, &tls_files)?;
         return Ok(bytes);
     }
     let inherited = headers::fields(http);

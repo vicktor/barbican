@@ -283,6 +283,13 @@ enable TLS 1.3 only. All three configure stateful resumption and disable TLS
 session tickets. Operator-defined client certificate and OCSP settings are
 preserved. To request and validate optional client certificates under TLS 1.3, preview `secure DOMAIN --only tls --profile strict --client-ca /absolute/client-ca.pem --dry-run`. Anonymous clients can still reach the application. An untrusted client certificate produces a TLS alert from Barbican and HTTP 400 from nginx. Applying this option refuses existing client authentication or an unrelated additional trust bundle. Undo restores the previous bytes. [Server-side TLS guidance](https://docs.tlsref.org/server-side-tls.html)
 
+To staple a local OCSP response, configure the issuer trust bundle with
+`ssl_trusted_certificate`, then preview `secure DOMAIN --only tls --staple-file /absolute/status.der --dry-run`.
+Barbican verifies the signed response against the selected leaf and issuer
+before activation. The operator supplies fresh status files. Applying the TLS
+measure again preserves the selected response and protocol version. Undo restores
+the original site configuration.
+
 The command refuses conflicting server-level directives and protocol changes
 that would affect a neighbour on the same socket. Apply, selective undo and
 full undo use the managed site's ordinary verification and journal.

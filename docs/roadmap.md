@@ -458,6 +458,8 @@ Explicit `autoindex off` matched nginx for a directory with an index and one wit
 
 The strict TLS profile can request optional client certificates from an explicit CA. Both servers accepted anonymous clients and the trusted identity. An unrelated certificate received a TLS alert from Barbican and HTTP 400 from nginx. Reapplication preserved the option and undo restored the original site bytes. [Client CA integration](../tests/admin/secure_tls.py)
 
+Both TLS endpoints stapled the configured, issuer-signed OCSP response. Applying a response for another serial preserved the previous configuration and live staple. Reapplication retained TLS 1.3 and undo kept the operator trust bundle. [Managed staple comparison](../tests/admin/secure_tls.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 
