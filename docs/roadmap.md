@@ -504,6 +504,8 @@ At `40f4877`, the native amd64 and arm64 executables and idle connection memory 
 
 At `954065c`, reverse proxy p99 met its target on amd64 and measured 13.5% above nginx on arm64, against the 10% limit. Both architectures passed the size and memory limits. The 1 KiB throughput target remains open on both. Packaging now enforces the size limit on the extracted executable. [Native trials and CPU cost](validation.md#native-http-and-proxy-measurements-at-954065c)
 
+The final package comparison at `6c5808a` verified two of the four performance gates on both architectures. Both passed executable size and incremental idle connection memory. The 1 KiB gate passed on amd64 and reached 54.3–57.4% of nginx on arm64. The proxy p99 gate passed on arm64 and measured 22.9% above nginx on amd64. Both measured executables matched the SHA-256 from the reproducible packages. Phase 8 remains open. [Packaged binary measurements](validation.md#release-gates-on-the-packaged-executables)
+
 ## Release requirements
 
 - nginx CLI flags -c/-t/-T/-s/-p/-g/-v/-V; PID and signal behavior, including

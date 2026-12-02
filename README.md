@@ -237,7 +237,7 @@ To request only the first 32 bytes of the running example, use
 `curl -i -H 'Range: bytes=0-31' http://127.0.0.1:18081/`.
 The response carries status 206 and a Content-Range header.
 
-The Debian 13 packages at `954065c` passed executable size, memory per idle connection, startup and idle RSS on amd64 and arm64. The native reverse proxy met its p99 target on amd64. The arm64 proxy and 1 KiB static throughput on both architectures remain below the release criteria. [Native results](docs/validation.md#native-http-and-proxy-measurements-at-954065c)
+The Debian 13 release candidate meets the executable size and idle connection memory targets on amd64 and arm64. The packaged amd64 binary also met the 1 KiB throughput target at 32, 128 and 256 clients. The packaged arm64 binary met the reverse proxy p99 target. Arm64 static throughput and amd64 proxy p99 remain open. [Packaged binary measurements](docs/validation.md#release-gates-on-the-packaged-executables)
 
 ## Phase 2 progress
 

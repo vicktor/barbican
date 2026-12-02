@@ -1,0 +1,519 @@
+{
+  "source_tree": "728a95bc48340cf170cffb385790d71665090cd0",
+  "platform": "Debian 13 arm64 VM on Apple silicon, four allowed CPUs",
+  "nginx": "1.28.0",
+  "profile_method": "199 Hz process CPU profiling with gperftools, 12 seconds per sample workload, symbolized release executable",
+  "profiled_binary_sha256": "8c0ee12344bb9f909c8e010ed208d60a8858fce82d3269567bd25e2efda9cd30",
+  "profiles": [
+    {
+      "workload": "static",
+      "clients": 32,
+      "samples": 2433,
+      "wrk": {
+        "requests": 2550680,
+        "seconds": 12.058326,
+        "p95_ms": 0.285,
+        "p99_ms": 148.243,
+        "per_second": 211528.53223573486,
+        "checked": 2550680,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "inclusive_response_flush_samples": 591
+    },
+    {
+      "workload": "static",
+      "clients": 256,
+      "samples": 2383,
+      "wrk": {
+        "requests": 2813038,
+        "seconds": 12.098975,
+        "p95_ms": 1.983,
+        "p99_ms": 143.588,
+        "per_second": 232502.17477100334,
+        "checked": 2813038,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      },
+      "inclusive_response_flush_samples": 656
+    },
+    {
+      "workload": "proxy",
+      "clients": 32,
+      "samples": 2937,
+      "wrk": {
+        "requests": 643878,
+        "seconds": 12.011324,
+        "p95_ms": 1.164,
+        "p99_ms": 153.05,
+        "per_second": 53605.91388592964,
+        "checked": 643878,
+        "invalid": 0,
+        "errors": {
+          "connect": 0,
+          "read": 0,
+          "write": 0,
+          "status": 0,
+          "timeout": 0
+        }
+      }
+    }
+  ],
+  "syscall_method": "strace -f -c during 4 seconds of validated 1 KiB GETs over 32 HTTP/1 connections, including daemon startup and exit",
+  "traced_barbican_sha256": "6f5c8839c77c7b2f5c1c3541a4ee1e62ddef2a4a022011c66692ff98fceeb034",
+  "syscall_trials": [
+    {
+      "server": "barbican",
+      "requests": 201302,
+      "syscalls": {
+        "futex": {
+          "calls": 165781,
+          "errors": 25926
+        },
+        "epoll_pwait": {
+          "calls": 16900,
+          "errors": 0
+        },
+        "writev": {
+          "calls": 201332,
+          "errors": 0
+        },
+        "recvfrom": {
+          "calls": 201370,
+          "errors": 34
+        },
+        "newfstatat": {
+          "calls": 23038,
+          "errors": 0
+        },
+        "read": {
+          "calls": 23051,
+          "errors": 0
+        },
+        "openat": {
+          "calls": 23048,
+          "errors": 0
+        },
+        "close": {
+          "calls": 23282,
+          "errors": 0
+        },
+        "statx": {
+          "calls": 23047,
+          "errors": 2
+        },
+        "madvise": {
+          "calls": 2137,
+          "errors": 0
+        },
+        "write": {
+          "calls": 2222,
+          "errors": 0
+        },
+        "epoll_ctl": {
+          "calls": 456,
+          "errors": 0
+        },
+        "accept4": {
+          "calls": 377,
+          "errors": 152
+        },
+        "mprotect": {
+          "calls": 296,
+          "errors": 0
+        },
+        "mmap": {
+          "calls": 40,
+          "errors": 0
+        },
+        "clone": {
+          "calls": 9,
+          "errors": 0
+        },
+        "rt_sigprocmask": {
+          "calls": 49,
+          "errors": 0
+        },
+        "rseq": {
+          "calls": 10,
+          "errors": 0
+        },
+        "sched_getaffinity": {
+          "calls": 10,
+          "errors": 0
+        },
+        "sigaltstack": {
+          "calls": 29,
+          "errors": 0
+        },
+        "set_robust_list": {
+          "calls": 10,
+          "errors": 0
+        },
+        "prctl": {
+          "calls": 11,
+          "errors": 0
+        },
+        "eventfd2": {
+          "calls": 2,
+          "errors": 0
+        },
+        "epoll_create1": {
+          "calls": 2,
+          "errors": 0
+        },
+        "fcntl": {
+          "calls": 4,
+          "errors": 0
+        },
+        "flock": {
+          "calls": 1,
+          "errors": 0
+        },
+        "unlinkat": {
+          "calls": 1,
+          "errors": 0
+        },
+        "ftruncate": {
+          "calls": 1,
+          "errors": 0
+        },
+        "faccessat": {
+          "calls": 1,
+          "errors": 1
+        },
+        "lseek": {
+          "calls": 2,
+          "errors": 0
+        },
+        "ppoll": {
+          "calls": 1,
+          "errors": 0
+        },
+        "readlinkat": {
+          "calls": 5,
+          "errors": 4
+        },
+        "fstat": {
+          "calls": 4,
+          "errors": 0
+        },
+        "set_tid_address": {
+          "calls": 1,
+          "errors": 0
+        },
+        "rt_sigaction": {
+          "calls": 20,
+          "errors": 0
+        },
+        "rt_sigreturn": {
+          "calls": 1,
+          "errors": 0
+        },
+        "getresuid": {
+          "calls": 1,
+          "errors": 0
+        },
+        "getresgid": {
+          "calls": 1,
+          "errors": 0
+        },
+        "getpid": {
+          "calls": 1,
+          "errors": 0
+        },
+        "getuid": {
+          "calls": 1,
+          "errors": 0
+        },
+        "geteuid": {
+          "calls": 2,
+          "errors": 0
+        },
+        "gettid": {
+          "calls": 20,
+          "errors": 0
+        },
+        "socket": {
+          "calls": 1,
+          "errors": 0
+        },
+        "socketpair": {
+          "calls": 1,
+          "errors": 0
+        },
+        "bind": {
+          "calls": 1,
+          "errors": 0
+        },
+        "listen": {
+          "calls": 2,
+          "errors": 0
+        },
+        "sendto": {
+          "calls": 1,
+          "errors": 0
+        },
+        "setsockopt": {
+          "calls": 1,
+          "errors": 0
+        },
+        "brk": {
+          "calls": 4,
+          "errors": 0
+        },
+        "munmap": {
+          "calls": 20,
+          "errors": 0
+        },
+        "execve": {
+          "calls": 1,
+          "errors": 0
+        },
+        "prlimit64": {
+          "calls": 3,
+          "errors": 0
+        },
+        "getrandom": {
+          "calls": 7,
+          "errors": 0
+        },
+        "clone3": {
+          "calls": 1,
+          "errors": 1
+        },
+        "total": {
+          "calls": 706620,
+          "errors": 26120
+        }
+      }
+    },
+    {
+      "server": "nginx",
+      "requests": 144836,
+      "syscalls": {
+        "wait4": {
+          "calls": 5,
+          "errors": 1
+        },
+        "writev": {
+          "calls": 144866,
+          "errors": 0
+        },
+        "openat": {
+          "calls": 144881,
+          "errors": 0
+        },
+        "recvfrom": {
+          "calls": 144899,
+          "errors": 30
+        },
+        "close": {
+          "calls": 145070,
+          "errors": 0
+        },
+        "pread64": {
+          "calls": 144867,
+          "errors": 0
+        },
+        "fstat": {
+          "calls": 144878,
+          "errors": 0
+        },
+        "epoll_pwait": {
+          "calls": 18911,
+          "errors": 0
+        },
+        "accept4": {
+          "calls": 313,
+          "errors": 151
+        },
+        "execve": {
+          "calls": 1,
+          "errors": 0
+        },
+        "epoll_ctl": {
+          "calls": 202,
+          "errors": 0
+        },
+        "mmap": {
+          "calls": 29,
+          "errors": 0
+        },
+        "clone": {
+          "calls": 4,
+          "errors": 0
+        },
+        "setsockopt": {
+          "calls": 162,
+          "errors": 0
+        },
+        "read": {
+          "calls": 15,
+          "errors": 0
+        },
+        "mprotect": {
+          "calls": 16,
+          "errors": 0
+        },
+        "mkdirat": {
+          "calls": 5,
+          "errors": 0
+        },
+        "munmap": {
+          "calls": 15,
+          "errors": 0
+        },
+        "futex": {
+          "calls": 19,
+          "errors": 0
+        },
+        "fcntl": {
+          "calls": 13,
+          "errors": 0
+        },
+        "ioctl": {
+          "calls": 13,
+          "errors": 0
+        },
+        "sendmsg": {
+          "calls": 10,
+          "errors": 0
+        },
+        "rt_sigaction": {
+          "calls": 12,
+          "errors": 0
+        },
+        "unlinkat": {
+          "calls": 1,
+          "errors": 0
+        },
+        "rt_sigprocmask": {
+          "calls": 17,
+          "errors": 0
+        },
+        "socketpair": {
+          "calls": 8,
+          "errors": 0
+        },
+        "brk": {
+          "calls": 8,
+          "errors": 0
+        },
+        "pwrite64": {
+          "calls": 1,
+          "errors": 0
+        },
+        "listen": {
+          "calls": 2,
+          "errors": 0
+        },
+        "prlimit64": {
+          "calls": 3,
+          "errors": 0
+        },
+        "rt_sigsuspend": {
+          "calls": 2,
+          "errors": 2
+        },
+        "recvmsg": {
+          "calls": 20,
+          "errors": 10
+        },
+        "rt_sigreturn": {
+          "calls": 2,
+          "errors": 2
+        },
+        "uname": {
+          "calls": 2,
+          "errors": 0
+        },
+        "socket": {
+          "calls": 1,
+          "errors": 0
+        },
+        "bind": {
+          "calls": 1,
+          "errors": 0
+        },
+        "epoll_create1": {
+          "calls": 5,
+          "errors": 0
+        },
+        "newfstatat": {
+          "calls": 1,
+          "errors": 0
+        },
+        "dup3": {
+          "calls": 1,
+          "errors": 0
+        },
+        "faccessat": {
+          "calls": 1,
+          "errors": 1
+        },
+        "lseek": {
+          "calls": 1,
+          "errors": 0
+        },
+        "set_robust_list": {
+          "calls": 5,
+          "errors": 0
+        },
+        "getrandom": {
+          "calls": 1,
+          "errors": 0
+        },
+        "rseq": {
+          "calls": 1,
+          "errors": 0
+        },
+        "set_tid_address": {
+          "calls": 1,
+          "errors": 0
+        },
+        "getpid": {
+          "calls": 5,
+          "errors": 0
+        },
+        "getppid": {
+          "calls": 1,
+          "errors": 0
+        },
+        "geteuid": {
+          "calls": 5,
+          "errors": 0
+        },
+        "setitimer": {
+          "calls": 1,
+          "errors": 0
+        },
+        "eventfd2": {
+          "calls": 4,
+          "errors": 0
+        },
+        "prctl": {
+          "calls": 4,
+          "errors": 0
+        },
+        "total": {
+          "calls": 889311,
+          "errors": 197
+        }
+      }
+    }
+  ],
+  "crate_tree": "b73bcd12c8b2ab5485846137d5e214a987c4b536"
+}

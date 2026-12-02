@@ -69,7 +69,7 @@ The verification workflow builds twice with the same compiler, package inputs an
 
 On Debian the build links the GCC unwinder statically and records the archive version and SHA-256 in the SBOM. The package check extracts the ELF image, verifies its runtime dependencies are within glibc and enforces the release limit of less than 10,000,000 bytes. The native performance benchmark uses the same link command.
 
-CI artifacts for development revision `da646d6` include the package and inventory. Download the matching architecture from the verified run. [amd64](https://github.com/vicktor/barbican/actions/runs/46913909266/artifacts/15624022738) · [arm64](https://github.com/vicktor/barbican/actions/runs/46913909266/artifacts/15622844013)
+CI artifacts for development revision `2ea7af8` include the reproducible package and inventory. The extracted executables measure 9,867,376 bytes on amd64 and 7,747,920 bytes on arm64. [amd64 package and SBOM](https://github.com/vicktor/barbican/actions/runs/46931847154/artifacts/15634199812) · [arm64 package and SBOM](https://github.com/vicktor/barbican/actions/runs/46931847154/artifacts/15632644792)
 
 For binary upgrades, send SIGUSR2 to the running instance, verify the successor,
 then SIGQUIT the PID recorded in `.oldbin`. The retiring MainPID transfers

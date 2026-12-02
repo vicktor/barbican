@@ -1297,3 +1297,24 @@ The HTTP/1 task releases its active response state while waiting for the next re
 | 1 KiB throughput | 72.0% / 72.0% / 71.1% | 54.7% / 60.2% / 58.7% |
 
 At 32 clients, median server CPU time per 1 KiB request was 13.9 µs for Barbican and 10.6 µs for nginx on amd64. On arm64 it was 24.7 µs and 15.1 µs. A local Debian trial assigned each connection to one event-loop thread for its lifetime. Throughput rose at 32 clients but fell at 128, and proxy tail latency regressed. The candidate retained the shared runtime. [amd64 throughput](../benches/results/2026-12-02-debian13-954065c-amd64.json) · [amd64 resources](../benches/results/2026-12-02-debian13-954065c-amd64-resources.json) · [arm64 throughput](../benches/results/2026-12-02-debian13-954065c-arm64.json) · [arm64 resources](../benches/results/2026-12-02-debian13-954065c-arm64-resources.json)
+
+### CPU and synchronization in 1 KiB GETs
+
+At `728a95b`, the AMD EPYC 7763 runner passed every release threshold. Static throughput was 92.6%, 98.3% and 95.2% of nginx, and proxy p99 was 3.787 ms against 3.5165 ms. On arm64, static throughput was 53.5%, 58.3% and 57.8%, with proxy p99 at 2.706 ms against 2.239 ms. The earlier amd64 run at `954065c` used an Intel Xeon 6975P-C. The revisions and CPUs both differed between those runs. [Workflow](https://github.com/vicktor/barbican/actions/runs/46930879380) · [amd64 throughput](../benches/results/2026-12-02-debian13-728a95b-amd64.json) · [amd64 resources](../benches/results/2026-12-02-debian13-728a95b-amd64-resources.json) · [arm64 throughput](../benches/results/2026-12-02-debian13-728a95b-arm64.json) · [arm64 resources](../benches/results/2026-12-02-debian13-728a95b-arm64-resources.json)
+
+On the local four-CPU Debian arm64 VM, separate 12-second profiles sampled 2,433 stacks at 32 clients and 2,383 at 256. The response flush accounted for 24.3% and 27.5% of inclusive samples. A separate four-second syscall trace at 32 clients counted 165,781 futex calls and 23,048 file opens for 201,302 validated Barbican requests. nginx issued 19 futex calls and 144,881 opens for 144,836 requests. Each server used about one socket write per response. The tracing overhead affects throughput, so the release ratios above come from uninstrumented runs. [CPU and syscall measurements](../benches/results/2026-12-02-local-arm64-http-profile.json)
+
+### Release gates on the packaged executables
+
+The native benchmark at `6c5808a` used the same linker invocation as the Debian package. On each architecture the SHA-256 in both benchmark reports matched the extracted ELF and its CycloneDX inventory from the independent package build at `2ea7af8`. Both packages and inventories reproduced byte for byte, and both installations served HTTP, rotated logs and stopped gracefully. [Native benchmarks](https://github.com/vicktor/barbican/actions/runs/46932178911) · [Package verification](https://github.com/vicktor/barbican/actions/runs/46931847154)
+
+| Gate | Native amd64 (AMD EPYC 7763) | Native arm64 |
+| --- | ---: | ---: |
+| Executable <10,000,000 bytes | 9,867,376 | 7,747,920 |
+| Incremental idle KiB/connection ≤120% of nginx, Barbican / nginx | 1.61 / 1.56 | 1.66 / 1.58 |
+| 1 KiB throughput ≥90% of nginx at 32 / 128 / 256 clients | 92.4% / 97.5% / 95.0% | 54.3% / 57.4% / 56.2% |
+| Proxy p99 ≤110% of nginx at 32 clients, Barbican / nginx | 3.766 / 3.063 ms | 2.443 / 2.296 ms |
+| Startup <50 ms | 3.20 ms | 3.50 ms |
+| Idle RSS <15 MB | 7,634 KiB | 6,376 KiB |
+
+The complete gallery reached 91.9%, 97.2% and 98.0% of nginx on amd64 and 109.4%, 98.4% and 100.1% on arm64. The outstanding criteria are arm64 throughput for 1 KiB GETs and amd64 proxy p99. The previous benchmark build passed proxy p99 on amd64 and missed it on arm64, so each reported outcome applies to its own trials. [amd64 throughput](../benches/results/2026-12-02-debian13-6c5808a-amd64.json) · [amd64 resources](../benches/results/2026-12-02-debian13-6c5808a-amd64-resources.json) · [arm64 throughput](../benches/results/2026-12-02-debian13-6c5808a-arm64.json) · [arm64 resources](../benches/results/2026-12-02-debian13-6c5808a-arm64-resources.json)
