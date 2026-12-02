@@ -11,6 +11,9 @@
 !scripts/
 !scripts/build-routing-pcre2.sh
 !scripts/build-nginx-reference.sh
+!packaging/
+!packaging/debian/
+!packaging/debian/link-release.sh
 !examples/
 !examples/static/
 !examples/static/**
