@@ -1105,12 +1105,11 @@ async fn serve_file(
         #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
         if site.routes.rewrites == routing::RewriteMode::None
             && !site.routes.body_limits
-            && let Some(mut delivery) =
+            && let Some(delivery) =
                 static_batch::submit(&site, key.as_deref().unwrap_or(path), &host, &parts)
-            && let Ok(ready) = delivery.wait_for(Option::is_some).await
-            && let Some(response) = ready.as_ref()
+            && let Some(response) = delivery.receive().await
         {
-            return response.clone();
+            return response;
         }
         let group = site.pending.join(key.as_deref().unwrap_or(path));
         group

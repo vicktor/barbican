@@ -3,33 +3,70 @@ use super::{Site, StaticResponse, diagnostics::Issues, finish_response};
 use hyper::http::request::Parts;
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
 };
-use tokio::sync::watch;
+use tokio::sync::Notify;
 
-type Delivery = watch::Receiver<Option<StaticResponse>>;
+#[derive(Default)]
+pub(super) struct Delivery {
+    result: OnceLock<Option<StaticResponse>>,
+    ready: Notify,
+}
+
+impl Delivery {
+    pub(super) async fn receive(self: Arc<Self>) -> Option<StaticResponse> {
+        {
+            // Register before checking the result so publication between
+            // this check and the first poll cannot strand a waiter.
+            let notified = self.ready.notified();
+            if self.result.get().is_none() {
+                notified.await;
+            }
+        }
+        match Arc::try_unwrap(self) {
+            Ok(delivery) => delivery.result.into_inner().flatten(),
+            Err(shared) => shared.result.get()?.clone(),
+        }
+    }
+}
+
+struct Publisher(Arc<Delivery>);
+
+impl Publisher {
+    fn publish(self, response: StaticResponse) {
+        let _ = self.0.result.set(Some(response));
+    }
+}
+
+impl Drop for Publisher {
+    fn drop(&mut self) {
+        // Closing a deferred or cancelled batch sends waiters to the regular path.
+        self.0.result.get_or_init(|| None);
+        self.0.ready.notify_waiters();
+    }
+}
 
 struct Batch {
     parts: Parts,
     host: String,
-    result: watch::Sender<Option<StaticResponse>>,
+    publisher: Publisher,
 }
 
 impl Batch {
-    fn new(host: &str, parts: &Parts) -> (Self, Delivery) {
-        let (result, delivery) = watch::channel(None);
+    fn new(host: &str, parts: &Parts) -> (Self, Arc<Delivery>) {
+        let delivery = Arc::<Delivery>::default();
         (
             Self {
                 parts: parts.clone(),
                 host: host.to_owned(),
-                result,
+                publisher: Publisher(Arc::clone(&delivery)),
             },
             delivery,
         )
     }
 
     fn respond(self, site: &Site) {
-        if self.result.is_closed() {
+        if Arc::strong_count(&self.publisher.0) == 1 {
             return;
         }
         let mut scope = site.routes.listener().default_files();
@@ -38,8 +75,8 @@ impl Batch {
             .routes
             .response(&self.host, self.parts, &mut scope, &mut issues)
         {
-            self.result
-                .send_replace(Some(finish_response(site, scope, issues, response)));
+            self.publisher
+                .publish(finish_response(site, scope, issues, response));
         }
         // A deferred route drops the sender; each caller still owns its
         // original request and resumes through the general dispatcher.
@@ -95,12 +132,17 @@ impl Drop for Reader {
     }
 }
 
-pub(super) fn submit(site: &Arc<Site>, key: &str, host: &str, parts: &Parts) -> Option<Delivery> {
+pub(super) fn submit(
+    site: &Arc<Site>,
+    key: &str,
+    host: &str,
+    parts: &Parts,
+) -> Option<Arc<Delivery>> {
     let batches = &site.pending.batches;
     let mut keys = batches.0.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(slot) = keys.get_mut(key) {
         if let Some(batch) = slot {
-            return Some(batch.result.subscribe());
+            return Some(Arc::clone(&batch.publisher.0));
         }
         let (batch, receiver) = Batch::new(host, parts);
         *slot = Some(batch);
@@ -121,4 +163,52 @@ pub(super) fn submit(site: &Arc<Site>, key: &str, host: &str, parts: &Parts) -> 
         reader.run();
     });
     Some(receiver)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        future::Future,
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    #[tokio::test]
+    async fn early_and_late_receivers_observe_one_publication() {
+        let delivery = Arc::<Delivery>::default();
+        let writer = Publisher(Arc::clone(&delivery));
+        let mut early = pin!(Arc::clone(&delivery).receive());
+        assert!(
+            early
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        writer.publish(StaticResponse::default());
+        assert!(matches!(
+            early.as_mut().poll(&mut Context::from_waker(Waker::noop())),
+            Poll::Ready(Some(_))
+        ));
+        assert!(delivery.receive().await.is_some());
+    }
+
+    #[tokio::test]
+    async fn abandoned_publisher_releases_waiters() {
+        let delivery = Arc::<Delivery>::default();
+        let writer = Publisher(Arc::clone(&delivery));
+        let mut early = pin!(Arc::clone(&delivery).receive());
+        assert!(
+            early
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_pending()
+        );
+        drop(writer);
+        assert!(matches!(
+            early.as_mut().poll(&mut Context::from_waker(Waker::noop())),
+            Poll::Ready(None)
+        ));
+        assert!(delivery.receive().await.is_none());
+    }
 }
