@@ -330,10 +330,12 @@ pub(crate) fn redirect_pair<'a>(
 impl Endpoint {
     pub(crate) fn snapshot(path: &Path, bytes: &[u8]) -> Result<Self> {
         let doc = barbican_config::parse(path, bytes)?;
-        let mut blocks = doc
-            .directives
-            .iter()
-            .filter(|d| d.name.value != b"limit_req_zone");
+        let mut blocks = doc.directives.iter().filter(|d| {
+            !matches!(
+                d.name.value.as_slice(),
+                b"limit_req_zone" | b"limit_conn_zone"
+            )
+        });
         let server = blocks.next().ok_or("missing site server")?;
         let (plain, application) = if let Some(second) = blocks.next() {
             if blocks.next().is_some() {

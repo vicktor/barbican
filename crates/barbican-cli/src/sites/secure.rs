@@ -1,6 +1,7 @@
 //! Plan changes inside per-measure ownership markers.
 pub(super) mod fs;
 pub(super) mod headers;
+mod limits;
 mod php;
 pub(super) mod redirect;
 pub(super) mod tls;
@@ -10,6 +11,7 @@ use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Measure {
+    Limits,
     Tls,
     Headers,
     Hsts,
@@ -22,6 +24,7 @@ pub(super) enum Measure {
 
 /// Measures a named policy can apply without guessing application methods or filesystem ownership.
 pub(super) const PROFILE: &[Measure] = &[
+    Measure::Limits,
     Measure::Tls,
     Measure::Redirect,
     Measure::Hide,
@@ -41,6 +44,7 @@ pub(super) struct Settings {
 impl Measure {
     pub(super) fn parse(value: Option<&str>) -> std::result::Result<Self, String> {
         [
+            Self::Limits,
             Self::Tls,
             Self::Headers,
             Self::Hsts,
@@ -52,7 +56,9 @@ impl Measure {
         ]
         .into_iter()
         .find(|measure| Some(measure.name()) == value)
-        .ok_or_else(|| "select tls, fs, headers, hsts, methods, hide, php or redirect".into())
+        .ok_or_else(|| {
+            "select limits, tls, fs, headers, hsts, methods, hide, php or redirect".into()
+        })
     }
 
     pub(super) fn list(value: Option<&str>) -> std::result::Result<Vec<Self>, String> {
@@ -72,6 +78,7 @@ impl Measure {
 
     fn name(self) -> &'static str {
         match self {
+            Self::Limits => "limits",
             Self::Tls => "tls",
             Self::Headers => "headers",
             Self::Fs => "fs",
@@ -127,6 +134,7 @@ fn validate_block(path: &Path, content: &[u8], measure: Measure) -> Result<()> {
             return Err("expected a standalone guard".into());
         }
         Measure::Tls => tls::validate(content)?,
+        Measure::Limits => limits::validate(path, content)?,
         Measure::Php => php::validate(path, content)?,
         Measure::Redirect => redirect::validate(content)?,
         Measure::Hide => {
@@ -225,6 +233,7 @@ pub(super) fn undo_all(path: &Path, original: &[u8]) -> Result<Zeroizing<Vec<u8>
         .flatten()
         .collect();
     for measure in [
+        Measure::Limits,
         Measure::Tls,
         Measure::Redirect,
         Measure::Methods,
@@ -327,6 +336,7 @@ fn server_guard(
         | Measure::Headers
         | Measure::Hsts
         | Measure::Redirect
+        | Measure::Limits
         | Measure::Tls
         | Measure::Php => {
             return Err("expected a site guard".into());
@@ -383,6 +393,10 @@ pub(super) fn apply(
     if servers.is_empty() {
         return Err("managed site has no application server".into());
     }
+    if measure == Measure::Limits {
+        limits::plan(path, name, http, &servers, &mut bytes)?;
+        return Ok(bytes);
+    }
     if measure == Measure::Redirect {
         redirect::insert(&servers, &mut bytes, name)?;
         return Ok(bytes);
@@ -415,7 +429,7 @@ pub(super) fn apply(
                 }
                 Measure::Fs => return Err("expected a filesystem permission plan".into()),
                 Measure::Php => php::plan(&doc, path, &bytes, http, server, &mut edits)?,
-                Measure::Tls | Measure::Redirect => {
+                Measure::Limits | Measure::Tls | Measure::Redirect => {
                     return Err("unexpected server policy in application scope".into());
                 }
                 Measure::Methods | Measure::Hide => {

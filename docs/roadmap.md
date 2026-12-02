@@ -408,6 +408,11 @@ checked the initial five-minute HSTS response, idempotent creation and profile
 application, nginx configuration acceptance and byte-exact undo. The score
 covers the rules listed by the command. [Profile integration](../tests/acme/site_templates.py)
 
+Managed admission limits matched nginx on the login burst, 503 rejection and an
+unaffected ordinary request. The local auditor checks whether the application
+scope selected for either login path has a request limit. Selective undo restored
+the original site bytes. [Admission differential](../tests/admin/secure_limits.py)
+
 Phase 6 remains open for configuration-derived service isolation, security
 profiles and the administration audit gates. [Header differential](../tests/compat/security_headers.py) [HTTP access test](../tests/compat/http_access.py)
 

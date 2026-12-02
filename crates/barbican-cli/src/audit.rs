@@ -103,6 +103,12 @@ const NOSNIFF: Rule = Rule {
     description: "Each HTTPS scope must emit a single X-Content-Type-Options: nosniff field, including on errors.",
     remedy: "headers",
 };
+const LOGIN: Rule = Rule {
+    id: "login_rate",
+    level: Severity::Medium,
+    description: "The application scope selected for /login or /wp-login.php must have a per-client request limit.",
+    remedy: "limits",
+};
 const UPSTREAM: Rule = Rule {
     id: "upstream_http",
     level: Severity::High,
@@ -249,10 +255,12 @@ fn report(domain: &str, site: &Site, req: &Request) -> (Value, bool) {
             continue;
         }
         let remediation = match rule.id {
-            "tls13" | "hsts" | "nosniff" if barbican_admin::sites::name(domain).is_ok() => {
+            "tls13" | "hsts" | "nosniff" | "login_rate"
+                if barbican_admin::sites::name(domain).is_ok() =>
+            {
                 format!("barbican secure {domain} --only {} --dry-run", rule.remedy)
             }
-            "tls13" | "hsts" | "nosniff" => format!(
+            "tls13" | "hsts" | "nosniff" | "login_rate" => format!(
                 "Review the {} policy in the listed source files.",
                 rule.remedy
             ),
@@ -314,6 +322,19 @@ pub(crate) fn run(opts: &Options, req: &Request) -> Result<(), String> {
                             v.eq_ignore_ascii_case("nosniff")
                         }),
                     );
+                }
+            }
+            for uri in [b"/login".as_slice(), b"/wp-login.php"] {
+                match server.select(uri).map(|scope| &config.files()[scope]) {
+                    Ok(policy)
+                        if policy.proxy_pass.is_some()
+                            || policy.fastcgi.is_some()
+                            || policy.gateway.is_some() =>
+                    {
+                        site.check(&LOGIN, policy.limit_req.is_some());
+                    }
+                    Err(_) => site.check(&LOGIN, false),
+                    _ => {}
                 }
             }
             for proxy in policies.iter().filter_map(|f| f.proxy_pass.as_ref()) {

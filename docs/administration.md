@@ -488,9 +488,13 @@ to 65,536 entries, 8,192 directories and 64 levels. The v3 transaction limit
 also applies. Selective undo and transaction rollback restore directory
 metadata and preserve the operator's profile.
 
+### Apply site admission limits
+
+`barbican secure DOMAIN --only limits --dry-run` previews per-address zones for the selected site. The initial limits are 100 requests per second, with a burst of 50 admitted immediately, and 32 concurrent requests. Existing explicit or inherited limits keep their configuration. Literal login locations at `/login` or `/wp-login.php` receive a separate five-requests-per-minute bucket with a burst of two when the application has no prior request policy. Generated zone declarations and uses are removed by `secure DOMAIN --undo limits --yes`. Request body size and client deadlines remain separate controls.
+
 ### Apply a named site profile
 
-`barbican secure DOMAIN --profile intermediate --dry-run` previews TLS, canonical HTTPS redirection, protected paths, PHP guards on FastCGI locations, browser headers and staged HSTS. Modern and strict select TLS 1.3. Intermediate also enables TLS 1.2. Include `--allow-methods LIST` to set application-specific methods and `--yes` to apply the complete plan. Independent measures can still be selected using `--only`.
+`barbican secure DOMAIN --profile intermediate --dry-run` previews admission limits, TLS, canonical HTTPS redirection, protected paths, PHP guards on FastCGI locations, browser headers and staged HSTS. Modern and strict select TLS 1.3. Intermediate also enables TLS 1.2. Include `--allow-methods LIST` to set application-specific methods and `--yes` to apply the complete plan. Independent measures can still be selected using `--only`.
 
 `barbican site new DOMAIN --type static --secure intermediate --dry-run` renders the security policy inside the final HTTPS configuration. The static template allows GET and HEAD. Other templates preserve the application's method set. Use `--yes` to issue and activate. The provisional HTTP-01 configuration uses the existing staged journal. `secure DOMAIN --undo --yes` restores the ordinary site template and retains its certificate. Filesystem ownership and Cloudflare trust require deployment-specific settings. Additional phase 6 goals include the following.
 

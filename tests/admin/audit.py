@@ -45,6 +45,8 @@ def run(binary):
         assert audit("alias.test")[0]["site"] == "alias.test"
         assert audit("unknown.test", expected=1) is None
         original = tls_site.read_text()
+        tls_site.write_text(original.replace("location /backend", "location = /login"))
+        assert [f["rule"] for f in audit("safe.test")[0]["findings"]] == ["login_rate"]
         tls_site.write_text(original.replace("safe.test alias.test", "wrong.test"))
         assert [f["rule"] for f in audit("wrong.test")[0]["findings"]] == ["certificate_name"]
         tls_site.write_text(original)
